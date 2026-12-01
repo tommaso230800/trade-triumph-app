@@ -1,3 +1,4 @@
+import { chiudiSplash } from "@/lib/splash";
 import { useState, useEffect } from "react";
 import { useNavigate } from "react-router-dom";
 import { Button } from "@/components/ui/button";
@@ -17,6 +18,7 @@ const FEATURES = [
 ];
 
 export default function Auth() {
+  useEffect(() => chiudiSplash(), []);
   const [mode, setMode] = useState<"login" | "reset">("login");
   const [username, setUsername] = useState("");
   const [password, setPassword] = useState("");

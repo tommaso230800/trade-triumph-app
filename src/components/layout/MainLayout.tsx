@@ -1,3 +1,4 @@
+import { chiudiSplash } from "@/lib/splash";
 import { ReactNode, useEffect, useState } from "react";
 import { useNavigate, useLocation } from "react-router-dom";
 import { Sidebar } from "./Sidebar";
@@ -46,6 +47,11 @@ export function MainLayout({ children }: MainLayoutProps) {
 
     return () => subscription.unsubscribe();
   }, [navigate]);
+
+  // Prima pagina pronta (o richiesta di accesso): si chiude il caricamento col logo.
+  useEffect(() => {
+    if (isAuthenticated !== null) chiudiSplash();
+  }, [isAuthenticated]);
 
   // Chiudi il drawer mobile a ogni cambio di pagina.
   useEffect(() => {

@@ -1,3 +1,4 @@
+import { chiudiSplash } from "@/lib/splash";
 import { Component, type ErrorInfo, type ReactNode } from "react";
 import { AlertTriangle, RotateCcw } from "lucide-react";
 import { Button } from "@/components/ui/button";
@@ -15,6 +16,7 @@ export class ErrorBoundary extends Component<{ children: ReactNode; resetKey?: s
   }
 
   componentDidCatch(error: Error, info: ErrorInfo) {
+    chiudiSplash();
     console.error("[ErrorBoundary]", error, info.componentStack);
     // Registrato in Diagnostica › errori, per capire la causa senza riprodurla.
     void logClientError("schermata", error.message, {

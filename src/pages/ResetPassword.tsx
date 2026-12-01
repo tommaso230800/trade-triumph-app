@@ -1,3 +1,4 @@
+import { chiudiSplash } from "@/lib/splash";
 import { useEffect, useState } from "react";
 import { useNavigate } from "react-router-dom";
 import { Button } from "@/components/ui/button";
@@ -9,6 +10,7 @@ import { passwordProblem } from "@/lib/agencyAuth";
 
 /** Public page opened from the recovery email link. */
 export default function ResetPassword() {
+  useEffect(() => chiudiSplash(), []);
   const navigate = useNavigate();
   const [ready, setReady] = useState(false);
   const [password, setPassword] = useState("");

@@ -1,9 +1,11 @@
+import { chiudiSplash } from "@/lib/splash";
 import { Link, useLocation } from "react-router-dom";
 import { useEffect } from "react";
 import { Compass } from "lucide-react";
 import { Button } from "@/components/ui/button";
 
 const NotFound = () => {
+  useEffect(() => chiudiSplash(), []);
   const location = useLocation();
 
   useEffect(() => {
