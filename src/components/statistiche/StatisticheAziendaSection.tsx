@@ -28,6 +28,11 @@ export function StatisticheAziendaSection({ azienda }: { azienda: { id: string; 
   const elimina = useEliminaStatistiche();
   const ripristina = useRipristinaStatistiche();
   const [manualeOpen, setManualeOpen] = useState(false);
+  const [preselezione, setPreselezione] = useState<string[]>([]);
+  const apriManuale = (clienti: string[] = []) => {
+    setPreselezione(clienti);
+    setManualeOpen(true);
+  };
   const [importOpen, setImportOpen] = useState(false);
   const [aperto, setAperto] = useState<string | null>(null);
   const [inModifica, setInModifica] = useState<StatisticaEsterna | null>(null);
@@ -86,7 +91,7 @@ export function StatisticheAziendaSection({ azienda }: { azienda: { id: string; 
           </p>
         </div>
         <div className="flex w-full gap-2 sm:w-auto">
-          <Button variant="outline" className="h-11 flex-1 gap-2 sm:flex-none" onClick={() => setManualeOpen(true)}>
+          <Button variant="outline" className="h-11 flex-1 gap-2 sm:flex-none" onClick={() => apriManuale()}>
             <PenLine className="h-4 w-4" /> A mano
           </Button>
           <Button className="h-11 flex-1 gap-2 sm:flex-none" onClick={() => setImportOpen(true)}>
@@ -118,7 +123,7 @@ export function StatisticheAziendaSection({ azienda }: { azienda: { id: string; 
         <div className="p-4 sm:p-6">
           <div className="flex items-end justify-between gap-3">
             <div>
-              <p className="text-xs text-muted-foreground">{aggiornateAl ? `Aggiornate al ${dataBreve(aggiornateAl)}` : ""} · {perCliente.length} clienti</p>
+              <p className="text-xs text-muted-foreground">{aggiornateAl ? `Aggiornate al ${dataBreve(aggiornateAl)}` : ""} · {perCliente.length} {perCliente.length === 1 ? "cliente" : "clienti"}</p>
               <p className="text-3xl font-bold tracking-tight tabular-nums">{formatEuro(totale)}</p>
             </div>
           </div>
@@ -180,7 +185,7 @@ export function StatisticheAziendaSection({ azienda }: { azienda: { id: string; 
                       <Button
                         variant="outline"
                         className="h-11 w-full"
-                        onClick={() => setManualeOpen(true)}
+                        onClick={() => apriManuale([c.clienteId])}
                       >
                         Aggiorna con una nuova data
                       </Button>
@@ -198,7 +203,7 @@ export function StatisticheAziendaSection({ azienda }: { azienda: { id: string; 
         onOpenChange={setManualeOpen}
         azienda={azienda}
         statistiche={statAzienda}
-        preselezionati={aperto ? [aperto] : []}
+        preselezionati={preselezione}
       />
       <StatisticheImportDialog open={importOpen} onOpenChange={setImportOpen} azienda={azienda} statistiche={statAzienda} />
       <ModificaStatisticaDialog statistica={inModifica} onClose={() => setInModifica(null)} nomeCliente={inModifica ? nomeCliente.get(inModifica.cliente_id) : undefined} />

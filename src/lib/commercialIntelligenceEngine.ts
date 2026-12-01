@@ -201,7 +201,12 @@ function segmentaCliente(r: 1|2|3|4|5, f: 1|2|3|4|5, m: 1|2|3|4|5, recency: numb
   return "Occasionali";
 }
 
-export function computeRFM(ordini: OrdineIC[], today: Date = new Date()): ClienteRFM[] {
+/**
+ * `fatturatoExtra`: fatturato per cliente dalle statistiche delle aziende.
+ * Entra solo nel valore (M): recency e frequenza restano quelle degli ordini
+ * veri, perché una statistica non è un ordine.
+ */
+export function computeRFM(ordini: OrdineIC[], today: Date = new Date(), fatturatoExtra?: Map<string, number>): ClienteRFM[] {
   const valid = ordini.filter(
     (o) => o.cliente_id && o.data_ordine && !["annullato", "stand_by"].includes(o.status)
   );
@@ -216,7 +221,7 @@ export function computeRFM(ordini: OrdineIC[], today: Date = new Date()): Client
     const ultimo = sorted[sorted.length - 1].data_ordine!;
     const primo = sorted[0].data_ordine!;
     const recency = Math.max(0, Math.round((today.getTime() - new Date(ultimo).getTime()) / 86400000));
-    const monetary = sorted.reduce((s, o) => s + (o.totale || 0), 0);
+    const monetary = sorted.reduce((s, o) => s + (o.totale || 0), 0) + (fatturatoExtra?.get(cliente_id) ?? 0);
     const ordini_ultimi_90 = sorted.filter(
       (o) => (today.getTime() - new Date(o.data_ordine!).getTime()) / 86400000 <= 90
     ).length;

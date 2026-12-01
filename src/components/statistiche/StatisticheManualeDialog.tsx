@@ -192,7 +192,7 @@ export function StatisticheManualeDialog({ open, onOpenChange, azienda, statisti
 
         <div className="flex items-center gap-3 border-t px-4 py-3 pb-[max(0.75rem,env(safe-area-inset-bottom))] sm:px-6">
           <div className="min-w-0 flex-1">
-            <p className="text-xs text-muted-foreground">{selezionati.length} selezionati</p>
+            <p className="text-xs text-muted-foreground">{selezionati.length} {selezionati.length === 1 ? "selezionato" : "selezionati"}</p>
             <p className="text-base font-semibold tabular-nums">{formatEuro(totale)}</p>
           </div>
           <Button variant="outline" className="h-11" onClick={() => onOpenChange(false)}>Annulla</Button>

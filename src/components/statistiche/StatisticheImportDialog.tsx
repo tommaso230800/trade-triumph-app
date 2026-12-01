@@ -146,7 +146,7 @@ export function StatisticheImportDialog({
           key: `${i}-${x.cliente_nome}`,
           nomeDoc: x.cliente_nome!.trim(),
           citta: x.citta?.trim() || null,
-          fatturato: fatt == null ? "" : String(Math.round(fatt * 100) / 100).replace(".", ","),
+          fatturato: fatt == null ? "" : fatt.toLocaleString("it-IT", { minimumFractionDigits: 2, maximumFractionDigits: 2 }),
           precedente: leggiImporto(x.fatturato_anno_precedente ?? null),
           clienteId: esito.cliente?.id ?? "",
           sicurezza: esito.sicurezza,
@@ -361,7 +361,7 @@ export function StatisticheImportDialog({
               )}
               <div className="flex items-center gap-3">
                 <div className="min-w-0 flex-1">
-                  <p className="text-xs text-muted-foreground">{incluse.length} clienti</p>
+                  <p className="text-xs text-muted-foreground">{incluse.length} {incluse.length === 1 ? "cliente" : "clienti"}</p>
                   <p className="text-base font-semibold tabular-nums">{formatEuro(totale)}</p>
                 </div>
                 <Button variant="outline" className="h-11 gap-2" onClick={() => setFase("file")}>
