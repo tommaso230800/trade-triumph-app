@@ -603,6 +603,7 @@ const Ordini = () => {
         />
 
         <ModificaOrdineDialog
+          key={editingOrdine?.id ?? "nessun-ordine"}
           ordine={editingOrdine}
           open={isEditDialogOpen}
           onOpenChange={(v) => {
