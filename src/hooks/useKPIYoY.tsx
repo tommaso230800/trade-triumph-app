@@ -3,6 +3,8 @@ import { supabase } from "@/integrations/supabase/client";
 import { toLocalISODate, parseLocalDate } from "@/lib/periodRange";
 import { allocateRevenueByRiga, type OrdineLike } from "@/lib/metricsEngine";
 import { applyOrdiniFilters, filterOrdiniByBrand, filteredOrderRevenue, rigaMatchesBrand, RIGHE_SELECT } from "@/lib/analyticsFilters";
+import { caricaVociStatistiche } from "@/lib/statisticheLoader";
+import { filtraVoci, isVoceStatistica } from "@/lib/statisticheEsterne";
 
 export type KPIYoYFilters = {
   clienteIds: string[];
@@ -68,11 +70,13 @@ async function fetchAggregates(start: Date, end: Date, filters: KPIYoYFilters) {
   );
   const { data, error } = await q;
   if (error) throw error;
-  const ordini = filterOrdiniByBrand((data || []) as any[], filters.brandIds);
+  // Voci da statistiche delle aziende: fatturato sì, ordini no.
+  const voci = filtraVoci(await caricaVociStatistiche(), { ...filters, start, end });
+  const ordini = [...filterOrdiniByBrand((data || []) as any[], filters.brandIds), ...voci];
 
   let fatturato = 0;
   let pezzi = 0;
-  const ordiniCount = ordini.length;
+  const ordiniCount = ordini.filter((o) => !isVoceStatistica(o)).length;
   const perCliente = new Map<string, number>();
   const perAzienda = new Map<string, number>();
   const perBrand = new Map<string, number>();
@@ -159,6 +163,10 @@ export function useKPIYoY(filters: KPIYoYFilters) {
         }
       }
 
+      yearOrdini = yearOrdini.concat(
+        filtraVoci(await caricaVociStatistiche(), { ...filters, start: new Date(yearPrev, 0, 1), end: new Date(yearCurr, 11, 31) }),
+      );
+
       const monthlyCurr: Record<string, number> = {};
       const monthlyPrev: Record<string, number> = {};
       const monthlyOrdiniCurr: Record<string, number> = {};
@@ -171,8 +179,9 @@ export function useKPIYoY(filters: KPIYoYFilters) {
         const m = monthsIT[d.getMonth()];
         const y = d.getFullYear();
 
-        if (y === yearCurr) { monthlyCurr[m] += tot; monthlyOrdiniCurr[m] += 1; }
-        else if (y === yearPrev) { monthlyPrev[m] += tot; monthlyOrdiniPrev[m] += 1; }
+        const conta = isVoceStatistica(o) ? 0 : 1;
+        if (y === yearCurr) { monthlyCurr[m] += tot; monthlyOrdiniCurr[m] += conta; }
+        else if (y === yearPrev) { monthlyPrev[m] += tot; monthlyOrdiniPrev[m] += conta; }
       });
 
       const monthlyComparison = monthsIT.map(m => ({

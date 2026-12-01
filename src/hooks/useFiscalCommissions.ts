@@ -3,6 +3,7 @@ import {supabase} from '@/integrations/supabase/client';
 import {useAuth} from '@/hooks/useAuth';
 import {Commission,FiscalData,Receipt} from '@/lib/fiscal/engine';
 import { getDataOwnerId } from "@/lib/dataOwner";
+import { caricaVociStatistiche } from "@/lib/statisticheLoader";
 export function useFiscalCommissions(){const {user}=useAuth();return useQuery({queryKey:['fiscal-commissions',user?.id],enabled:!!user,refetchOnMount:'always',refetchOnWindowFocus:true,queryFn:async()=>{
  if(!user)return [];
  const owner=await getDataOwnerId(user.id);
@@ -25,5 +26,22 @@ export function useFiscalCommissions(){const {user}=useAuth();return useQuery({q
  const issues:string[]=[];if(!r.fiscal_subject_id)issues.push('Intestatario da assegnare');if(!r.fiscal_mandate_id)issues.push('Mandato da collegare');if(!competence)issues.push('Competenza mancante');if(gross==null)issues.push('Importo lordo mancante');if(['pagata','parziale'].includes(status)&&!related.length&&!fiscal.receipts_managed&&(!paidDate||!(Number(paidSnapshot)>0)))issues.push('Stato incassato senza data o importo: escluso dagli incassi');if(estimated)issues.push('Provvigione prevista, non ancora documentata');
  if(!fiscal.receipts_managed&&related.length===0&&Number(paidSnapshot)>0&&paidDate)issues.push('Incasso cumulativo precedente da riconciliare');
  out.push({id:(source==='ordine'?'ord-':source==='fattura'?'sc-':'mv-')+r.id,source,sourceId:r.id,number:r.codice??r.numero_fattura??r.descrizione??r.tipo,companyId:r.azienda_id,company:company?.nome??r.azienda_nome??'Da collegare',customerId:r.cliente_id??null,customer:r.cliente_nome??'',competence,competenceUntil:fiscal.competence_until??null,subjectId:r.fiscal_subject_id,mandateId:r.fiscal_mandate_id,gross:gross==null?null:Number(gross),estimated,paidSnapshot:paidSnapshot==null?null:Number(paidSnapshot),paidDate,status,fiscal,receipts:related,issues,revenue:source==='movimento'?0:Number(r.totale??r.importo??0),notes:r.note_provvigione??r.note??null});
- }}return out;
+ }}
+ // Statistiche delle aziende: provvigione prevista sulla quota di fatturato
+ // che non è già negli ordini dell'app (gli ordini hanno la loro riga sopra).
+ const voci=(await caricaVociStatistiche()).filter(v=>v.totale!==0);
+ if(voci.length){
+  const nomi=new Map<string,string>();
+  const ids=[...new Set(voci.map(v=>v.cliente_id))];
+  for(let i=0;i<ids.length;i+=200){const {data}=await supabase.from('clienti').select('id,nome').in('id',ids.slice(i,i+200));(data??[]).forEach(c=>nomi.set(c.id,c.nome));}
+  for(const v of voci){
+   const company=companyMap.get(v.azienda_id);
+   const pct=company?.provvigione_percentuale!=null?Number(company.provvigione_percentuale):null;
+   const gross=pct!=null?Math.round(v.totale*pct)/100:null;
+   const issues=['Provvigione prevista da statistiche azienda: l’incasso si registra dall’estratto conto'];
+   if(gross==null)issues.push('Percentuale provvigione dell’azienda mancante');
+   out.push({id:'st-'+v.statistica_id,source:'statistica',sourceId:v.statistica_id,number:`Statistiche ${v.dal.split('-').reverse().join('/')} → ${v.al.split('-').reverse().join('/')}`,companyId:v.azienda_id,company:company?.nome??'Da collegare',customerId:v.cliente_id,customer:nomi.get(v.cliente_id)??'',competence:v.al,competenceUntil:null,subjectId:null,mandateId:null,gross,estimated:true,paidSnapshot:null,paidDate:null,status:'da_pagare',fiscal:{} as FiscalData,receipts:[],issues,revenue:v.totale,notes:v.ordini_app?`Statistica ${v.incremento.toFixed(2)} € meno ordini già nell’app ${v.ordini_app.toFixed(2)} €`:null});
+  }
+ }
+ return out;
  }});}

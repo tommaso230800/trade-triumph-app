@@ -10,6 +10,7 @@ import { VisitsSection } from "@/components/visite/VisitsSection";
 import { CompetitorSection } from "@/components/visite/CompetitorSection";
 import { ListinoPersonalizzatoSection } from "@/components/clienti/ListinoPersonalizzatoSection";
 import { useCliente, useClienteOrdini } from "@/hooks/useClienti";
+import { useStatisticheEsterne } from "@/hooks/useStatisticheEsterne";
 import { useCanvassAttive, useCanvassScadute } from "@/hooks/useCanvass";
 import { useClientReports } from "@/hooks/useDailyReports";
 import { useClienteReorderTracking } from "@/hooks/useReorderTracking";
@@ -68,6 +69,7 @@ const ClienteDettaglio = () => {
   const { id } = useParams<{ id: string }>();
   const { data: cliente, isLoading } = useCliente(id);
   const { data: ordini, isLoading: ordiniLoading } = useClienteOrdini(id);
+  const { data: statisticheAziende } = useStatisticheEsterne();
   const { data: promozioniAttive } = useCanvassAttive();
   const { data: promozioniScadute } = useCanvassScadute();
   const { data: clientReports = [] } = useClientReports(id);
@@ -131,12 +133,24 @@ const ClienteDettaglio = () => {
   const annoCorrente = new Date().getFullYear();
   const ordiniValidi = (ordini ?? []).filter((o) => isCounted(o));
   const ordiniAnno = ordiniValidi.filter((o) => (orderDate(o) ?? "").startsWith(String(annoCorrente)));
-  const fatturatoTotale = ordiniAnno.reduce((sum, o) => sum + Number(o.totale), 0);
+  // Statistiche delle aziende: la quota non coperta dagli ordini dell'app
+  // (mai ordini nuovi, vedi lib/statisticheEsterne).
+  const vociCliente = (statisticheAziende?.voci ?? []).filter((v) => v.cliente_id === cliente.id);
+  const daStatisticheAnno = vociCliente.filter((v) => v.data_ordine.startsWith(String(annoCorrente))).reduce((t, v) => t + v.totale, 0);
+  const vociAnnoPrec = vociCliente.filter((v) => v.data_ordine.startsWith(String(annoCorrente - 1)));
+  const fatturatoTotale = ordiniAnno.reduce((sum, o) => sum + Number(o.totale), 0) + daStatisticheAnno;
   const ordiniCompletati = ordini?.filter((o) => o.status === "completato").length || 0;
   const ordiniEsclusi = (ordini?.length ?? 0) - ordiniValidi.length;
   const ultimoOrdine = ordiniValidi.map((o) => orderDate(o)).filter((d): d is string => !!d).sort().at(-1) ?? null;
   // Il campo storico del cliente è il fatturato 2025: confronto solo quando l'anno precedente è il 2025.
-  const fatturatoAnnoPrec = annoCorrente - 1 === 2025 ? cliente.fatturato_2025 ?? null : null;
+  // Senza quel campo, se ci sono statistiche dell'anno prima: ordini + statistiche di quell'anno.
+  const fatturatoAnnoPrec =
+    annoCorrente - 1 === 2025 && cliente.fatturato_2025
+      ? cliente.fatturato_2025
+      : vociAnnoPrec.length > 0
+        ? ordiniValidi.filter((o) => (orderDate(o) ?? "").startsWith(String(annoCorrente - 1))).reduce((t, o) => t + Number(o.totale), 0) +
+          vociAnnoPrec.reduce((t, v) => t + v.totale, 0)
+        : null;
 
   return (
     <MainLayout>
@@ -216,6 +230,11 @@ const ClienteDettaglio = () => {
                 <p className="text-sm font-semibold tabular-nums">{ordiniCompletati}</p>
               </div>
             </div>
+            {daStatisticheAnno !== 0 && (
+              <p className="text-xs text-muted-foreground">
+                Di cui {formatCurrency(daStatisticheAnno)} dalle statistiche delle aziende (non sono ordini).
+              </p>
+            )}
             {ordiniEsclusi > 0 && (
               <p className="text-xs text-muted-foreground">
                 {ordiniEsclusi} {ordiniEsclusi === 1 ? "ordine annullato o in stand-by escluso" : "ordini annullati o in stand-by esclusi"} dal fatturato.

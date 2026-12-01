@@ -239,6 +239,13 @@
       "when": 1795084761108,
       "tag": "0033_promemoria_personali",
       "breakpoints": true
+    },
+    {
+      "idx": 34,
+      "version": "7",
+      "when": 1795088361108,
+      "tag": "0034_statistiche_esterne",
+      "breakpoints": true
     }
   ]
 }

@@ -1,4 +1,6 @@
 import { useQuery } from "@tanstack/react-query";
+import { caricaVociStatistiche } from "@/lib/statisticheLoader";
+import { filtraVoci, isVoceStatistica } from "@/lib/statisticheEsterne";
 import { supabase } from "@/integrations/supabase/client";
 import { allocateRevenueByRiga, orderDate, isCounted, type OrdineLike } from "@/lib/metricsEngine";
 import { toLocalISODate } from "@/lib/periodRange";
@@ -149,9 +151,23 @@ export function useAdvancedKPIStats(filters: AdvancedKPIFilters) {
         });
       }
 
+      // Voci da statistiche delle aziende: entrano nel fatturato (totale, mesi,
+      // clienti, aziende) ma non sono ordini: non contano come ordini e non
+      // hanno prodotti, sconti o costi.
+      const vociStatistiche = filtraVoci(await caricaVociStatistiche(), {
+        start: filters.startDate,
+        end: filters.endDate,
+        clienteIds: filters.clienteIds,
+        aziendaIds: filters.aziendaIds,
+        brandIds: filters.brandIds,
+      });
+      ordini = [...ordini, ...(vociStatistiche as any[])];
+
       // Calculate totals
       let fatturatoTotale = 0;
-      let ordiniTotali = ordini.length;
+      let ordiniTotali = ordini.filter((o) => !isVoceStatistica(o)).length;
+      // Solo ordini: base per medie, sconti e margini (le statistiche non hanno costi né sconti).
+      let fatturatoOrdini = 0;
       let cartoniTotali = 0;
       let pezziTotali = 0;
       let costoAcquistoTotale = 0;  // somma costi acquisto pezzi venduti
@@ -168,9 +184,9 @@ export function useAdvancedKPIStats(filters: AdvancedKPIFilters) {
 
       // Monthly trend
       const mesiNomi = ["gen", "feb", "mar", "apr", "mag", "giu", "lug", "ago", "set", "ott", "nov", "dic"];
-      const ordiniPerMeseMap: Record<string, { fatturato: number; ordini: number; cartoni: number; pezzi: number; costoAcquisto: number }> = {};
+      const ordiniPerMeseMap: Record<string, { fatturato: number; ordini: number; cartoni: number; pezzi: number; costoAcquisto: number; fatturatoOrdini: number }> = {};
       mesiNomi.forEach(m => {
-        ordiniPerMeseMap[m] = { fatturato: 0, ordini: 0, cartoni: 0, pezzi: 0, costoAcquisto: 0 };
+        ordiniPerMeseMap[m] = { fatturato: 0, ordini: 0, cartoni: 0, pezzi: 0, costoAcquisto: 0, fatturatoOrdini: 0 };
       });
 
       // Distribuzione ordini per stato (verificato ha priorità sullo status)
@@ -190,6 +206,8 @@ export function useAdvancedKPIStats(filters: AdvancedKPIFilters) {
       const clienteAziendaMap = new Map<string, Map<string, number>>();
 
       ordini.forEach((ordine) => {
+        const daStatistica = isVoceStatistica(ordine);
+        const contaOrdine = daStatistica ? 0 : 1;
         // Con filtro marchio conta solo la quota delle righe di quei marchi.
         const totaleOrdine = filteredOrderRevenue(ordine, filters.brandIds);
         fatturatoTotale += totaleOrdine;
@@ -205,7 +223,11 @@ export function useAdvancedKPIStats(filters: AdvancedKPIFilters) {
         const meseIndex = date.getMonth();
         const mese = mesiNomi[meseIndex];
         ordiniPerMeseMap[mese].fatturato += totaleOrdine;
-        ordiniPerMeseMap[mese].ordini += 1;
+        if (!daStatistica) {
+          ordiniPerMeseMap[mese].fatturatoOrdini += totaleOrdine;
+          fatturatoOrdini += totaleOrdine;
+        }
+        ordiniPerMeseMap[mese].ordini += contaOrdine;
 
         // Fatturato mese × azienda (barre impilate per fornitore nel grafico KPI)
         if (ordine.azienda_id) {
@@ -217,12 +239,13 @@ export function useAdvancedKPIStats(filters: AdvancedKPIFilters) {
         // Distribuzione stato: verificato ha priorità, poi in_attesa, poi altri
         // (completato/spedito non ancora verificati). annullato/stand_by sono
         // già esclusi dalla query.
-        if (ordine.verificato_conferma) ordiniVerificati += 1;
+        if (daStatistica) { /* non è un ordine */ }
+        else if (ordine.verificato_conferma) ordiniVerificati += 1;
         else if (ordine.status === "in_attesa") ordiniInAttesa += 1;
         else ordiniAltri += 1;
 
         // Intensità riordini: conteggio ordini per cliente per mese
-        if (ordine.cliente_id) {
+        if (ordine.cliente_id && !daStatistica) {
           if (!clienteMonthlyMap.has(ordine.cliente_id)) {
             clienteMonthlyMap.set(ordine.cliente_id, new Array(12).fill(0));
           }
@@ -328,7 +351,7 @@ export function useAdvancedKPIStats(filters: AdvancedKPIFilters) {
           const existingCliente = clientiMap.get(clienteId);
           if (existingCliente) {
             existingCliente.fatturato += totaleOrdine;
-            existingCliente.ordini_count += 1;
+            existingCliente.ordini_count += contaOrdine;
             existingCliente.cartoni_totali += ordineCartoni;
             existingCliente.pezzi_totali += ordinePezzi;
           } else {
@@ -341,7 +364,7 @@ export function useAdvancedKPIStats(filters: AdvancedKPIFilters) {
               citta: cliente?.citta || null,
               fatturato: totaleOrdine,
               fatturato_2025: cliente?.fatturato_2025 || null,
-              ordini_count: 1,
+              ordini_count: contaOrdine,
               cartoni_totali: ordineCartoni,
               pezzi_totali: ordinePezzi,
               perAzienda: [],
@@ -355,7 +378,7 @@ export function useAdvancedKPIStats(filters: AdvancedKPIFilters) {
           const existingAzienda = aziendeMap.get(aziendaId);
           if (existingAzienda) {
             existingAzienda.fatturato_totale += totaleOrdine;
-            existingAzienda.ordini_count += 1;
+            existingAzienda.ordini_count += contaOrdine;
             existingAzienda.prodotti_venduti += ordinePezzi;
             existingAzienda.cartoni_venduti += ordineCartoni;
           } else {
@@ -365,7 +388,7 @@ export function useAdvancedKPIStats(filters: AdvancedKPIFilters) {
               nome: azienda?.nome || ordine.aziende?.nome || "N/A",
               settore: azienda?.settore || null,
               fatturato_totale: totaleOrdine,
-              ordini_count: 1,
+              ordini_count: contaOrdine,
               prodotti_venduti: ordinePezzi,
               cartoni_venduti: ordineCartoni,
             });
@@ -379,12 +402,12 @@ export function useAdvancedKPIStats(filters: AdvancedKPIFilters) {
         }
       });
 
-      const scontrinoMedio = ordiniTotali > 0 ? fatturatoTotale / ordiniTotali : 0;
-      const scontoMedio = fatturatoTotale > 0 ? scontoNumeratore / fatturatoTotale : 0;
+      const scontrinoMedio = ordiniTotali > 0 ? fatturatoOrdini / ordiniTotali : 0;
+      const scontoMedio = fatturatoOrdini > 0 ? scontoNumeratore / fatturatoOrdini : 0;
       const scontoCascataMedio = subtotaleRigheTotale > 0 ? scontoRigheNumeratore / subtotaleRigheTotale : 0;
       const scontoMerceMedio = ordiniTotali > 0 ? scontoMerceTotale / ordiniTotali : 0;
-      const utileLordo = fatturatoTotale - costoAcquistoTotale;
-      const marginePercentuale = fatturatoTotale > 0 ? (utileLordo / fatturatoTotale) * 100 : 0;
+      const utileLordo = fatturatoOrdini - costoAcquistoTotale;
+      const marginePercentuale = fatturatoOrdini > 0 ? (utileLordo / fatturatoOrdini) * 100 : 0;
 
       // Sort all KPI arrays by fatturato
       const clientiKPI = Array.from(clientiMap.values())
@@ -419,7 +442,7 @@ export function useAdvancedKPIStats(filters: AdvancedKPIFilters) {
 
       const ordiniPerMese = mesiNomi.map((mese) => {
         const m = ordiniPerMeseMap[mese];
-        const utileMese = m.fatturato - m.costoAcquisto;
+        const utileMese = m.fatturatoOrdini - m.costoAcquisto;
         return {
           mese,
           fatturato: m.fatturato,
@@ -427,7 +450,7 @@ export function useAdvancedKPIStats(filters: AdvancedKPIFilters) {
           cartoni: m.cartoni,
           pezzi: m.pezzi,
           costoAcquisto: m.costoAcquisto,
-          marginePct: m.fatturato > 0 ? (utileMese / m.fatturato) * 100 : 0,
+          marginePct: m.fatturatoOrdini > 0 ? (utileMese / m.fatturatoOrdini) * 100 : 0,
         };
       });
 
@@ -457,7 +480,8 @@ export function useAdvancedKPIStats(filters: AdvancedKPIFilters) {
           filters, previousStart, previousEnd
         );
         const previousFatturato = filterOrdiniByBrand((previousOrdini || []) as any[], filters.brandIds)
-          .reduce((sum, o) => sum + filteredOrderRevenue(o, filters.brandIds), 0);
+          .reduce((sum, o) => sum + filteredOrderRevenue(o, filters.brandIds), 0)
+          + filtraVoci(await caricaVociStatistiche(), { ...filters, start: previousStart, end: previousEnd }).reduce((t, v) => t + v.totale, 0);
         if (previousFatturato > 0) {
           trendPercentage = ((fatturatoTotale - previousFatturato) / previousFatturato) * 100;
         }
@@ -482,7 +506,8 @@ export function useAdvancedKPIStats(filters: AdvancedKPIFilters) {
           filters, ys, ye
         );
         yoyPrevFatturato = filterOrdiniByBrand((yoyOrdini || []) as any[], filters.brandIds)
-          .reduce((s, o) => s + filteredOrderRevenue(o, filters.brandIds), 0);
+          .reduce((s, o) => s + filteredOrderRevenue(o, filters.brandIds), 0)
+          + filtraVoci(await caricaVociStatistiche(), { ...filters, start: ys, end: ye }).reduce((t, v) => t + v.totale, 0);
         if (yoyPrevFatturato > 0) {
           yoy = ((fatturatoTotale - yoyPrevFatturato) / yoyPrevFatturato) * 100;
         }
