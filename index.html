@@ -35,9 +35,87 @@
 
     <meta name="twitter:card" content="summary" />
     <meta name="twitter:image" content="/icon-512.png" />
+
+    <link rel="preload" as="image" href="/splash-logo.png" />
+    <!-- Caricamento: logo dell'agenzia in 3D che si riempie mentre l'app carica.
+         Stili e script qui (non nel bundle) perché deve comparire subito. -->
+    <style>
+      #splash { position: fixed; inset: 0; z-index: 2147483000; display: grid; place-items: center; background: #f2f5fa; transition: opacity 250ms ease; padding: env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left); }
+      #splash.sp-out { opacity: 0; pointer-events: none; }
+      #splash .sp-stage { perspective: 900px; }
+      #splash .sp-tile { --p: 0; --r: calc(1 - var(--p)); position: relative; width: min(46vw, 184px); aspect-ratio: 360 / 373; transform-style: preserve-3d; transform: rotateX(calc(var(--r) * 16deg)) rotateY(calc(var(--r) * -40deg)) scale(calc(0.88 + 0.12 * var(--p))); }
+      #splash .sp-tile img { position: absolute; inset: 0; width: 100%; height: 100%; user-select: none; -webkit-user-drag: none; }
+      #splash .sp-depth { opacity: 0.22; }
+      #splash .sp-base { opacity: 0.16; }
+      #splash .sp-fill { clip-path: inset(calc(var(--r) * 100%) 0 0 0); -webkit-clip-path: inset(calc(var(--r) * 100%) 0 0 0); }
+      #splash.sp-dark .sp-tile img { filter: invert(1); }
+      #splash.sp-still .sp-tile { transform: none; }
+      #splash.sp-still .sp-depth { display: none; }
+    </style>
   </head>
 
   <body>
+    <div id="splash" role="status" aria-label="Caricamento di AMG HO.RE.CA">
+      <div class="sp-stage">
+        <div class="sp-tile">
+          <img class="sp-base" src="/splash-logo.png" alt="" />
+          <img class="sp-fill" src="/splash-logo.png" alt="" />
+        </div>
+      </div>
+    </div>
+    <script>
+      (function () {
+        var el = document.getElementById("splash");
+        if (!el) return;
+        var tile = el.querySelector(".sp-tile");
+        // Stesso sfondo del design scelto sul dispositivo (Impostazioni → Design).
+        try {
+          var d = localStorage.getItem("app-design"), t = localStorage.getItem("app-theme");
+          var dark = d === "pannelli" || ((!d || d === "classico") && t === "dark");
+          el.style.background = d === "pannelli" ? "#121419" : dark ? "#0f141d" : d === "unslop" ? "#fafafa" : d === "tremor" ? "#f9fafb" : "#f2f5fa";
+          if (dark) el.classList.add("sp-dark");
+        } catch (e) {}
+        var still = window.matchMedia && window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+        if (still) el.classList.add("sp-still");
+        else {
+          // Spessore: copie del logo una dietro l'altra.
+          var base = tile.querySelector(".sp-base");
+          for (var i = 8; i >= 1; i--) {
+            var layer = document.createElement("img");
+            layer.src = "/splash-hex.png"; layer.alt = ""; layer.className = "sp-depth";
+            layer.style.transform = "translateZ(" + (-i * 1.5) + "px)";
+            tile.insertBefore(layer, base);
+          }
+        }
+        var t0 = performance.now(), p = 0, finito = false, chiuso = false;
+        var set = function (v) { tile.style.setProperty("--p", v.toFixed(4)); };
+        // Avanza veloce all'inizio e rallenta verso il 92%: l'ultimo tratto
+        // arriva solo quando la pagina è davvero pronta.
+        var tick = function (now) {
+          if (finito) return;
+          var target = 0.92 * (1 - Math.exp(-(now - t0) / 650));
+          if (target > p) { p = target; set(p); }
+          requestAnimationFrame(tick);
+        };
+        requestAnimationFrame(tick);
+        var completa = function () {
+          if (chiuso) return;
+          chiuso = true; finito = true;
+          var da = p, s0 = performance.now();
+          var fine = function (now) {
+            var k = Math.min(1, (now - s0) / 220), e = 1 - Math.pow(1 - k, 3);
+            set(da + (1 - da) * e);
+            if (k < 1) return requestAnimationFrame(fine);
+            el.classList.add("sp-out");
+            setTimeout(function () { el.remove(); }, 280);
+          };
+          requestAnimationFrame(fine);
+        };
+        // Visibile almeno 0,8 s, così il riempimento si vede anche quando l'app è già in cache.
+        window.__splashDone = function () { setTimeout(completa, Math.max(0, 800 - (performance.now() - t0))); };
+        setTimeout(completa, 10000);
+      })();
+    </script>
     <div id="root"></div>
     <script type="module" src="/src/main.tsx"></script>
   </body>
