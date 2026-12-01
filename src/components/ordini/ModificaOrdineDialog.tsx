@@ -18,7 +18,6 @@ import {
   SelectTrigger,
   SelectValue,
 } from "@/components/ui/select";
-import { SearchableSelect } from "@/components/ui/searchable-select";
 import {
   AlertDialog,
   AlertDialogAction,
@@ -29,7 +28,8 @@ import {
   AlertDialogHeader,
   AlertDialogTitle,
 } from "@/components/ui/alert-dialog";
-import { Loader2, Plus } from "lucide-react";
+import { Gift, Loader2, PackagePlus } from "lucide-react";
+import { toast } from "sonner";
 import { useClienti } from "@/hooks/useClienti";
 import { useAziende } from "@/hooks/useAziende";
 import { useProdotti } from "@/hooks/useProdotti";
@@ -50,6 +50,7 @@ import {
   type LastOrderPriceInfo,
 } from "@/lib/priceResolver";
 import { OrdineRigaEditor } from "./OrdineRigaEditor";
+import { ProductPicker } from "./ProductPicker";
 import { formatCurrency, parseDecimalInput, TIPI_PAGAMENTO } from "./ordiniShared";
 import { accisaValida } from "@/lib/accisa";
 
@@ -68,6 +69,7 @@ type EditRiga = {
   // creata (non aggiornata) al salvataggio, e può essere rimossa prima di
   // allora senza toccare il database.
   isNew?: boolean;
+  is_omaggio?: boolean;
   // Baseline per rilevare modifiche manuali del prezzo: per le righe già
   // salvate è il prezzo storico dell'ordine (solo un edit vero fa scattare
   // la conferma); per le righe nuove è il prezzo proposto dal resolver.
@@ -84,16 +86,36 @@ interface ModificaOrdineDialogProps {
   onOpenChange: (open: boolean) => void;
 }
 
+type EditForm = {
+  cliente_id: string;
+  azienda_id: string;
+  note: string;
+  sconto: string;
+  sconto_merce: string;
+  tipo_pagamento: string;
+  data_ordine: string;
+};
+
+/** Valori del modulo presi dall'ordine (la data in formato AAAA-MM-GG per il campo data). */
+const formFromOrdine = (ordine: Ordine | null): EditForm => ({
+  cliente_id: ordine?.cliente_id || "",
+  azienda_id: ordine?.azienda_id || "",
+  note: ordine?.note || "",
+  sconto: String(ordine?.sconto || 0).replace(".", ","),
+  sconto_merce: String(ordine?.sconto_merce || 0).replace(".", ","),
+  tipo_pagamento: ordine?.tipo_pagamento || "Contanti",
+  data_ordine: (ordine?.data_ordine || "").slice(0, 10),
+});
+
 export function ModificaOrdineDialog({ ordine, open, onOpenChange }: ModificaOrdineDialogProps) {
-  const [editFormData, setEditFormData] = useState({
-    cliente_id: "",
-    azienda_id: "",
-    note: "",
-    sconto: "0",
-    sconto_merce: "0",
-    tipo_pagamento: "Contanti",
-    data_ordine: "",
-  });
+  // Il modulo nasce già con i dati dell'ordine: non esiste un istante con i
+  // campi vuoti che un evento del selettore (Safari su iPhone) possa salvare.
+  const [editFormData, setEditFormData] = useState<EditForm>(() => formFromOrdine(ordine));
+  // Aggiornamento di un solo campo sullo stato più recente: un evento in
+  // ritardo non può riportare gli altri campi ai valori vecchi.
+  const setField = <K extends keyof EditForm>(key: K, value: EditForm[K]) =>
+    setEditFormData((prev) => ({ ...prev, [key]: value }));
+  const [pickerOpen, setPickerOpen] = useState(false);
   const [editRighe, setEditRighe] = useState<EditRiga[]>([]);
   const [selectedProdotto, setSelectedProdotto] = useState("");
   const [priceConfirmIndex, setPriceConfirmIndex] = useState<number | null>(null);
@@ -130,17 +152,7 @@ export function ModificaOrdineDialog({ ordine, open, onOpenChange }: ModificaOrd
 
   // Precompila il form quando si apre il dialog per un ordine specifico
   useEffect(() => {
-    if (ordine && open) {
-      setEditFormData({
-        cliente_id: ordine.cliente_id || "",
-        azienda_id: ordine.azienda_id || "",
-        note: ordine.note || "",
-        sconto: String(ordine.sconto || 0).replace(".", ","),
-        sconto_merce: String(ordine.sconto_merce || 0).replace(".", ","),
-        tipo_pagamento: ordine.tipo_pagamento || "Contanti",
-        data_ordine: ordine.data_ordine || "",
-      });
-    }
+    if (ordine && open) setEditFormData(formFromOrdine(ordine));
   }, [ordine, open]);
 
   // Carica le righe una sola volta per ordine: un refetch in background non
@@ -167,6 +179,7 @@ export function ModificaOrdineDialog({ ordine, open, onOpenChange }: ModificaOrd
           sc1: String(r.sc1 || 0).replace(".", ","),
           sc2: String(r.sc2 || 0).replace(".", ","),
           sc3: String(r.sc3 || 0).replace(".", ","),
+          is_omaggio: !!r.is_omaggio,
           prezzo_baseline: String(r.prezzo_unitario).replace(".", ","),
         }))
       );
@@ -174,39 +187,104 @@ export function ModificaOrdineDialog({ ordine, open, onOpenChange }: ModificaOrd
   }, [righeForEdit, open, ordine]);
 
   const updateEditRiga = (index: number, field: keyof EditRiga, value: number | string) => {
-    const updated = [...editRighe];
-    updated[index] = { ...updated[index], [field]: value } as EditRiga;
-    setEditRighe(updated);
+    setEditRighe((prev) => prev.map((r, i) => (i === index ? ({ ...r, [field]: value } as EditRiga) : r)));
   };
 
   const removeEditRiga = (index: number) => {
-    setEditRighe(editRighe.filter((_, i) => i !== index));
+    setEditRighe((prev) => prev.filter((_, i) => i !== index));
+  };
+
+  // Come nel nuovo ordine: una riga omaggio (prezzo 0) dello stesso prodotto,
+  // subito sotto. Viene creata al salvataggio.
+  const addOmaggioFromRiga = (index: number) => {
+    const src = editRighe[index];
+    if (!src) return;
+    if (editRighe.some((r) => r.is_omaggio && r.prodotto_id === src.prodotto_id)) {
+      toast.warning(`C'è già una riga omaggio per "${src.prodotto_nome}": modifica quella.`);
+      return;
+    }
+    const omaggio: EditRiga = {
+      ...src,
+      id: `nuovo-${crypto.randomUUID()}`,
+      quantita_pezzi: 0,
+      quantita_cartoni: 0,
+      prezzo_unitario: "0",
+      sc1: "0",
+      sc2: "0",
+      sc3: "0",
+      isNew: true,
+      is_omaggio: true,
+      prezzo_baseline: "0",
+      prezzo_dirty_prompted: true,
+      prezzo_source: undefined,
+      prezzo_source_info: undefined,
+    };
+    setEditRighe((prev) => {
+      const next = [...prev];
+      next.splice(index + 1, 0, omaggio);
+      return next;
+    });
+    toast.success(`Aggiunta riga omaggio per "${src.prodotto_nome}"`, { icon: <Gift className="h-4 w-4 text-success" /> });
   };
 
   // Prodotti dell'azienda correntemente selezionata, per aggiungere righe
   // nuove all'ordine in modifica (non solo cambiarne le quantità/prezzi).
+  const aziendaCorrente = editFormData.azienda_id || ordine?.azienda_id || "";
   const prodottiAzienda = useMemo(() => {
-    if (!editFormData.azienda_id || !allProdotti) return [];
-    return allProdotti.filter((p) => p.azienda_id === editFormData.azienda_id);
-  }, [editFormData.azienda_id, allProdotti]);
+    if (!aziendaCorrente || !allProdotti) return [];
+    return allProdotti.filter((p) => p.azienda_id === aziendaCorrente);
+  }, [aziendaCorrente, allProdotti]);
 
-  const prodottiOptions = useMemo(
+  const pickerProducts = useMemo(
     () =>
-      prodottiAzienda.map((p) => {
-        const brand = brands?.find((b) => b.id === p.brand_id);
-        return {
-          value: p.id,
-          label: `${p.nome} - ${formatCurrency(p.prezzo_listino)}`,
-          searchTerms: [p.codice || "", p.formato || "", brand?.name || ""],
-        };
-      }),
+      prodottiAzienda.map((p) => ({
+        id: p.id,
+        nome: p.nome,
+        codice: p.codice,
+        formato: p.formato,
+        pezzi_per_cartone: p.pezzi_per_cartone,
+        prezzo_listino: p.prezzo_listino,
+        brand: brands?.find((b) => b.id === p.brand_id)?.name,
+      })),
     [prodottiAzienda, brands]
   );
+  const prodottiInOrdine = useMemo(
+    () => new Set(editRighe.filter((r) => !r.is_omaggio).map((r) => r.prodotto_id)),
+    [editRighe]
+  );
 
-  const addProdottoToOrder = () => {
-    if (!selectedProdotto) return;
-    const prodotto = prodottiAzienda.find((p) => p.id === selectedProdotto);
+  // Cliente e azienda dell'ordine restano sempre tra le scelte, anche se non
+  // compaiono negli elenchi caricati: così il campo non appare mai vuoto.
+  const clientiOptions = useMemo(() => {
+    const list = (clienti ?? []).map((c) => ({ id: c.id, nome: c.nome }));
+    const id = editFormData.cliente_id;
+    if (id && !list.some((c) => c.id === id)) {
+      list.unshift({ id, nome: id === ordine?.cliente_id ? ordine?.clienti?.nome || "Cliente dell'ordine" : "Cliente dell'ordine" });
+    }
+    return list;
+  }, [clienti, editFormData.cliente_id, ordine]);
+  const aziendeOptions = useMemo(() => {
+    const list = (aziende ?? []).map((a) => ({ id: a.id, nome: a.nome }));
+    const id = editFormData.azienda_id;
+    if (id && !list.some((a) => a.id === id)) {
+      list.unshift({ id, nome: id === ordine?.azienda_id ? ordine?.aziende?.nome || "Azienda dell'ordine" : "Azienda dell'ordine" });
+    }
+    return list;
+  }, [aziende, editFormData.azienda_id, ordine]);
+  const tipiPagamento = useMemo(
+    () => (editFormData.tipo_pagamento && !TIPI_PAGAMENTO.includes(editFormData.tipo_pagamento) ? [editFormData.tipo_pagamento, ...TIPI_PAGAMENTO] : TIPI_PAGAMENTO),
+    [editFormData.tipo_pagamento]
+  );
+
+
+  const addProdottoToOrder = (prodottoId: string = selectedProdotto) => {
+    if (!prodottoId) return;
+    const prodotto = prodottiAzienda.find((p) => p.id === prodottoId);
     if (!prodotto) return;
+    if (editRighe.some((r) => r.prodotto_id === prodotto.id && !r.is_omaggio)) {
+      toast.warning(`"${prodotto.nome}" è già nell'ordine: modifica le quantità della sua riga.`);
+      return;
+    }
 
     const resolved = resolveProductPrice({
       productId: prodotto.id,
@@ -233,8 +311,9 @@ export function ModificaOrdineDialog({ ordine, open, onOpenChange }: ModificaOrd
       prezzo_source_info: resolved.lastOrderInfo,
       accisa_pezzo: prodotto.ha_accisa ? accisaValida(prodotto.accisa_pezzo) : null,
     };
-    setEditRighe([...editRighe, nuovaRiga]);
+    setEditRighe((prev) => [...prev, nuovaRiga]);
     setSelectedProdotto("");
+    toast.success(`Aggiunto "${prodotto.nome}": inserisci le quantità`);
   };
 
   const isPrezzoDirty = (riga?: EditRiga) =>
@@ -324,6 +403,21 @@ export function ModificaOrdineDialog({ ordine, open, onOpenChange }: ModificaOrd
 
   const doSaveEdit = async (righe: EditRiga[]) => {
     if (!ordine) return;
+    // Un campo vuoto non deve mai cancellare cliente, azienda, data o
+    // pagamento già registrati sull'ordine.
+    const clienteId = editFormData.cliente_id || ordine.cliente_id || null;
+    const aziendaId = editFormData.azienda_id || ordine.azienda_id || null;
+    const dataOrdine = editFormData.data_ordine || ordine.data_ordine || null;
+    const tipoPagamento = editFormData.tipo_pagamento || ordine.tipo_pagamento;
+    if (!clienteId || !aziendaId) {
+      toast.error("Scegli cliente e azienda prima di salvare.");
+      return;
+    }
+    const vuote = righe.filter((r) => r.isNew && r.quantita_pezzi + r.quantita_cartoni === 0);
+    if (vuote.length > 0) {
+      toast.error(`Inserisci le quantità di "${vuote[0].prodotto_nome}" o toglilo dall'ordine.`);
+      return;
+    }
 
     try {
       for (const riga of righe) {
@@ -337,7 +431,7 @@ export function ModificaOrdineDialog({ ordine, open, onOpenChange }: ModificaOrd
             sc1: parseDecimalInput(riga.sc1),
             sc2: parseDecimalInput(riga.sc2),
             sc3: parseDecimalInput(riga.sc3),
-            is_omaggio: false,
+            is_omaggio: !!riga.is_omaggio,
             ...(accisaValida(riga.accisa_pezzo) ? { accisa_pezzo: accisaValida(riga.accisa_pezzo) } : {}),
           });
         } else {
@@ -355,17 +449,18 @@ export function ModificaOrdineDialog({ ordine, open, onOpenChange }: ModificaOrd
 
       await updateOrdine.mutateAsync({
         id: ordine.id,
-        cliente_id: editFormData.cliente_id || null,
-        azienda_id: editFormData.azienda_id || null,
+        cliente_id: clienteId,
+        azienda_id: aziendaId,
         sconto: parseDecimalInput(editFormData.sconto),
         sconto_merce: parseDecimalInput(editFormData.sconto_merce),
-        tipo_pagamento: editFormData.tipo_pagamento,
+        tipo_pagamento: tipoPagamento,
         note: editFormData.note || null,
-        data_ordine: editFormData.data_ordine || null,
+        data_ordine: dataOrdine,
         totale: calcolaEditTotale(),
         prodotti: calcolaEditProdottiTotali(),
       });
 
+      toast.success(`Ordine ${ordine.codice} aggiornato`);
       onOpenChange(false);
     } catch (error) {
       console.error("Error saving order:", error);
@@ -391,7 +486,7 @@ export function ModificaOrdineDialog({ ordine, open, onOpenChange }: ModificaOrd
               <Input
                 type="date"
                 value={editFormData.data_ordine}
-                onChange={(e) => setEditFormData({ ...editFormData, data_ordine: e.target.value })}
+                onChange={(e) => e.target.value && setField("data_ordine", e.target.value)}
               />
             </div>
             <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
@@ -399,13 +494,13 @@ export function ModificaOrdineDialog({ ordine, open, onOpenChange }: ModificaOrd
                 <Label className="text-sm">Cliente</Label>
                 <Select
                   value={editFormData.cliente_id}
-                  onValueChange={(v) => setEditFormData({ ...editFormData, cliente_id: v })}
+                  onValueChange={(v) => v && setField("cliente_id", v)}
                 >
                   <SelectTrigger>
                     <SelectValue placeholder="Seleziona cliente" />
                   </SelectTrigger>
                   <SelectContent>
-                    {clienti?.map((c) => (
+                    {clientiOptions.map((c) => (
                       <SelectItem key={c.id} value={c.id}>
                         {c.nome}
                       </SelectItem>
@@ -417,13 +512,13 @@ export function ModificaOrdineDialog({ ordine, open, onOpenChange }: ModificaOrd
                 <Label className="text-sm">Azienda Fornitrice</Label>
                 <Select
                   value={editFormData.azienda_id}
-                  onValueChange={(v) => setEditFormData({ ...editFormData, azienda_id: v })}
+                  onValueChange={(v) => v && setField("azienda_id", v)}
                 >
                   <SelectTrigger>
                     <SelectValue placeholder="Seleziona azienda" />
                   </SelectTrigger>
                   <SelectContent>
-                    {aziende?.map((a) => (
+                    {aziendeOptions.map((a) => (
                       <SelectItem key={a.id} value={a.id}>
                         {a.nome}
                       </SelectItem>
@@ -435,30 +530,19 @@ export function ModificaOrdineDialog({ ordine, open, onOpenChange }: ModificaOrd
           </section>
 
           <section className="space-y-3 border-t border-border pt-4">
-            <h4 className="text-sm font-semibold">Prodotti</h4>
-
-            {editFormData.azienda_id && (
-              <div className="flex gap-2">
-                <div className="flex-1">
-                  <SearchableSelect
-                    options={prodottiOptions}
-                    value={selectedProdotto}
-                    onValueChange={setSelectedProdotto}
-                    placeholder="Aggiungi un prodotto..."
-                    searchPlaceholder="Cerca per nome, codice, brand..."
-                    emptyMessage="Nessun prodotto trovato"
-                  />
-                </div>
-                <Button type="button" onClick={addProdottoToOrder} disabled={!selectedProdotto}>
-                  <Plus className="h-4 w-4" />
-                </Button>
+            <div className="flex items-baseline justify-between gap-2">
+              <h4 className="text-sm font-semibold">Prodotti</h4>
+              {editRighe.length > 0 && <span className="text-xs text-muted-foreground tabular-nums">{editRighe.length} righe</span>}
+            </div>
+            {editRighe.length === 0 && !righeForEdit ? (
+              <div className="space-y-3" aria-label="Caricamento prodotti">
+                <div className="h-40 animate-pulse rounded-xl bg-muted" />
+                <div className="h-40 animate-pulse rounded-xl bg-muted" />
               </div>
-            )}
-
-            {editRighe.length === 0 ? (
-              <div className="flex items-center justify-center py-8">
-                <Loader2 className="h-6 w-6 animate-spin text-muted-foreground" />
-              </div>
+            ) : editRighe.length === 0 ? (
+              <p className="rounded-xl border border-dashed border-border p-4 text-center text-sm text-muted-foreground">
+                Nessun prodotto nell'ordine. Aggiungine uno qui sotto.
+              </p>
             ) : (
               <div className="space-y-3">
                 {editRighe.map((riga, index) => (
@@ -482,11 +566,25 @@ export function ModificaOrdineDialog({ ordine, open, onOpenChange }: ModificaOrd
                     onChangeSc1={(v) => updateEditRiga(index, "sc1", v)}
                     onChangeSc2={(v) => updateEditRiga(index, "sc2", v)}
                     onChangeSc3={(v) => updateEditRiga(index, "sc3", v)}
+                    isOmaggio={riga.is_omaggio}
                     onRemove={riga.isNew ? () => removeEditRiga(index) : undefined}
+                    onAddOmaggio={riga.is_omaggio ? undefined : () => addOmaggioFromRiga(index)}
                   />
                 ))}
               </div>
             )}
+
+            {/* Prodotti dimenticati: stesso selettore del nuovo ordine. */}
+            <Button
+              type="button"
+              variant="outline"
+              className="h-11 w-full gap-2"
+              onClick={() => setPickerOpen(true)}
+              disabled={!aziendaCorrente}
+            >
+              <PackagePlus className="h-4 w-4" /> Aggiungi prodotto
+            </Button>
+            {!aziendaCorrente && <p className="text-xs text-muted-foreground">Scegli prima l'azienda fornitrice.</p>}
           </section>
 
           <section className="space-y-3 border-t border-border pt-4">
@@ -496,13 +594,13 @@ export function ModificaOrdineDialog({ ordine, open, onOpenChange }: ModificaOrd
                 <Label className="text-sm">Tipo Pagamento</Label>
                 <Select
                   value={editFormData.tipo_pagamento}
-                  onValueChange={(v) => setEditFormData({ ...editFormData, tipo_pagamento: v })}
+                  onValueChange={(v) => v && setField("tipo_pagamento", v)}
                 >
                   <SelectTrigger>
                     <SelectValue />
                   </SelectTrigger>
                   <SelectContent>
-                    {TIPI_PAGAMENTO.map((tipo) => (
+                    {tipiPagamento.map((tipo) => (
                       <SelectItem key={tipo} value={tipo}>
                         {tipo}
                       </SelectItem>
@@ -516,7 +614,7 @@ export function ModificaOrdineDialog({ ordine, open, onOpenChange }: ModificaOrd
                   type="text"
                   inputMode="decimal"
                   value={editFormData.sconto}
-                  onChange={(e) => setEditFormData({ ...editFormData, sconto: e.target.value })}
+                  onChange={(e) => setField("sconto", e.target.value)}
                   placeholder="es. 10"
                 />
               </div>
@@ -526,7 +624,7 @@ export function ModificaOrdineDialog({ ordine, open, onOpenChange }: ModificaOrd
                   type="text"
                   inputMode="decimal"
                   value={editFormData.sconto_merce}
-                  onChange={(e) => setEditFormData({ ...editFormData, sconto_merce: e.target.value })}
+                  onChange={(e) => setField("sconto_merce", e.target.value)}
                   placeholder="es. 50"
                 />
               </div>
@@ -537,7 +635,7 @@ export function ModificaOrdineDialog({ ordine, open, onOpenChange }: ModificaOrd
             <Label>Note</Label>
             <Textarea
               value={editFormData.note}
-              onChange={(e) => setEditFormData({ ...editFormData, note: e.target.value })}
+              onChange={(e) => setField("note", e.target.value)}
               placeholder="Note aggiuntive..."
             />
           </section>
@@ -567,6 +665,14 @@ export function ModificaOrdineDialog({ ordine, open, onOpenChange }: ModificaOrd
         </div>
       </DialogContent>
     </Dialog>
+
+      <ProductPicker
+        open={pickerOpen}
+        onOpenChange={setPickerOpen}
+        products={pickerProducts}
+        inOrder={prodottiInOrdine}
+        onPick={(id) => addProdottoToOrder(id)}
+      />
 
       <AlertDialog open={priceConfirmIndex !== null} onOpenChange={(v) => !v && priceConfirmIndex !== null && closePriceConfirm(priceConfirmIndex)}>
         <AlertDialogContent>
