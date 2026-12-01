@@ -24,7 +24,7 @@ export interface ProvvigioniFilters {
 
 export interface ProvvigioneRow {
   id: string;
-  source: "ordine" | "fattura" | "movimento";
+  source: "ordine" | "fattura" | "movimento" | "statistica";
   data: string; // ISO
   numero: string;
   aziendaId: string | null;

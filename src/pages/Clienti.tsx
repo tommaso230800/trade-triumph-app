@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { Link, useSearchParams } from "react-router-dom";
 import { MetricTile } from "@/components/ui/metric-tile";
 import { MainLayout } from "@/components/layout/MainLayout";
@@ -44,6 +44,7 @@ import { supabase } from "@/integrations/supabase/client";
 import { toast } from "sonner";
 import { formatEuroInt } from "@/lib/format";
 import { usePersistentState, oneOf } from "@/hooks/usePersistentState";
+import { useStatisticheEsterne } from "@/hooks/useStatisticheEsterne";
 
 const statusConfig = {
   premium: { label: "Premium", className: "bg-primary/10 text-primary hover:bg-primary/20" },
@@ -143,7 +144,16 @@ const Clienti = () => {
     }
   }, [searchParams, setSearchParams]);
 
-  const { data: clienti, isLoading, isError, refetch } = useClienti(searchTerm, statusFilter);
+  const { data: clientiDb, isLoading, isError, refetch } = useClienti(searchTerm, statusFilter);
+  // Il fatturato del cliente include le statistiche delle aziende (solo la
+  // quota non coperta dagli ordini dell'app: nessun doppio conteggio).
+  const { data: statisticheAziende } = useStatisticheEsterne();
+  const clienti = useMemo(() => {
+    const perCliente = new Map<string, number>();
+    (statisticheAziende?.voci ?? []).forEach((v) => perCliente.set(v.cliente_id, (perCliente.get(v.cliente_id) ?? 0) + v.totale));
+    if (!clientiDb || perCliente.size === 0) return clientiDb;
+    return clientiDb.map((c) => (perCliente.has(c.id) ? { ...c, fatturato: Number(c.fatturato) + perCliente.get(c.id)! } : c));
+  }, [clientiDb, statisticheAziende]);
   const filtersActive = searchTerm.trim() !== "" || statusFilter !== "tutti";
   const createCliente = useCreateCliente();
   const updateCliente = useUpdateCliente();

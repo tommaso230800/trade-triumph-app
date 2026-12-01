@@ -1,5 +1,6 @@
 import { useQuery } from "@tanstack/react-query";
 import { supabase } from "@/integrations/supabase/client";
+import { caricaVociStatistiche } from "@/lib/statisticheLoader";
 import {
   computePriceControl,
   computeRFM,
@@ -77,7 +78,12 @@ export function useCommercialIntelligence(aziendaFilter?: string) {
       const aziMap = new Map<string, any>((aziende || []).map((a: any) => [a.id, a]));
 
       const priceCtrl = computePriceControl(righeIC);
-      const rfm = computeRFM(ordiniIC);
+      const extra = new Map<string, number>();
+      for (const v of await caricaVociStatistiche()) {
+        if (aziendaFilter && aziendaFilter !== "all" && v.azienda_id !== aziendaFilter) continue;
+        extra.set(v.cliente_id, (extra.get(v.cliente_id) ?? 0) + v.totale);
+      }
+      const rfm = computeRFM(ordiniIC, new Date(), extra);
       const monthSim = simulateMonthClose(ordiniIC);
 
       return {

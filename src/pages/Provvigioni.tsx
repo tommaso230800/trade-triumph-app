@@ -1,4 +1,5 @@
 import { useState, useMemo } from "react";
+import { toast } from "sonner";
 import { Link, useSearchParams } from "react-router-dom";
 import { useFiscal } from "@/hooks/useFiscal";
 import { useFiscalCommissions } from "@/hooks/useFiscalCommissions";
@@ -126,6 +127,16 @@ const Provvigioni = () => {
   const fiscal = useFiscal();
   const fiscalSource = useFiscalCommissions();
   const [fiscalDetail,setFiscalDetail]=useState<Commission|null>(null);
+  // Le provvigioni da statistiche non hanno un documento proprio: intestatario
+  // e incassi si gestiscono sull'estratto conto dell'azienda.
+  const apriDettaglioFiscale = (rowId: string) => {
+    const c = fiscalSource.data?.find((x) => x.id === rowId) ?? null;
+    if (c?.source === "statistica") {
+      toast.info("Provvigione prevista dalle statistiche dell'azienda: registra l'incasso quando arriva l'estratto conto.");
+      return;
+    }
+    setFiscalDetail(c);
+  };
   const [subjectFilter,setSubjectFilter]=useState(params.get("soggetto")??"all");
   const now = new Date();
   const [aziendaId, setAziendaId] = useState<string | "tutte">("tutte");
@@ -298,13 +309,13 @@ const Provvigioni = () => {
 
   const quickSetStato = async (row: ProvvigioneRow, stato: "da_pagare" | "scaduta" | "contestazione") => {
     const id = row.scadenziarioId || row.ordineId;
-    if (!id || row.source === "movimento") return;
+    if (!id || row.source === "movimento" || row.source === "statistica") return;
     await aggiornaStatoProvvigione.mutateAsync({ id, source: row.source, stato });
   };
 
   const setTrimestreInline = async (row: ProvvigioneRow, trimestre: number) => {
     const id = row.scadenziarioId || row.ordineId;
-    if (!id || row.source === "movimento") return;
+    if (!id || row.source === "movimento" || row.source === "statistica") return;
     const anno = row.annoPagamento ?? (row.dataEffettivaPagamento ? new Date(row.dataEffettivaPagamento).getFullYear() : new Date().getFullYear());
     await aggiornaTrimestrePagamento.mutateAsync({ id, source: row.source, trimestre, anno });
   };
@@ -313,7 +324,7 @@ const Provvigioni = () => {
     if (selectedIds.size === filteredTableRows.length && filteredTableRows.length > 0) {
       setSelectedIds(new Set());
     } else {
-      const selectable = filteredTableRows.filter((r) => r.source !== "movimento");
+      const selectable = filteredTableRows.filter((r) => r.source !== "movimento" && r.source !== "statistica");
       setSelectedIds(new Set(selectable.map((r) => r.id)));
     }
   };
@@ -323,7 +334,7 @@ const Provvigioni = () => {
     setSelectedIds(next);
   };
   const selectedRows = useMemo(
-    () => filteredTableRows.filter((r) => selectedIds.has(r.id) && r.source !== "movimento"),
+    () => filteredTableRows.filter((r) => selectedIds.has(r.id) && r.source !== "movimento" && r.source !== "statistica"),
     [filteredTableRows, selectedIds]
   );
   const confirmBulkPagate = async () => {
@@ -789,7 +800,7 @@ const Provvigioni = () => {
                               )}
                               <div className="min-w-0">
                                 <p className="truncate text-sm font-bold text-scatto-ink">{r.aziendaNome}</p>
-                                <Button variant="ghost" size="sm" className="h-auto p-0 text-xs whitespace-normal" onClick={()=>setFiscalDetail(fiscalSource.data?.find(c=>c.id===r.id)??null)}>{fiscal.subjects.data?.find(s=>s.id===fiscalSource.data?.find(c=>c.id===r.id)?.subjectId)?.name??'Da assegnare'} · Intestatario</Button>
+                                <Button variant="ghost" size="sm" className="h-auto p-0 text-xs whitespace-normal" onClick={()=>apriDettaglioFiscale(r.id)}>{fiscal.subjects.data?.find(s=>s.id===fiscalSource.data?.find(c=>c.id===r.id)?.subjectId)?.name??'Da assegnare'} · Intestatario</Button>
                                 <p className="text-xs leading-snug text-scatto-muted">
                                   {r.clienteNome} · {r.numero} · {r.data?format(new Date(r.data), "dd/MM/yy"):"N/D"}
                                 </p>
@@ -907,7 +918,7 @@ const Provvigioni = () => {
                                   />
                                 )}
                               </TableCell>
-                              <TableCell className="text-sm text-scatto-muted">{r.data?format(new Date(r.data), "dd/MM/yy"):'N/D'}<Button variant="ghost" size="sm" className="block h-auto p-0 text-xs" onClick={()=>setFiscalDetail(fiscalSource.data?.find(c=>c.id===r.id)??null)}>{fiscal.subjects.data?.find(s=>s.id===fiscalSource.data?.find(c=>c.id===r.id)?.subjectId)?.name??'Da assegnare'} · Intestatario</Button></TableCell>
+                              <TableCell className="text-sm text-scatto-muted">{r.data?format(new Date(r.data), "dd/MM/yy"):'N/D'}<Button variant="ghost" size="sm" className="block h-auto p-0 text-xs" onClick={()=>apriDettaglioFiscale(r.id)}>{fiscal.subjects.data?.find(s=>s.id===fiscalSource.data?.find(c=>c.id===r.id)?.subjectId)?.name??'Da assegnare'} · Intestatario</Button></TableCell>
                               <TableCell className="font-mono text-xs text-scatto-muted">{r.numero}</TableCell>
                               <TableCell className="text-sm font-medium text-scatto-ink">{r.aziendaNome}</TableCell>
                               <TableCell className="text-sm text-scatto-ink">{r.clienteNome}</TableCell>
