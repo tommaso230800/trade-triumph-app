@@ -40,7 +40,11 @@ export function ModificaStatisticaDialog({
     if (n == null || n < 0) return toast.error("Scrivi un fatturato valido.");
     if (!dal || !al || al < dal) return toast.error("Controlla le date.");
     if (al > oggi) return toast.error("La data «fino al» non può essere nel futuro.");
-    await modifica.mutateAsync({ id: statistica.id, periodo_dal: dal, periodo_al: al, fatturato: Math.round(n * 100) / 100, note: note.trim() || null });
+    try {
+      await modifica.mutateAsync({ id: statistica.id, periodo_dal: dal, periodo_al: al, fatturato: Math.round(n * 100) / 100, note: note.trim() || null });
+    } catch {
+      return; // messaggio già mostrato; i dati restano nella finestra e nella bozza
+    }
     toast.success("Statistica aggiornata");
     onClose();
   };

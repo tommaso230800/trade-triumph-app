@@ -18,6 +18,7 @@ import { useClienti } from "@/hooks/useClienti";
 import { useSalvaStatistiche, type NuovaStatistica } from "@/hooks/useStatisticheEsterne";
 import { abbinaCliente, inizioAnno, leggiImporto, periodoSovrapposto, type StatisticaEsterna } from "@/lib/statisticheEsterne";
 import { dataBreve } from "./formatStatistiche";
+import { cancellaBozza, leggiBozza, salvaBozza } from "./bozzeStatistiche";
 
 type RigaAI = {
   cliente_nome?: string | null;
@@ -72,13 +73,37 @@ export function StatisticheImportDialog({
   const [righe, setRighe] = useState<RigaRevisione[]>([]);
   const [anchePrecedente, setAnchePrecedente] = useState(true);
 
+  type BozzaImport = { dal: string; al: string; fonte: "pdf" | "excel"; nomeFile: string; notaAI: string | null; dateTrovate: boolean; anchePrecedente: boolean; righe: RigaRevisione[] };
+
   useEffect(() => {
-    if (open) return;
-    setFase("file");
-    setErrore(null);
-    setRighe([]);
-    setNotaAI(null);
-  }, [open]);
+    if (!open) {
+      setFase("file");
+      setErrore(null);
+      setRighe([]);
+      setNotaAI(null);
+      return;
+    }
+    // Revisione lasciata a metà o non salvata: si riprende da dove eri.
+    const b = leggiBozza<BozzaImport>("import", azienda.id);
+    if (b && b.righe.length > 0) {
+      setDal(b.dal);
+      setAl(b.al);
+      setFonte(b.fonte);
+      setNomeFile(b.nomeFile);
+      setNotaAI(b.notaAI);
+      setDateTrovate(b.dateTrovate);
+      setAnchePrecedente(b.anchePrecedente);
+      setRighe(b.righe);
+      setFase("revisione");
+      toast.info("Ripresa la revisione non ancora salvata");
+    }
+  }, [open, azienda.id]);
+
+  useEffect(() => {
+    if (open && fase === "revisione" && righe.length > 0) {
+      salvaBozza<BozzaImport>("import", azienda.id, { dal, al, fonte, nomeFile, notaAI, dateTrovate, anchePrecedente, righe });
+    }
+  }, [open, fase, dal, al, fonte, nomeFile, notaAI, dateTrovate, anchePrecedente, righe, azienda.id]);
 
   const opzioniClienti = useMemo(
     () => [
@@ -215,7 +240,12 @@ export function StatisticheImportDialog({
         }
       }
     }
-    await salva.mutateAsync(nuove);
+    try {
+      await salva.mutateAsync(nuove);
+    } catch {
+      return; // messaggio già mostrato; i dati restano nella finestra e nella bozza
+    }
+    cancellaBozza("import", azienda.id);
     toast.success(`Importate le statistiche di ${incluse.length} ${incluse.length === 1 ? "cliente" : "clienti"}`);
     onOpenChange(false);
   };
@@ -364,7 +394,7 @@ export function StatisticheImportDialog({
                   <p className="text-xs text-muted-foreground">{incluse.length} {incluse.length === 1 ? "cliente" : "clienti"}</p>
                   <p className="text-base font-semibold tabular-nums">{formatEuro(totale)}</p>
                 </div>
-                <Button variant="outline" className="h-11 gap-2" onClick={() => setFase("file")}>
+                <Button variant="outline" className="h-11 gap-2" onClick={() => { cancellaBozza("import", azienda.id); setRighe([]); setFase("file"); }}>
                   <RotateCcw className="h-4 w-4" /> <span className="max-[359px]:sr-only">Altro file</span>
                 </Button>
                 <Button className="h-11" onClick={conferma} disabled={salva.isPending || incluse.length === 0}>
