@@ -2543,92 +2543,6 @@ export type Database = {
           },
         ]
       }
-      fatture_esterne: {
-        Row: {
-          azienda_id: string
-          cliente_id: string
-          codice_documento: string | null
-          created_at: string
-          created_by: string | null
-          data_documento: string
-          id: string
-          import_id: string | null
-          importo: number
-          nome_cliente_documento: string | null
-          note: string | null
-          numero: string
-          pagamento: string | null
-          scadenza: string | null
-          stato: string | null
-          tipo_documento: string
-          updated_at: string
-          user_id: string
-        }
-        ComputedFields: never
-        Insert: {
-          azienda_id: string
-          cliente_id: string
-          codice_documento?: string | null
-          created_at?: string
-          created_by?: string | null
-          data_documento: string
-          id?: string
-          import_id?: string | null
-          importo: number
-          nome_cliente_documento?: string | null
-          note?: string | null
-          numero: string
-          pagamento?: string | null
-          scadenza?: string | null
-          stato?: string | null
-          tipo_documento?: string
-          updated_at?: string
-          user_id?: string
-        }
-        Update: {
-          azienda_id?: string
-          cliente_id?: string
-          codice_documento?: string | null
-          created_at?: string
-          created_by?: string | null
-          data_documento?: string
-          id?: string
-          import_id?: string | null
-          importo?: number
-          nome_cliente_documento?: string | null
-          note?: string | null
-          numero?: string
-          pagamento?: string | null
-          scadenza?: string | null
-          stato?: string | null
-          tipo_documento?: string
-          updated_at?: string
-          user_id?: string
-        }
-        Relationships: [
-          {
-            foreignKeyName: "fatture_esterne_azienda_id_fkey"
-            columns: ["azienda_id"]
-            isOneToOne: false
-            referencedRelation: "aziende"
-            referencedColumns: ["id"]
-          },
-          {
-            foreignKeyName: "fatture_esterne_cliente_id_fkey"
-            columns: ["cliente_id"]
-            isOneToOne: false
-            referencedRelation: "clienti"
-            referencedColumns: ["id"]
-          },
-          {
-            foreignKeyName: "fatture_esterne_import_id_fkey"
-            columns: ["import_id"]
-            isOneToOne: false
-            referencedRelation: "import_fatture_esterne"
-            referencedColumns: ["id"]
-          },
-        ]
-      }
       fiscal_entries: {
         Row: {
           amount: number
@@ -2907,66 +2821,6 @@ export type Database = {
           user_id?: string
         }
         Relationships: []
-      }
-      import_fatture_esterne: {
-        Row: {
-          azienda_id: string
-          created_at: string
-          created_by: string | null
-          fatture_count: number
-          fonte: string
-          id: string
-          nome_file: string | null
-          periodo_al: string
-          periodo_dal: string
-          riepilogo: Json
-          sostituisce_ordini: boolean
-          totale: number
-          updated_at: string
-          user_id: string
-        }
-        ComputedFields: never
-        Insert: {
-          azienda_id: string
-          created_at?: string
-          created_by?: string | null
-          fatture_count?: number
-          fonte?: string
-          id?: string
-          nome_file?: string | null
-          periodo_al: string
-          periodo_dal: string
-          riepilogo?: Json
-          sostituisce_ordini?: boolean
-          totale?: number
-          updated_at?: string
-          user_id?: string
-        }
-        Update: {
-          azienda_id?: string
-          created_at?: string
-          created_by?: string | null
-          fatture_count?: number
-          fonte?: string
-          id?: string
-          nome_file?: string | null
-          periodo_al?: string
-          periodo_dal?: string
-          riepilogo?: Json
-          sostituisce_ordini?: boolean
-          totale?: number
-          updated_at?: string
-          user_id?: string
-        }
-        Relationships: [
-          {
-            foreignKeyName: "import_fatture_esterne_azienda_id_fkey"
-            columns: ["azienda_id"]
-            isOneToOne: false
-            referencedRelation: "aziende"
-            referencedColumns: ["id"]
-          },
-        ]
       }
       increase_actions: {
         Row: {
@@ -5728,10 +5582,6 @@ export type Database = {
           periodo_dal: string
           updated_at: string
           user_id: string
-          stato: string
-          sostituita_da_import: string | null
-          sostituita_il: string | null
-          nota_sostituzione: string | null
         }
         ComputedFields: never
         Insert: {
@@ -5749,10 +5599,6 @@ export type Database = {
           periodo_dal: string
           updated_at?: string
           user_id?: string
-          stato?: string
-          sostituita_da_import?: string | null
-          sostituita_il?: string | null
-          nota_sostituzione?: string | null
         }
         Update: {
           azienda_id?: string
@@ -5769,10 +5615,6 @@ export type Database = {
           periodo_dal?: string
           updated_at?: string
           user_id?: string
-          stato?: string
-          sostituita_da_import?: string | null
-          sostituita_il?: string | null
-          nota_sostituzione?: string | null
         }
         Relationships: [
           {
@@ -6174,7 +6016,6 @@ export type Database = {
         Returns: string
       }
       agency_data_owner: { Args: { _uid: string }; Returns: string }
-      annulla_import_fatture_esterne: { Args: { p_import: string }; Returns: Json }
       agency_owner_id: { Args: Record<PropertyKey, never>; Returns: string }
       assign_fiscal_mandates: {
         Args: {
@@ -6253,15 +6094,6 @@ export type Database = {
           _user_id: string
         }
         Returns: boolean
-      }
-      importa_fatture_esterne: {
-        Args: {
-          p_fatture: Json
-          p_import: Json
-          p_nota?: string
-          p_progressivi_sostituiti?: string[]
-        }
-        Returns: Json
       }
       is_accepted_proposal_file: { Args: { p_path: string }; Returns: boolean }
       is_admin: { Args: { _user_id: string }; Returns: boolean }
