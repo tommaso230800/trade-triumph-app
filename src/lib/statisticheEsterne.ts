@@ -14,15 +14,6 @@
  * dell'azienda, gli ordini restano intatti con le loro provvigioni e nulla
  * viene contato due volte. La voce è datata al `periodo_al`: è il giorno a
  * cui l'azienda riferisce il dato (nessuna ripartizione stimata sui mesi).
- *
- * Fatture storiche (tabella `fatture_esterne`, vedi lib/fattureEsterne):
- * - ogni fattura è una voce datata al giorno di emissione;
- * - un progressivo "sostituito" dalle fatture non conta più (resta salvato
- *   per tracciabilità); uno ancora attivo vale solo per la parte che
- *   fatture e ordini non coprono già;
- * - se l'import "sostituisce gli ordini", gli ordini dell'app dello stesso
- *   cliente+azienda nel perimetro ricevono una rettifica uguale e contraria
- *   alla stessa data: restano salvati e visibili, ma non contano due volte.
  */
 
 export type FonteStatistica = "manuale" | "pdf" | "excel";
@@ -40,31 +31,7 @@ export type StatisticaEsterna = {
   note?: string | null;
   created_at?: string | null;
   updated_at?: string | null;
-  /** "attiva" (conta) o "sostituita" dalle fatture datate (non conta). */
-  stato?: string | null;
-  sostituita_da_import?: string | null;
-  sostituita_il?: string | null;
-  nota_sostituzione?: string | null;
 };
-
-/** Forma minima di una fattura storica per il calcolo delle voci. */
-export type FatturaPerVoci = {
-  id: string;
-  azienda_id: string;
-  cliente_id: string;
-  import_id?: string | null;
-  numero: string;
-  data_documento: string;
-  importo: number | string;
-  tipo_documento?: string | null;
-  codice_documento?: string | null;
-  scadenza?: string | null;
-  pagamento?: string | null;
-  stato?: string | null;
-};
-export type ImportPerVoci = { id: string; azienda_id: string; periodo_dal: string; periodo_al: string; sostituisce_ordini: boolean };
-
-export type TipoVoce = "progressivo" | "fattura" | "rettifica_ordine";
 
 export type OrdineBase = {
   id: string;
@@ -79,9 +46,8 @@ export type OrdineBase = {
  *  ordine per entrare negli stessi aggregati, ma `statistica: true` e nessuna
  *  riga prodotto: non è un ordine, non va mai contata come tale. */
 export type VoceStatistica = {
-  id: string; // "stat-<id statistica>", "fatt-<id fattura>", "rett-<id ordine>"
+  id: string; // "stat-<id statistica>"
   statistica: true;
-  tipo: TipoVoce;
   statistica_id: string;
   cliente_id: string;
   azienda_id: string;
@@ -93,12 +59,6 @@ export type VoceStatistica = {
   incremento: number;
   /** Ordini dell'app dello stesso cliente+azienda nel tratto. */
   ordini_app: number;
-  /** Fatture storiche dello stesso cliente+azienda nel tratto (solo progressivi). */
-  fatture_app?: number;
-  /** Dati del documento (solo fatture storiche). */
-  documento?: { numero: string; tipo: string; codice: string | null; scadenza: string | null; pagamento: string | null; stato: string | null };
-  /** Ordine compensato (solo rettifiche). */
-  ordine_id?: string;
   /** Quota che manca agli ordini dell'app per arrivare alla statistica
    *  (può essere negativa se gli ordini superano il dato dell'azienda). */
   totale: number;
@@ -137,89 +97,43 @@ export function gruppiStatistiche(stat: StatisticaEsterna[]): StatisticaEsterna[
   return [...map.values()].map((g) => g.sort((a, b) => a.periodo_al.localeCompare(b.periodo_al)));
 }
 
-/** Voci di fatturato ricavate da progressivi e fatture (vedi regole in testa al file). */
-export function vociDaStatistiche(
-  stat: StatisticaEsterna[],
-  ordini: OrdineBase[],
-  extra: { fatture?: FatturaPerVoci[]; importi?: ImportPerVoci[]; ordiniNonRettificabili?: Set<string> } = {},
-): VoceStatistica[] {
-  const fatture = extra.fatture ?? [];
-  const importi = extra.importi ?? [];
-  const cents = (v: unknown) => Math.round(num(v) * 100);
-  const coppia = (c: string, a: string) => `${c}|${a}`;
-
+/** Voci di fatturato ricavate dalle statistiche (vedi regola in testa al file). */
+export function vociDaStatistiche(stat: StatisticaEsterna[], ordini: OrdineBase[]): VoceStatistica[] {
   const ordiniPerCoppia = new Map<string, OrdineBase[]>();
   for (const o of ordini) {
     if (!o.cliente_id || !o.azienda_id || !o.data_ordine) continue;
     if (ESCLUSI.has((o.status || "").toLowerCase())) continue;
-    const k = coppia(o.cliente_id, o.azienda_id);
+    const k = `${o.cliente_id}|${o.azienda_id}`;
     if (!ordiniPerCoppia.has(k)) ordiniPerCoppia.set(k, []);
     ordiniPerCoppia.get(k)!.push(o);
   }
-  const fatturePerCoppia = new Map<string, FatturaPerVoci[]>();
-  for (const f of fatture) {
-    const k = coppia(f.cliente_id, f.azienda_id);
-    if (!fatturePerCoppia.has(k)) fatturePerCoppia.set(k, []);
-    fatturePerCoppia.get(k)!.push(f);
-  }
 
   const voci: VoceStatistica[] = [];
-
-  // 1. Ordini coperti da fatture (import che sostituisce gli ordini): rettifica.
-  const neutralizzati = new Set<string>();
-  for (const imp of importi.filter((i) => i.sostituisce_ordini)) {
-    const coppie = new Set(
-      fatture
-        .filter((f) => f.azienda_id === imp.azienda_id && f.data_documento >= imp.periodo_dal && f.data_documento <= imp.periodo_al)
-        .map((f) => coppia(f.cliente_id, f.azienda_id)),
-    );
-    for (const k of coppie) {
-      for (const o of ordiniPerCoppia.get(k) ?? []) {
-        const d = o.data_ordine!.slice(0, 10);
-        if (d < imp.periodo_dal || d > imp.periodo_al || neutralizzati.has(o.id) || extra.ordiniNonRettificabili?.has(o.id)) continue;
-        neutralizzati.add(o.id);
-        voci.push({
-          id: `rett-${o.id}`, statistica: true, tipo: "rettifica_ordine", statistica_id: imp.id,
-          cliente_id: o.cliente_id!, azienda_id: o.azienda_id!, dal: d, al: d, data_ordine: d,
-          incremento: 0, ordini_app: cents(o.totale) / 100, totale: -cents(o.totale) / 100,
-          ordine_id: o.id, status: "statistica", ordini_righe: [],
-        });
-      }
-    }
-  }
-
-  // 2. Fatture storiche: una voce per documento, al giorno di emissione.
-  for (const f of fatture) {
-    const c = cents(f.importo);
-    voci.push({
-      id: `fatt-${f.id}`, statistica: true, tipo: "fattura", statistica_id: f.id,
-      cliente_id: f.cliente_id, azienda_id: f.azienda_id, dal: f.data_documento, al: f.data_documento,
-      data_ordine: f.data_documento, incremento: c / 100, ordini_app: 0, totale: c / 100,
-      documento: { numero: f.numero, tipo: f.tipo_documento ?? "fattura", codice: f.codice_documento ?? null, scadenza: f.scadenza ?? null, pagamento: f.pagamento ?? null, stato: f.stato ?? null },
-      status: "statistica", ordini_righe: [],
-    });
-  }
-
-  // 3. Progressivi ancora attivi: solo la quota non coperta da ordini e fatture.
-  const attivi = stat.filter((s) => (s.stato ?? "attiva") !== "sostituita");
-  for (const gruppo of gruppiStatistiche(attivi)) {
+  for (const gruppo of gruppiStatistiche(stat)) {
     let precedente = 0;
     let dal = gruppo[0].periodo_dal;
     for (const s of gruppo) {
-      const k = coppia(s.cliente_id, s.azienda_id);
-      const progressivo = cents(s.fatturato);
-      const incremento = progressivo - precedente;
-      const nelTratto = (d: string) => d >= dal && d <= s.periodo_al;
-      const ordiniApp = (ordiniPerCoppia.get(k) ?? [])
-        .filter((o) => !neutralizzati.has(o.id) && nelTratto(o.data_ordine!.slice(0, 10)))
-        .reduce((t, o) => t + cents(o.totale), 0);
-      const fattureApp = (fatturePerCoppia.get(k) ?? []).filter((f) => nelTratto(f.data_documento)).reduce((t, f) => t + cents(f.importo), 0);
+      const progressivo = num(s.fatturato);
+      const incremento = cent(progressivo - precedente);
+      const ordiniTratto = (ordiniPerCoppia.get(`${s.cliente_id}|${s.azienda_id}`) ?? []).filter((o) => {
+        const d = o.data_ordine!.slice(0, 10);
+        return d >= dal && d <= s.periodo_al;
+      });
+      const ordiniApp = cent(ordiniTratto.reduce((t, o) => t + num(o.totale), 0));
       voci.push({
-        id: `stat-${s.id}`, statistica: true, tipo: "progressivo", statistica_id: s.id,
-        cliente_id: s.cliente_id, azienda_id: s.azienda_id, dal, al: s.periodo_al, data_ordine: s.periodo_al,
-        incremento: incremento / 100, ordini_app: ordiniApp / 100, fatture_app: fattureApp / 100,
-        totale: (incremento - ordiniApp - fattureApp) / 100,
-        status: "statistica", ordini_righe: [],
+        id: `stat-${s.id}`,
+        statistica: true,
+        statistica_id: s.id,
+        cliente_id: s.cliente_id,
+        azienda_id: s.azienda_id,
+        dal,
+        al: s.periodo_al,
+        data_ordine: s.periodo_al,
+        incremento,
+        ordini_app: ordiniApp,
+        totale: cent(incremento - ordiniApp),
+        status: "statistica",
+        ordini_righe: [],
       });
       precedente = progressivo;
       dal = giornoDopo(s.periodo_al);

@@ -1,5 +1,4 @@
 import { useEffect, useMemo, useState } from "react";
-import { FattureMensiliPanel } from "@/components/statistiche/FattureMensiliPanel";
 import { AlertTriangle, Info, PackageSearch, RotateCcw, Search } from "lucide-react";
 import { MainLayout } from "@/components/layout/MainLayout";
 import { PageHeader } from "@/components/layout/PageHeader";
@@ -321,11 +320,6 @@ export default function StatisticheProdotti() {
             )}
           </>
         )}
-
-        <section className="space-y-4 rounded-xl border border-border bg-card p-4 shadow-card sm:p-6">
-          <h2 className="text-base font-semibold">Fatture storiche per mese</h2>
-          <FattureMensiliPanel chiaveFiltri="fatture-statistiche" />
-        </section>
 
         <Collapsible className="rounded-xl border border-border bg-card p-4 text-sm">
           <CollapsibleTrigger className="flex min-h-11 w-full items-center gap-2 text-left font-semibold"><Info className="h-4 w-4 text-info" /> Come sono calcolati questi numeri</CollapsibleTrigger>

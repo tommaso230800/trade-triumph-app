@@ -232,7 +232,7 @@ const ClienteDettaglio = () => {
             </div>
             {daStatisticheAnno !== 0 && (
               <p className="text-xs text-muted-foreground">
-                Di cui {formatCurrency(daStatisticheAnno)} da statistiche e fatture storiche delle aziende (non sono ordini).
+                Di cui {formatCurrency(daStatisticheAnno)} dalle statistiche delle aziende (non sono ordini).
               </p>
             )}
             {ordiniEsclusi > 0 && (
