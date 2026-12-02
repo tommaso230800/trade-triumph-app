@@ -141,7 +141,7 @@ export function gruppiStatistiche(stat: StatisticaEsterna[]): StatisticaEsterna[
 export function vociDaStatistiche(
   stat: StatisticaEsterna[],
   ordini: OrdineBase[],
-  extra: { fatture?: FatturaPerVoci[]; importi?: ImportPerVoci[] } = {},
+  extra: { fatture?: FatturaPerVoci[]; importi?: ImportPerVoci[]; ordiniNonRettificabili?: Set<string> } = {},
 ): VoceStatistica[] {
   const fatture = extra.fatture ?? [];
   const importi = extra.importi ?? [];
@@ -176,7 +176,7 @@ export function vociDaStatistiche(
     for (const k of coppie) {
       for (const o of ordiniPerCoppia.get(k) ?? []) {
         const d = o.data_ordine!.slice(0, 10);
-        if (d < imp.periodo_dal || d > imp.periodo_al || neutralizzati.has(o.id)) continue;
+        if (d < imp.periodo_dal || d > imp.periodo_al || neutralizzati.has(o.id) || extra.ordiniNonRettificabili?.has(o.id)) continue;
         neutralizzati.add(o.id);
         voci.push({
           id: `rett-${o.id}`, statistica: true, tipo: "rettifica_ordine", statistica_id: imp.id,

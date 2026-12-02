@@ -6,7 +6,7 @@ import { Skeleton } from "@/components/ui/skeleton";
 import { cn } from "@/lib/utils";
 import { formatEuro } from "@/lib/format";
 import { useClienti } from "@/hooks/useClienti";
-import { useAnnullaImportFatture, useEliminaStatistiche, useRiattivaProgressivo, useRipristinaStatistiche, useStatisticheEsterne } from "@/hooks/useStatisticheEsterne";
+import { useAnnullaImportFatture, useCreaOrdiniDaFatture, useEliminaStatistiche, useRiattivaProgressivo, useRipristinaStatistiche, useStatisticheEsterne } from "@/hooks/useStatisticheEsterne";
 import {
   AlertDialog,
   AlertDialogAction,
@@ -51,6 +51,9 @@ export function StatisticheAziendaSection({ azienda }: { azienda: { id: string; 
   const [fattureOpen, setFattureOpen] = useState(false);
   const [daAnnullare, setDaAnnullare] = useState<string | null>(null);
   const annullaImport = useAnnullaImportFatture();
+  const creaOrdini = useCreaOrdiniDaFatture();
+  const [confermaOrdini, setConfermaOrdini] = useState(false);
+  const [avanzamento, setAvanzamento] = useState<{ fatti: number; totali: number } | null>(null);
   const riattiva = useRiattivaProgressivo();
   const [aperto, setAperto] = useState<string | null>(null);
   const [inModifica, setInModifica] = useState<StatisticaEsterna | null>(null);
@@ -59,6 +62,21 @@ export function StatisticheAziendaSection({ azienda }: { azienda: { id: string; 
   const statAzienda = useMemo(() => (data?.statistiche ?? []).filter((s) => s.azienda_id === azienda.id), [data, azienda.id]);
   const vociAzienda = useMemo(() => (data?.voci ?? []).filter((v) => v.azienda_id === azienda.id), [data, azienda.id]);
   const fattureAzienda = useMemo(() => (data?.fatture ?? []).filter((f) => f.azienda_id === azienda.id), [data, azienda.id]);
+  const senzaOrdine = useMemo(() => fattureAzienda.filter((f) => !f.ordine_id), [fattureAzienda]);
+  const avviaCreazioneOrdini = () => {
+    setConfermaOrdini(false);
+    setAvanzamento({ fatti: 0, totali: senzaOrdine.length });
+    creaOrdini.mutate(
+      { aziendaId: azienda.id, fatture: fattureAzienda, onProgress: (fatti, totali) => setAvanzamento({ fatti, totali }) },
+      {
+        onSuccess: (r) => {
+          if (r.errori.length) toast.error(`Creati ${r.creati} ordini su ${r.previsti}. Non riusciti: ${r.errori.length}. Tocca di nuovo per completare.`);
+          else toast.success(`Creati ${r.creati} ordini dalle fatture (senza prodotti)`);
+        },
+        onSettled: () => setAvanzamento(null),
+      },
+    );
+  };
   const importAzienda = useMemo(
     () => (data?.importi ?? []).filter((i) => i.azienda_id === azienda.id).sort((a, b) => b.periodo_al.localeCompare(a.periodo_al)),
     [data, azienda.id],
@@ -152,6 +170,20 @@ export function StatisticheAziendaSection({ azienda }: { azienda: { id: string; 
           {fattureAzienda.length > 0 && (
             <div className="space-y-4">
               <h3 className="text-base font-semibold">Fatture storiche per mese</h3>
+              {senzaOrdine.length > 0 ? (
+                <div className="flex flex-wrap items-center gap-3 rounded-lg border p-3">
+                  <p className="min-w-0 flex-1 text-sm">
+                    {avanzamento
+                      ? `Creazione ordini: ${avanzamento.fatti} di ${avanzamento.totali}…`
+                      : `${senzaOrdine.length} fatture senza ordine. Puoi creare un ordine per ciascuna, senza prodotti.`}
+                  </p>
+                  <Button className="h-11" disabled={!!avanzamento} onClick={() => setConfermaOrdini(true)}>
+                    Crea gli ordini
+                  </Button>
+                </div>
+              ) : (
+                <p className="text-xs text-muted-foreground">Ogni fattura ha il suo ordine (senza prodotti): nei totali contano gli ordini.</p>
+              )}
               <FattureMensiliPanel aziendaId={azienda.id} chiaveFiltri={`fatture-azienda-${azienda.id}`} />
               <ul className="space-y-2">
                 {importAzienda.map((imp) => (
@@ -281,6 +313,22 @@ export function StatisticheAziendaSection({ azienda }: { azienda: { id: string; 
         preselezionati={preselezione}
       />
       <FattureImportDialog open={fattureOpen} onOpenChange={setFattureOpen} azienda={azienda} statistiche={data?.statistiche ?? []} fattureEsistenti={data?.fatture ?? []} />
+      <AlertDialog open={confermaOrdini} onOpenChange={setConfermaOrdini}>
+        <AlertDialogContent>
+          <AlertDialogHeader>
+            <AlertDialogTitle>Creare {senzaOrdine.length} ordini?</AlertDialogTitle>
+            <AlertDialogDescription>
+              Un ordine per fattura, senza prodotti: data e importo della fattura, stato completato e verificato, nota con numero,
+              scadenza e pagamento. Nessuna email all'azienda e nessuna notifica. Il fatturato non cambia: le fatture diventano ordini,
+              non si sommano.
+            </AlertDialogDescription>
+          </AlertDialogHeader>
+          <AlertDialogFooter>
+            <AlertDialogCancel>Annulla</AlertDialogCancel>
+            <AlertDialogAction onClick={avviaCreazioneOrdini}>Crea gli ordini</AlertDialogAction>
+          </AlertDialogFooter>
+        </AlertDialogContent>
+      </AlertDialog>
       <AlertDialog open={!!daAnnullare} onOpenChange={(v) => !v && setDaAnnullare(null)}>
         <AlertDialogContent>
           <AlertDialogHeader>
