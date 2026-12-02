@@ -1,4 +1,5 @@
 import { useState, useMemo } from "react";
+import { FattureMensiliPanel } from "@/components/statistiche/FattureMensiliPanel";
 import { MainLayout } from "@/components/layout/MainLayout";
 import { PageHeader } from "@/components/layout/PageHeader";
 import { useAdvancedKPIStats, AdvancedKPIFilters } from "@/hooks/useAdvancedKPIStats";
@@ -705,6 +706,12 @@ const Analytics = ({ lockedAziendaId, title, description }: AnalyticsProps = {})
             </TabsContent>
           </Tabs>
         </div>
+
+        {/* Fatture storiche delle aziende: chi ha acquistato, quando e per quanto, mese per mese */}
+        <section className="space-y-4 rounded-xl border bg-card p-4 shadow-card sm:p-6">
+          <h2 className="text-base font-semibold">Fatture storiche per mese</h2>
+          <FattureMensiliPanel aziendaId={lockedAziendaId} chiaveFiltri={lockedAziendaId ? `fatture-analytics-${lockedAziendaId}` : "fatture-analytics"} />
+        </section>
       </div>
     </MainLayout>
   );

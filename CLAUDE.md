@@ -97,6 +97,7 @@ Usa sempre i token in index.css e tailwind.config.ts. Mai colori o misure scritt
 - Se una modifica rischia di rompere qualcosa, segnalalo invece di procedere
 - **Nessun dato inventato, mai, per nessun motivo — ordini, importi, clienti, prodotti, storico.** Se manca un dato reale, chiedilo all'utente o lascialo N/D: non generarlo, non stimarlo spacciandolo per reale, non creare record "di comodo" per far tornare un grafico o un totale. (Causa nota: nell'agosto 2026 furono creati ordini 2025 inventati per Cantine Quattro Valli per simulare uno storico fatturato, mai richiesti come ordini — il dato voluto era un totale, non ordini finti. Hanno rotto il confronto anno su anno in Dashboard/Provvigioni ed è servita un'intera sessione di audit per isolarli.)
 - Fatturati forniti dalle aziende (totali per cliente fino a una data) vanno in `statistiche_esterne` (Aziende → scheda azienda → Statistiche), MAI come ordini. La logica è in src/lib/statisticheEsterne.ts: le voci da statistiche entrano negli aggregati senza contare come ordini.
+- Fatture storiche delle aziende (documenti datati) vanno in `fatture_esterne` (scheda azienda → Statistiche → Fatture), MAI come ordini: chiave azienda+tipo+numero, competenza = data di emissione, importi in centesimi interi. Logica in src/lib/fattureEsterne.ts.
 
 ═══ CRITERIO FINALE ═══
 Prima di considerare fatta una pagina, chiediti:
