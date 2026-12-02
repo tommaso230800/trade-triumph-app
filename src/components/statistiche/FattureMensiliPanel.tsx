@@ -100,6 +100,7 @@ export function FattureMensiliPanel({ aziendaId: aziendaFissa, chiaveFiltri = "f
                 <span className="min-w-0">
                   <span className="block text-xs font-medium">
                     {dataIt(f.data_documento)} · Fattura storica {f.codice_documento ?? ""} {f.numero}
+                    {(f as { ordine_id?: string | null }).ordine_id ? " · ordine creato" : ""}
                   </span>
                   <span className="block text-xs text-muted-foreground">
                     {[f.stato, f.scadenza ? `scad. ${dataIt(f.scadenza)}` : null, f.pagamento].filter(Boolean).join(" · ")}

@@ -30,6 +30,8 @@ export type FatturaEsterna = {
   pagamento?: string | null;
   stato?: string | null;
   nome_cliente_documento?: string | null;
+  /** Ordine creato da questa fattura (se c'è, nei totali conta l'ordine). */
+  ordine_id?: string | null;
 };
 
 export type ImportFatture = {
