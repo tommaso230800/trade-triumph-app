@@ -83,6 +83,7 @@ import { SearchableSelect } from "@/components/ui/searchable-select";
 import { findDuplicateGroups } from "@/lib/productDuplicates";
 import { useProdottiMergeLog } from "@/hooks/useProdottiMerge";
 import { StatisticheAziendaSection } from "@/components/statistiche/StatisticheAziendaSection";
+import { PuliziaOrdiniDaFatture } from "@/components/statistiche/PuliziaOrdiniDaFatture";
 import { format } from "date-fns";
 import { formatEuro } from "@/lib/format";
 import { PageSkeleton, ListSkeleton } from "@/components/ui/page-skeleton";
@@ -597,6 +598,7 @@ const AziendaDettaglio = () => {
           </div>
         </div>
 
+        <PuliziaOrdiniDaFatture aziendaId={azienda.id} />
         <StatisticheAziendaSection azienda={azienda} />
         <OrderEmailSettings companyId={azienda.id} />
         <MandateAssignment companies={[{id:azienda.id,nome:azienda.nome}]} />
