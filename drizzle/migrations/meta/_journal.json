@@ -260,6 +260,13 @@
       "when": 1796214450021,
       "tag": "0036_fatture_esterne",
       "breakpoints": true
+    },
+    {
+      "idx": 37,
+      "version": "7",
+      "when": 1796218050021,
+      "tag": "0037_fatture_zuegg_2026",
+      "breakpoints": true
     }
   ]
 }
