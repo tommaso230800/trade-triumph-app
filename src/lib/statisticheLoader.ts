@@ -1,6 +1,7 @@
 import { supabase } from "@/integrations/supabase/client";
 import { vociDaStatistiche, type OrdineBase, type StatisticaEsterna, type VoceStatistica } from "@/lib/statisticheEsterne";
 import type { FatturaEsterna, ImportFatture } from "@/lib/fattureEsterne";
+import { conFattureIncorporate } from "@/lib/fattureIncorporate";
 
 /**
  * Caricamento condiviso delle voci da statistiche per gli aggregati
@@ -48,11 +49,16 @@ async function leggiSeEsiste<T>(nome: string, build: (from: number, to: number) 
 }
 
 async function carica(): Promise<CaricamentoStatistiche> {
-  const [statistiche, fatture, importi] = await Promise.all([
+  const [statisticheDb, fattureDb, importiDb, aziende, clienti] = await Promise.all([
     leggiSeEsiste<StatisticaEsterna>("Statistiche aziende", (from, to) => supabase.from("statistiche_esterne").select("*").order("id").range(from, to)),
     leggiSeEsiste<FatturaEsterna>("Fatture storiche", (from, to) => supabase.from("fatture_esterne").select("*").order("id").range(from, to)),
     leggiSeEsiste<ImportFatture>("Import fatture", (from, to) => supabase.from("import_fatture_esterne").select("*").order("id").range(from, to)),
+    leggiSeEsiste<{ id: string; nome: string }>("Aziende", (from, to) => supabase.from("aziende").select("id, nome").is("deleted_at", null).order("id").range(from, to)),
+    leggiSeEsiste<{ id: string; nome: string }>("Clienti", (from, to) => supabase.from("clienti").select("id, nome").is("deleted_at", null).order("id").range(from, to)),
   ]);
+  // Fatture Zuegg 2026 incorporate nell'app finché la migrazione 0037 non le
+  // porta nel database (lib/fattureIncorporate): mai contate due volte.
+  const { statistiche, fatture, importi } = conFattureIncorporate({ statistiche: statisticheDb, fatture: fattureDb, importi: importiDb }, aziende, clienti);
   if (statistiche.length === 0 && fatture.length === 0) return { statistiche, fatture, importi, voci: [] };
 
   // Ordini delle stesse aziende nel periodo coperto, per non contare due volte.

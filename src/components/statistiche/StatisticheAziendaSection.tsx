@@ -19,6 +19,7 @@ import {
 } from "@/components/ui/alert-dialog";
 import { dataIt, formatCentesimi, centesimi } from "@/lib/fattureEsterne";
 import { FattureImportDialog } from "./FattureImportDialog";
+import { IMPORT_INCORPORATO } from "@/lib/fattureIncorporate";
 import { FattureMensiliPanel } from "./FattureMensiliPanel";
 import { gruppiStatistiche, type StatisticaEsterna } from "@/lib/statisticheEsterne";
 import { StatisticheManualeDialog } from "./StatisticheManualeDialog";
@@ -165,9 +166,13 @@ export function StatisticheAziendaSection({ azienda }: { azienda: { id: string; 
                         {formatCentesimi(fattureAzienda.filter((f) => f.import_id === imp.id).reduce((t, f) => t + (centesimi(f.importo) ?? 0), 0))}
                       </p>
                     </div>
-                    <Button variant="ghost" className="h-11 text-destructive" onClick={() => setDaAnnullare(imp.id)}>
-                      Annulla import
-                    </Button>
+                    {imp.id === IMPORT_INCORPORATO ? (
+                      <span className="max-w-32 text-right text-xs text-muted-foreground">Incorporate nell'app, in sola lettura</span>
+                    ) : (
+                      <Button variant="ghost" className="h-11 text-destructive" onClick={() => setDaAnnullare(imp.id)}>
+                        Annulla import
+                      </Button>
+                    )}
                   </li>
                 ))}
               </ul>
@@ -231,7 +236,7 @@ export function StatisticheAziendaSection({ azienda }: { azienda: { id: string; 
                             <p className="text-sm font-medium tabular-nums">{formatEuro(Number(s.fatturato))}</p>
                             {s.stato === "sostituita" && <p className="text-xs text-muted-foreground">{s.nota_sostituzione ?? "Sostituito dalle fatture"}{s.sostituita_il ? ` · ${dataIt(s.sostituita_il.slice(0, 10))}` : ""}</p>}
                           </div>
-                          {s.stato === "sostituita" && (
+                          {s.stato === "sostituita" && s.sostituita_da_import !== IMPORT_INCORPORATO && (
                             <Button variant="ghost" size="icon" className="h-11 w-11" aria-label="Fai contare di nuovo il progressivo" onClick={() => riattiva.mutate(s.id, { onSuccess: () => toast.success("Progressivo di nuovo attivo") })}>
                               <RotateCcw className="h-4 w-4" />
                             </Button>
