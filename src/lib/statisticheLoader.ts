@@ -1,5 +1,6 @@
 import { supabase } from "@/integrations/supabase/client";
 import { vociDaStatistiche, type OrdineBase, type StatisticaEsterna, type VoceStatistica } from "@/lib/statisticheEsterne";
+import type { FatturaEsterna, ImportFatture } from "@/lib/fattureEsterne";
 
 /**
  * Caricamento condiviso delle voci da statistiche per gli aggregati
@@ -14,7 +15,12 @@ import { vociDaStatistiche, type OrdineBase, type StatisticaEsterna, type VoceSt
 const TTL_MS = 30_000;
 let cache: { at: number; promise: Promise<CaricamentoStatistiche> } | null = null;
 
-export type CaricamentoStatistiche = { statistiche: StatisticaEsterna[]; voci: VoceStatistica[] };
+export type CaricamentoStatistiche = {
+  statistiche: StatisticaEsterna[];
+  fatture: FatturaEsterna[];
+  importi: ImportFatture[];
+  voci: VoceStatistica[];
+};
 
 export function invalidaVociStatistiche() {
   cache = null;
@@ -31,33 +37,43 @@ async function leggiTutte<T>(build: (from: number, to: number) => PromiseLike<{ 
   return out;
 }
 
-async function carica(): Promise<CaricamentoStatistiche> {
-  let statistiche: StatisticaEsterna[];
+/** Lettura che non blocca l'app se la tabella non esiste ancora (migrazione da applicare). */
+async function leggiSeEsiste<T>(nome: string, build: (from: number, to: number) => PromiseLike<{ data: T[] | null; error: { message: string; code?: string } | null }>): Promise<T[]> {
   try {
-    statistiche = await leggiTutte<StatisticaEsterna>((from, to) =>
-      supabase.from("statistiche_esterne").select("*").order("id").range(from, to),
-    );
+    return await leggiTutte<T>(build);
   } catch (e) {
-    console.warn("Statistiche aziende non disponibili:", e);
-    return { statistiche: [], voci: [] };
+    console.warn(`${nome} non disponibili:`, e);
+    return [];
   }
-  if (statistiche.length === 0) return { statistiche, voci: [] };
+}
 
-  const aziendaIds = [...new Set(statistiche.map((s) => s.azienda_id))];
-  const dal = statistiche.reduce((m, s) => (s.periodo_dal < m ? s.periodo_dal : m), statistiche[0].periodo_dal);
-  const al = statistiche.reduce((m, s) => (s.periodo_al > m ? s.periodo_al : m), statistiche[0].periodo_al);
+async function carica(): Promise<CaricamentoStatistiche> {
+  const [statistiche, fatture, importi] = await Promise.all([
+    leggiSeEsiste<StatisticaEsterna>("Statistiche aziende", (from, to) => supabase.from("statistiche_esterne").select("*").order("id").range(from, to)),
+    leggiSeEsiste<FatturaEsterna>("Fatture storiche", (from, to) => supabase.from("fatture_esterne").select("*").order("id").range(from, to)),
+    leggiSeEsiste<ImportFatture>("Import fatture", (from, to) => supabase.from("import_fatture_esterne").select("*").order("id").range(from, to)),
+  ]);
+  if (statistiche.length === 0 && fatture.length === 0) return { statistiche, fatture, importi, voci: [] };
+
+  // Ordini delle stesse aziende nel periodo coperto, per non contare due volte.
+  const date = [
+    ...statistiche.flatMap((s) => [s.periodo_dal, s.periodo_al]),
+    ...fatture.map((f) => f.data_documento),
+    ...importi.flatMap((i) => [i.periodo_dal, i.periodo_al]),
+  ].sort();
+  const aziendaIds = [...new Set([...statistiche.map((s) => s.azienda_id), ...fatture.map((f) => f.azienda_id)])];
   const ordini = await leggiTutte<OrdineBase>((from, to) =>
     supabase
       .from("ordini")
       .select("id, cliente_id, azienda_id, data_ordine, totale, status")
       .in("azienda_id", aziendaIds)
-      .gte("data_ordine", dal)
-      .lte("data_ordine", al)
+      .gte("data_ordine", date[0])
+      .lte("data_ordine", date[date.length - 1])
       .is("deleted_at", null)
       .order("id")
       .range(from, to),
   );
-  return { statistiche, voci: vociDaStatistiche(statistiche, ordini) };
+  return { statistiche, fatture, importi, voci: vociDaStatistiche(statistiche, ordini, { fatture, importi }) };
 }
 
 export function caricaStatistiche(): Promise<CaricamentoStatistiche> {

@@ -40,7 +40,11 @@ export function useFiscalCommissions(){const {user}=useAuth();return useQuery({q
    const gross=pct!=null?Math.round(v.totale*pct)/100:null;
    const issues=['Provvigione prevista da statistiche azienda: l’incasso si registra dall’estratto conto'];
    if(gross==null)issues.push('Percentuale provvigione dell’azienda mancante');
-   out.push({id:'st-'+v.statistica_id,source:'statistica',sourceId:v.statistica_id,number:`Statistiche ${v.dal.split('-').reverse().join('/')} → ${v.al.split('-').reverse().join('/')}`,companyId:v.azienda_id,company:company?.nome??'Da collegare',customerId:v.cliente_id,customer:nomi.get(v.cliente_id)??'',competence:v.al,competenceUntil:null,subjectId:null,mandateId:null,gross,estimated:true,paidSnapshot:null,paidDate:null,status:'da_pagare',fiscal:{} as FiscalData,receipts:[],issues,revenue:v.totale,notes:v.ordini_app?`Statistica ${v.incremento.toFixed(2)} € meno ordini già nell’app ${v.ordini_app.toFixed(2)} €`:null});
+   const gg=(d:string)=>d.split('-').reverse().join('/');
+   const number=v.tipo==='fattura'?`Fattura storica ${v.documento?.codice??''} ${v.documento?.numero??''} del ${gg(v.al)}`.replace(/\s+/g,' '):v.tipo==='rettifica_ordine'?`Rettifica: ordine coperto da fatture (${gg(v.al)})`:`Statistiche ${gg(v.dal)} → ${gg(v.al)}`;
+   if(v.tipo==='rettifica_ordine')issues.splice(0,issues.length,'Ordine già incluso nelle fatture storiche: provvigione compensata per non contarla due volte');
+   if(v.tipo==='fattura')issues.splice(0,1,'Provvigione prevista da fattura storica dell’azienda: l’incasso si registra dall’estratto conto');
+   out.push({id:'st-'+v.id,source:'statistica',sourceId:v.statistica_id,number,companyId:v.azienda_id,company:company?.nome??'Da collegare',customerId:v.cliente_id,customer:nomi.get(v.cliente_id)??'',competence:v.al,competenceUntil:null,subjectId:null,mandateId:null,gross,estimated:true,paidSnapshot:null,paidDate:null,status:'da_pagare',fiscal:{} as FiscalData,receipts:[],issues,revenue:v.totale,notes:v.tipo==='progressivo'&&(v.ordini_app||v.fatture_app)?`Statistica ${v.incremento.toFixed(2)} € meno ordini già nell’app ${v.ordini_app.toFixed(2)} € e fatture storiche ${(v.fatture_app??0).toFixed(2)} €`:v.tipo==='fattura'?[v.documento?.pagamento,v.documento?.scadenza?`scadenza ${gg(v.documento.scadenza)}`:null].filter(Boolean).join(' · ')||null:null});
   }
  }
  return out;

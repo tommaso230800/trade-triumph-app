@@ -1,12 +1,25 @@
 import { useMemo, useState } from "react";
-import { BarChart3, ChevronDown, FileUp, Pencil, PenLine, Trash2 } from "lucide-react";
+import { BarChart3, ChevronDown, FileText, FileUp, Pencil, PenLine, RotateCcw, Trash2 } from "lucide-react";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
 import { cn } from "@/lib/utils";
 import { formatEuro } from "@/lib/format";
 import { useClienti } from "@/hooks/useClienti";
-import { useEliminaStatistiche, useRipristinaStatistiche, useStatisticheEsterne } from "@/hooks/useStatisticheEsterne";
+import { useAnnullaImportFatture, useEliminaStatistiche, useRiattivaProgressivo, useRipristinaStatistiche, useStatisticheEsterne } from "@/hooks/useStatisticheEsterne";
+import {
+  AlertDialog,
+  AlertDialogAction,
+  AlertDialogCancel,
+  AlertDialogContent,
+  AlertDialogDescription,
+  AlertDialogFooter,
+  AlertDialogHeader,
+  AlertDialogTitle,
+} from "@/components/ui/alert-dialog";
+import { dataIt, formatCentesimi, centesimi } from "@/lib/fattureEsterne";
+import { FattureImportDialog } from "./FattureImportDialog";
+import { FattureMensiliPanel } from "./FattureMensiliPanel";
 import { gruppiStatistiche, type StatisticaEsterna } from "@/lib/statisticheEsterne";
 import { StatisticheManualeDialog } from "./StatisticheManualeDialog";
 import { StatisticheImportDialog } from "./StatisticheImportDialog";
@@ -34,12 +47,21 @@ export function StatisticheAziendaSection({ azienda }: { azienda: { id: string; 
     setManualeOpen(true);
   };
   const [importOpen, setImportOpen] = useState(false);
+  const [fattureOpen, setFattureOpen] = useState(false);
+  const [daAnnullare, setDaAnnullare] = useState<string | null>(null);
+  const annullaImport = useAnnullaImportFatture();
+  const riattiva = useRiattivaProgressivo();
   const [aperto, setAperto] = useState<string | null>(null);
   const [inModifica, setInModifica] = useState<StatisticaEsterna | null>(null);
 
   const nomeCliente = useMemo(() => new Map((clienti ?? []).map((c) => [c.id, c.nome])), [clienti]);
   const statAzienda = useMemo(() => (data?.statistiche ?? []).filter((s) => s.azienda_id === azienda.id), [data, azienda.id]);
   const vociAzienda = useMemo(() => (data?.voci ?? []).filter((v) => v.azienda_id === azienda.id), [data, azienda.id]);
+  const fattureAzienda = useMemo(() => (data?.fatture ?? []).filter((f) => f.azienda_id === azienda.id), [data, azienda.id]);
+  const importAzienda = useMemo(
+    () => (data?.importi ?? []).filter((i) => i.azienda_id === azienda.id).sort((a, b) => b.periodo_al.localeCompare(a.periodo_al)),
+    [data, azienda.id],
+  );
 
   // Per cliente: il periodo più recente e la sua cronologia.
   const perCliente = useMemo(() => {
@@ -66,8 +88,10 @@ export function StatisticheAziendaSection({ azienda }: { azienda: { id: string; 
   }, [statAzienda, nomeCliente]);
 
   const aggiornateAl = perCliente.reduce<string | null>((m, c) => (!m || c.ultima.periodo_al > m ? c.ultima.periodo_al : m), null);
-  const totale = perCliente.reduce((t, c) => t + Number(c.ultima.fatturato), 0);
-  const ordiniScalati = vociAzienda.reduce((t, v) => t + v.ordini_app, 0);
+  const attivi = perCliente.filter((c) => (c.ultima.stato ?? "attiva") === "attiva");
+  const totale = attivi.reduce((t, c) => t + Number(c.ultima.fatturato), 0);
+  const ordiniScalati = vociAzienda.filter((v) => v.tipo === "progressivo").reduce((t, v) => t + v.ordini_app, 0);
+  const fattureScalate = vociAzienda.filter((v) => v.tipo === "progressivo").reduce((t, v) => t + (v.fatture_app ?? 0), 0);
 
   const eliminaConAnnulla = (righe: StatisticaEsterna[], etichetta: string) => {
     elimina.mutate(
@@ -90,12 +114,15 @@ export function StatisticheAziendaSection({ azienda }: { azienda: { id: string; 
             Fatturato per cliente fornito da {azienda.nome}. Entra in statistiche e provvigioni, non crea ordini.
           </p>
         </div>
-        <div className="flex w-full gap-2 sm:w-auto">
-          <Button variant="outline" className="h-11 flex-1 gap-2 sm:flex-none" onClick={() => apriManuale()}>
-            <PenLine className="h-4 w-4" /> A mano
+        <div className="grid w-full grid-cols-3 gap-2 sm:flex sm:w-auto">
+          <Button variant="outline" className="h-11 gap-2 px-2 sm:px-4" onClick={() => apriManuale()}>
+            <PenLine className="h-4 w-4 shrink-0" /> A mano
           </Button>
-          <Button className="h-11 flex-1 gap-2 sm:flex-none" onClick={() => setImportOpen(true)}>
-            <FileUp className="h-4 w-4" /> Importa file
+          <Button variant="outline" className="h-11 gap-2 px-2 sm:px-4" onClick={() => setFattureOpen(true)}>
+            <FileText className="h-4 w-4 shrink-0" /> Fatture
+          </Button>
+          <Button className="h-11 gap-2 px-2 sm:px-4" onClick={() => setImportOpen(true)}>
+            <FileUp className="h-4 w-4 shrink-0" /> Da file
           </Button>
         </div>
       </div>
@@ -111,7 +138,7 @@ export function StatisticheAziendaSection({ azienda }: { azienda: { id: string; 
           <p>Statistiche non disponibili in questo momento.</p>
           <Button variant="outline" className="h-11" onClick={() => refetch()}>Riprova</Button>
         </div>
-      ) : perCliente.length === 0 ? (
+      ) : perCliente.length === 0 && fattureAzienda.length === 0 ? (
         <div className="flex flex-col items-center gap-2 p-6 text-center">
           <BarChart3 className="h-6 w-6 text-muted-foreground" />
           <p className="text-sm font-medium">Nessuna statistica per {azienda.nome}</p>
@@ -120,13 +147,47 @@ export function StatisticheAziendaSection({ azienda }: { azienda: { id: string; 
           </p>
         </div>
       ) : (
-        <div className="p-4 sm:p-6">
-          <div className="flex items-end justify-between gap-3">
+        <div className="space-y-6 p-4 sm:p-6">
+          {fattureAzienda.length > 0 && (
+            <div className="space-y-4">
+              <h3 className="text-base font-semibold">Fatture storiche per mese</h3>
+              <FattureMensiliPanel aziendaId={azienda.id} chiaveFiltri={`fatture-azienda-${azienda.id}`} />
+              <ul className="space-y-2">
+                {importAzienda.map((imp) => (
+                  <li key={imp.id} className="flex items-center gap-3 rounded-lg bg-muted/50 px-3 py-2">
+                    <div className="min-w-0 flex-1">
+                      <p className="text-xs text-muted-foreground">
+                        Import {dataIt(imp.periodo_dal)} → {dataIt(imp.periodo_al)}
+                        {imp.sostituisce_ordini ? " · sostituisce gli ordini dell'app" : ""}
+                      </p>
+                      <p className="text-sm font-medium tabular-nums">
+                        {fattureAzienda.filter((f) => f.import_id === imp.id).length} fatture ·{" "}
+                        {formatCentesimi(fattureAzienda.filter((f) => f.import_id === imp.id).reduce((t, f) => t + (centesimi(f.importo) ?? 0), 0))}
+                      </p>
+                    </div>
+                    <Button variant="ghost" className="h-11 text-destructive" onClick={() => setDaAnnullare(imp.id)}>
+                      Annulla import
+                    </Button>
+                  </li>
+                ))}
+              </ul>
+            </div>
+          )}
+
+          {perCliente.length > 0 && (
+          <div>
+          <h3 className="text-base font-semibold">Progressivi</h3>
+          <div className="mt-2 flex items-end justify-between gap-3">
             <div>
-              <p className="text-xs text-muted-foreground">{aggiornateAl ? `Aggiornate al ${dataBreve(aggiornateAl)}` : ""} · {perCliente.length} {perCliente.length === 1 ? "cliente" : "clienti"}</p>
+              <p className="text-xs text-muted-foreground">{aggiornateAl ? `Aggiornati al ${dataBreve(aggiornateAl)}` : ""} · {attivi.length} attivi{perCliente.length > attivi.length ? ` · ${perCliente.length - attivi.length} sostituiti dalle fatture` : ""}</p>
               <p className="text-3xl font-bold tracking-tight tabular-nums">{formatEuro(totale)}</p>
             </div>
           </div>
+          {fattureScalate > 0 && (
+            <p className="mt-2 text-xs text-muted-foreground">
+              Comprende {formatEuro(fattureScalate)} già presenti come fatture storiche: non vengono contati due volte.
+            </p>
+          )}
           {ordiniScalati > 0 && (
             <p className="mt-2 text-xs text-muted-foreground">
               Comprende {formatEuro(ordiniScalati)} di ordini già inseriti nell'app: non vengono contati due volte.
@@ -147,6 +208,7 @@ export function StatisticheAziendaSection({ azienda }: { azienda: { id: string; 
                     <span className="min-w-0 flex-1">
                       <span className="block truncate text-sm font-medium">{c.nome}</span>
                       <span className="block text-xs text-muted-foreground">
+                        {(c.ultima.stato ?? "attiva") === "sostituita" && <span className="text-success">Sostituito dalle fatture · </span>}
                         dal {dataBreve(c.ultima.periodo_dal)} al {dataBreve(c.ultima.periodo_al)}
                         {c.crescita != null && c.crescita !== 0 && (
                           <span className={c.crescita > 0 ? "text-success" : "text-destructive"}>
@@ -155,7 +217,7 @@ export function StatisticheAziendaSection({ azienda }: { azienda: { id: string; 
                         )}
                       </span>
                     </span>
-                    <span className="shrink-0 text-right text-sm font-semibold tabular-nums">{formatEuro(Number(c.ultima.fatturato))}</span>
+                    <span className={cn("shrink-0 text-right text-sm font-semibold tabular-nums", (c.ultima.stato ?? "attiva") === "sostituita" && "text-muted-foreground line-through")}>{formatEuro(Number(c.ultima.fatturato))}</span>
                     <ChevronDown className={cn("h-4 w-4 shrink-0 text-muted-foreground transition-transform duration-200", open && "rotate-180")} />
                   </button>
                   {open && (
@@ -167,7 +229,13 @@ export function StatisticheAziendaSection({ azienda }: { azienda: { id: string; 
                               {dataBreve(s.periodo_dal)} → {dataBreve(s.periodo_al)} · {FONTE[s.fonte ?? "manuale"] ?? s.fonte}
                             </p>
                             <p className="text-sm font-medium tabular-nums">{formatEuro(Number(s.fatturato))}</p>
+                            {s.stato === "sostituita" && <p className="text-xs text-muted-foreground">{s.nota_sostituzione ?? "Sostituito dalle fatture"}{s.sostituita_il ? ` · ${dataIt(s.sostituita_il.slice(0, 10))}` : ""}</p>}
                           </div>
+                          {s.stato === "sostituita" && (
+                            <Button variant="ghost" size="icon" className="h-11 w-11" aria-label="Fai contare di nuovo il progressivo" onClick={() => riattiva.mutate(s.id, { onSuccess: () => toast.success("Progressivo di nuovo attivo") })}>
+                              <RotateCcw className="h-4 w-4" />
+                            </Button>
+                          )}
                           <Button variant="ghost" size="icon" className="h-11 w-11" aria-label="Modifica statistica" onClick={() => setInModifica(s)}>
                             <Pencil className="h-4 w-4" />
                           </Button>
@@ -195,6 +263,8 @@ export function StatisticheAziendaSection({ azienda }: { azienda: { id: string; 
               );
             })}
           </ul>
+          </div>
+          )}
         </div>
       )}
 
@@ -205,6 +275,31 @@ export function StatisticheAziendaSection({ azienda }: { azienda: { id: string; 
         statistiche={statAzienda}
         preselezionati={preselezione}
       />
+      <FattureImportDialog open={fattureOpen} onOpenChange={setFattureOpen} azienda={azienda} statistiche={data?.statistiche ?? []} fattureEsistenti={data?.fatture ?? []} />
+      <AlertDialog open={!!daAnnullare} onOpenChange={(v) => !v && setDaAnnullare(null)}>
+        <AlertDialogContent>
+          <AlertDialogHeader>
+            <AlertDialogTitle>Annullare l'import delle fatture?</AlertDialogTitle>
+            <AlertDialogDescription>
+              Le fatture di questo import vengono tolte e i progressivi che avevano sostituito tornano a contare. Puoi reimportarle quando vuoi.
+            </AlertDialogDescription>
+          </AlertDialogHeader>
+          <AlertDialogFooter>
+            <AlertDialogCancel>No</AlertDialogCancel>
+            <AlertDialogAction
+              onClick={() =>
+                daAnnullare &&
+                annullaImport.mutate(daAnnullare, {
+                  onSuccess: (r) => toast.success(`Import annullato: ${r.fatture_rimosse} fatture tolte, ${r.progressivi_riattivati} progressivi riattivati`),
+                  onSettled: () => setDaAnnullare(null),
+                })
+              }
+            >
+              Annulla import
+            </AlertDialogAction>
+          </AlertDialogFooter>
+        </AlertDialogContent>
+      </AlertDialog>
       <StatisticheImportDialog open={importOpen} onOpenChange={setImportOpen} azienda={azienda} statistiche={statAzienda} />
       <ModificaStatisticaDialog statistica={inModifica} onClose={() => setInModifica(null)} nomeCliente={inModifica ? nomeCliente.get(inModifica.cliente_id) : undefined} />
     </section>

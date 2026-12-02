@@ -253,6 +253,13 @@
       "when": 1796210850021,
       "tag": "0035_security_documenti_push_proposal_guards",
       "breakpoints": true
+    },
+    {
+      "idx": 36,
+      "version": "7",
+      "when": 1796214450021,
+      "tag": "0036_fatture_esterne",
+      "breakpoints": true
     }
   ]
 }
