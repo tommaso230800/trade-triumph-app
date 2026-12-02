@@ -20,6 +20,9 @@ import {
   type StatisticaEsterna,
 } from "@/lib/statisticheEsterne";
 import { dataBreve } from "./formatStatistiche";
+import { cancellaBozza, leggiBozza, salvaBozza } from "./bozzeStatistiche";
+
+type BozzaManuale = { dal: string; al: string; importi: [string, string][] };
 
 interface Props {
   open: boolean;
@@ -40,15 +43,41 @@ export function StatisticheManualeDialog({ open, onOpenChange, azienda, statisti
   const [al, setAl] = useState(oggi);
   const [cerca, setCerca] = useState("");
   const [importi, setImporti] = useState<Map<string, string>>(new Map());
+  const [ripresaIl, setRipresaIl] = useState<string | null>(null);
 
   useEffect(() => {
     if (!open) return;
+    setCerca("");
+    // Dati scritti in precedenza e non ancora salvati: si riprendono.
+    const bozza = leggiBozza<BozzaManuale>("manuale", azienda.id);
+    if (bozza && bozza.importi.length > 0) {
+      setDal(bozza.dal);
+      setAl(bozza.al);
+      const m = new Map(bozza.importi);
+      preselezionati.forEach((id) => !m.has(id) && m.set(id, ""));
+      setImporti(m);
+      setRipresaIl(bozza.salvataIl);
+      return;
+    }
+    setRipresaIl(null);
     setDal(inizioAnno(oggi));
     setAl(oggi);
-    setCerca("");
     setImporti(new Map(preselezionati.map((id) => [id, ""])));
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [open]);
+
+  // Ogni modifica resta sul dispositivo finché il salvataggio non riesce.
+  useEffect(() => {
+    if (open && importi.size > 0) salvaBozza<BozzaManuale>("manuale", azienda.id, { dal, al, importi: [...importi.entries()] });
+  }, [open, dal, al, importi, azienda.id]);
+
+  const scarta = () => {
+    cancellaBozza("manuale", azienda.id);
+    setRipresaIl(null);
+    setImporti(new Map());
+    setDal(inizioAnno(oggi));
+    setAl(oggi);
+  };
 
   const ultime = useMemo(() => ultimaPerCoppia(statistiche), [statistiche]);
   const elenco = useMemo(() => {
@@ -90,7 +119,8 @@ export function StatisticheManualeDialog({ open, onOpenChange, azienda, statisti
         );
       }
     }
-    await salva.mutateAsync(
+    try {
+      await salva.mutateAsync(
       selezionati.map(([id, v]) => ({
         azienda_id: azienda.id,
         cliente_id: id,
@@ -100,6 +130,10 @@ export function StatisticheManualeDialog({ open, onOpenChange, azienda, statisti
         fonte: "manuale" as const,
       })),
     );
+    } catch {
+      return; // messaggio già mostrato; i dati restano nella finestra e nella bozza
+    }
+    cancellaBozza("manuale", azienda.id);
     toast.success(`Statistiche salvate per ${selezionati.length} ${selezionati.length === 1 ? "cliente" : "clienti"}`);
     onOpenChange(false);
   };
@@ -123,6 +157,12 @@ export function StatisticheManualeDialog({ open, onOpenChange, azienda, statisti
               <Input type="date" className="h-11" value={al} min={dal} max={oggi} onChange={(e) => e.target.value && setAl(e.target.value)} />
             </div>
           </div>
+          {ripresaIl && (
+            <p className="flex flex-wrap items-center gap-x-2 text-xs text-muted-foreground">
+              Ripresi i dati non ancora salvati.
+              <button type="button" className="min-h-11 font-medium text-primary" onClick={scarta}>Scarta</button>
+            </p>
+          )}
           <div className="relative">
             <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" />
             <Input className="h-11 pl-9" placeholder="Cerca cliente o città" value={cerca} onChange={(e) => setCerca(e.target.value)} aria-label="Cerca cliente" />

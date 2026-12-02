@@ -95,8 +95,8 @@ export function useRipristinaStatistiche() {
 function messaggioErrore(e: Error): string {
   const m = e.message || "";
   if (/statistiche_esterne/.test(m) && /(does not exist|schema cache|not find)/i.test(m)) {
-    return "Statistiche non ancora attive: applica la migrazione 0034 in Lovable e pubblica.";
+    return "Statistiche non ancora attive nel database: va applicata la migrazione 0034 in Lovable. Quello che hai inserito resta salvato su questo dispositivo.";
   }
   if (/duplicate key/i.test(m)) return "Esiste già una statistica con le stesse date per questo cliente.";
-  return "Salvataggio non riuscito. Riprova.";
+  return "Salvataggio non riuscito. Quello che hai inserito resta salvato su questo dispositivo: riprova.";
 }
