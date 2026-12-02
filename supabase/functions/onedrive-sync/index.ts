@@ -5,6 +5,12 @@ import { graphLink, nextCheckpoint, validName } from './protocol.ts';
 import { resolveDataOwner } from '../_shared/agency.ts';
 const GATEWAY = 'https://connector-gateway.lovable.dev/microsoft_onedrive';
 const json = (data: unknown, status = 200) => new Response(JSON.stringify(data), {status, headers:{...corsHeaders,'Content-Type':'application/json'}});
+function isAllowedStoragePath(path: string, allowedOwners: Set<string>): boolean {
+  if (!path || path.startsWith('/') || path.startsWith('onedrive://') || path.includes('..') || path.includes('\\')) return false;
+  const slash = path.indexOf('/');
+  if (slash <= 0) return false;
+  return allowedOwners.has(path.slice(0, slash));
+}
 async function graph(path: string, init: RequestInit = {}) {
   const key = Deno.env.get('LOVABLE_API_KEY'), connector = Deno.env.get('MICROSOFT_ONEDRIVE_API_KEY');
   if (!key || !connector) throw new Error('Connessione Microsoft non configurata');
@@ -36,6 +42,15 @@ Deno.serve(async req => {
     const {data:access}=await db.from('onedrive_access').select('*').eq('user_id',userId).maybeSingle();
     if(!access)return json({error:'Questo account non è autorizzato al OneDrive aziendale'},403);
     const checked=async (query:PromiseLike<any>)=>{const r=await query;if(r.error)throw new Error(r.error.message);return r.data;};
+    const allowedStorageOwners=async()=>{
+      const owners=new Set<string>([userId]);
+      const {data:isMember}=await db.rpc('is_agency_member',{_uid:userId});
+      if(isMember){
+        const {data:members}=await db.from('agency_members').select('user_id').eq('active',true);
+        for(const m of (members??[]) as {user_id:string}[])owners.add(m.user_id);
+      }
+      return owners;
+    };
     const log=async(tipo:string,stato='completato',errore:string|null=null,dettagli:unknown=null)=>checked(db.from('onedrive_sync_eventi').insert({user_id:userId,tipo_evento:tipo,stato,errore,dettagli}));
     let state=await checked(db.from('onedrive_sync_state').select('*').eq('user_id',userId).maybeSingle());
     const drivePath=state?.drive_id?`/drives/${encodeURIComponent(state.drive_id)}`:'/me/drive';
@@ -99,7 +114,12 @@ Deno.serve(async req => {
       if(b.action==='delete' && b.confirmed!==true)return json({error:'Conferma la cancellazione su OneDrive'},400);
       if(['create_folder','rename'].includes(b.action) && (!b.name||!validName(b.name)))return json({error:'Nome non valido'},400);
       if(['rename','move','delete'].includes(b.action) && (!b.itemId||!b.etag))return json({error:'Elemento o versione mancanti: aggiorna la cartella'},400);
-      if(b.action==='push'&&!b.documentoId)return json({error:'Documento mancante'},400);
+      if(b.action==='push'){
+        if(!b.documentoId)return json({error:'Documento mancante'},400);
+        const doc=await checked(db.from('documenti').select('id,storage_path').eq('id',b.documentoId).eq('user_id',userId).maybeSingle());
+        if(!doc)return json({error:'Documento non accessibile'},404);
+        if(!isAllowedStoragePath(doc.storage_path,await allowedStorageOwners()))return json({error:'Percorso file non consentito'},403);
+      }
       const job=await checked(db.from('onedrive_jobs').insert({user_id:userId,item_id:b.itemId??null,operation:b.action,payload:b,idempotency_key:`${userId}:${b.action}:${b.itemId??b.documentoId??b.name}:${b.folderId??'root'}:${b.etag??'new'}`}).select('*').single());
       return json({ok:true,queued:true,jobId:job.id});
     }
@@ -183,6 +203,7 @@ Deno.serve(async req => {
             if(job.operation==='push') {
               const doc=await checked(db.from('documenti').select('*').eq('id',p.documentoId).eq('user_id',userId).single());
               if(doc.storage_path.startsWith('onedrive://'))throw new Error('Originale già presente in OneDrive');
+              if(!isAllowedStoragePath(doc.storage_path,await allowedStorageOwners()))throw new Error('Percorso file non consentito');
               const {data:file,error}=await db.storage.from('documenti').download(doc.storage_path);if(error||!file)throw new Error('File locale non disponibile');
               if(file.size>20*1024*1024)throw new Error('Questo trasferimento supera 20 MB: caricamento a blocchi non ancora disponibile; usa OneDrive e il file sarà visibile nel gestionale');
               const target=doc.onedrive_item_id?itemPath(doc.onedrive_item_id)+'/content':(p.folderId?itemPath(p.folderId):rootPath())+`:/${encodeURIComponent(doc.nome_file)}:/content?@microsoft.graph.conflictBehavior=fail`;

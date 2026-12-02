@@ -286,7 +286,7 @@ export function useDeleteDocumento() {
   });
 }
 
-export async function getDocumentoSignedUrl(storage_path: string, expiresIn = 3600) {
+export async function getDocumentoSignedUrl(storage_path: string, _expiresIn = 60) {
   if (storage_path.startsWith('onedrive://')) {
     const { invokeOneDrive } = await import('@/hooks/useOneDriveSync');
     const itemId = storage_path.split('/').at(-1);
@@ -294,9 +294,10 @@ export async function getDocumentoSignedUrl(storage_path: string, expiresIn = 36
     const result = await invokeOneDrive<{ url: string }>({ action: 'download', itemId });
     return result.url;
   }
+  // Authenticated download enforces live Storage RLS on every access and never mints long-lived bearer URLs.
   const { data, error } = await supabase.storage
     .from("documenti")
-    .createSignedUrl(storage_path, expiresIn);
-  if (error) throw error;
-  return data.signedUrl;
+    .download(storage_path);
+  if (error || !data) throw error ?? new Error("File non disponibile");
+  return URL.createObjectURL(data);
 }

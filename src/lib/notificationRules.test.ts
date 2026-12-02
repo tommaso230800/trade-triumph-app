@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { computeOwnerAlerts, reorderEventKey, reorderMessage } from "../../supabase/functions/_shared/reorderAlerts.ts";
-import { classifyPushStatus } from "../../supabase/functions/_shared/pushRules.ts";
+import { classifyPushStatus, isAllowedPushEndpoint } from "../../supabase/functions/_shared/pushRules.ts";
 import { resolvePushState } from "./webPush";
 
 const order = (id: string, data: string, extra: Record<string, unknown> = {}) => ({
@@ -48,6 +48,18 @@ describe("esito invio push", () => {
     expect(classifyPushStatus(429)).toBe("riprova");
     expect(classifyPushStatus(503)).toBe("riprova");
     expect(classifyPushStatus(400)).toBe("fallita");
+  });
+
+  it("consente solo endpoint Web Push ufficiali e rifiuta URL arbitrari o porte/credenziali", () => {
+    expect(isAllowedPushEndpoint("https://fcm.googleapis.com/fcm/send/abc123")).toBe(true);
+    expect(isAllowedPushEndpoint("https://web.push.apple.com/QLF82k_G0Vavh")).toBe(true);
+    expect(isAllowedPushEndpoint("https://updates.push.services.mozilla.com/wpush/v2/xyz")).toBe(true);
+    expect(isAllowedPushEndpoint("https://wns2-bl2p.notify.windows.com/w/?token=123")).toBe(true);
+    expect(isAllowedPushEndpoint("https://evil.example.com/hook")).toBe(false);
+    expect(isAllowedPushEndpoint("https://fcm.googleapis.com@evil.example.com/hook")).toBe(false);
+    expect(isAllowedPushEndpoint("https://fcm.googleapis.com:8443/fcm/send/abc")).toBe(false);
+    expect(isAllowedPushEndpoint("http://fcm.googleapis.com/fcm/send/abc")).toBe(false);
+    expect(isAllowedPushEndpoint("https://169.254.169.254/latest/meta-data")).toBe(false);
   });
 });
 

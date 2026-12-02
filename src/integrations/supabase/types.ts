@@ -5566,6 +5566,73 @@ export type Database = {
           },
         ]
       }
+      statistiche_esterne: {
+        Row: {
+          azienda_id: string
+          cliente_id: string
+          created_at: string
+          created_by: string | null
+          fatturato: number
+          fonte: string
+          id: string
+          import_id: string | null
+          nome_cliente_documento: string | null
+          note: string | null
+          periodo_al: string
+          periodo_dal: string
+          updated_at: string
+          user_id: string
+        }
+        ComputedFields: never
+        Insert: {
+          azienda_id: string
+          cliente_id: string
+          created_at?: string
+          created_by?: string | null
+          fatturato: number
+          fonte?: string
+          id?: string
+          import_id?: string | null
+          nome_cliente_documento?: string | null
+          note?: string | null
+          periodo_al: string
+          periodo_dal: string
+          updated_at?: string
+          user_id?: string
+        }
+        Update: {
+          azienda_id?: string
+          cliente_id?: string
+          created_at?: string
+          created_by?: string | null
+          fatturato?: number
+          fonte?: string
+          id?: string
+          import_id?: string | null
+          nome_cliente_documento?: string | null
+          note?: string | null
+          periodo_al?: string
+          periodo_dal?: string
+          updated_at?: string
+          user_id?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "statistiche_esterne_azienda_id_fkey"
+            columns: ["azienda_id"]
+            isOneToOne: false
+            referencedRelation: "aziende"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "statistiche_esterne_cliente_id_fkey"
+            columns: ["cliente_id"]
+            isOneToOne: false
+            referencedRelation: "clienti"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       storico_trattative: {
         Row: {
           carta_scelta: string | null

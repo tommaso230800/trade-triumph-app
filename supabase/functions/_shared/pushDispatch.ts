@@ -1,7 +1,7 @@
 // Web Push delivery queue shared by every notification producer.
 // Each device is sent independently: one unreachable device never blocks the others.
 import webpush from 'npm:web-push@3.6.7';
-import { classifyPushStatus, retryDelayMinutes } from './pushRules.ts';
+import { classifyPushStatus, isAllowedPushEndpoint, retryDelayMinutes } from './pushRules.ts';
 
 const MAX_ATTEMPTS = 5;
 const SEND_TIMEOUT_MS = 10_000;
@@ -58,6 +58,12 @@ export async function dispatchPending(admin: any, limit = 100): Promise<Dispatch
       result.annullate++;
       return;
     }
+    if (!isAllowedPushEndpoint(dev.endpoint)) {
+      await admin.from('notifiche_consegne').update({ status: 'annullata', error: 'Endpoint push non consentito', updated_at: now() }).eq('id', d.id);
+      await admin.from('push_dispositivi').update({ enabled: false, disabled_reason: 'Endpoint push non consentito', last_error: 'Endpoint non consentito', last_error_at: now() }).eq('id', dev.id);
+      result.annullate++;
+      return;
+    }
     const payload = JSON.stringify({
       title: n.titolo, body: n.testo, url: n.link || '/notifiche', tag: n.event_key,
       delivery: d.id, token: d.receipt_token, receipt: receiptUrl,
@@ -68,7 +74,7 @@ export async function dispatchPending(admin: any, limit = 100): Promise<Dispatch
         { endpoint: dev.endpoint, keys: { p256dh: dev.p256dh, auth: dev.auth_key } }, payload,
         { vapidDetails: keys, TTL: n.categoria === 'riordino' ? 86400 : 43200, urgency: n.categoria === 'riordino' ? 'normal' : 'high' },
       );
-      const res = await fetch(req.endpoint, { method: req.method, headers: req.headers, body: req.body, signal: AbortSignal.timeout(SEND_TIMEOUT_MS) });
+      const res = await fetch(req.endpoint, { method: req.method, headers: req.headers, body: req.body, redirect: 'error', signal: AbortSignal.timeout(SEND_TIMEOUT_MS) });
       status = res.status;
       detail = status >= 300 ? (await res.text()).slice(0, 300) : '';
     } catch (e) {

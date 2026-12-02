@@ -11,3 +11,17 @@ export function classifyPushStatus(status: number): 'accettata' | 'scaduta' | 'r
   return 'fallita';
 }
 
+const ALLOWED_PUSH_HOST_RE = /^(fcm\.googleapis\.com|([a-z0-9-]+\.)*push\.apple\.com|([a-z0-9-]+\.)*push\.services\.mozilla\.com|[a-z0-9-]+\.notify\.windows\.com)$/i;
+
+/** Allows only official browser Web Push endpoints over standard HTTPS (prevents SSRF / arbitrary outbound requests). */
+export function isAllowedPushEndpoint(endpoint: string): boolean {
+  if (!endpoint || endpoint.length > 2000) return false;
+  try {
+    const u = new URL(endpoint);
+    if (u.protocol !== 'https:' || u.username || u.password || u.port) return false;
+    return ALLOWED_PUSH_HOST_RE.test(u.hostname);
+  } catch {
+    return false;
+  }
+}
+
