@@ -38,6 +38,7 @@ export type ImportFatture = {
   periodo_dal: string;
   periodo_al: string;
   sostituisce_ordini: boolean;
+  fonte?: string | null;
 };
 
 /* ───────────── Importi e date ───────────── */
