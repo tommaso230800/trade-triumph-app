@@ -6026,6 +6026,10 @@ export type Database = {
         }
         Returns: undefined
       }
+      attiva_blocco_codici_prodotti: {
+        Args: Record<PropertyKey, never>
+        Returns: string
+      }
       calcola_provvigione_prevista: {
         Args: { p_ordine_id: string }
         Returns: number
@@ -6095,6 +6099,10 @@ export type Database = {
         }
         Returns: boolean
       }
+      import_storico_ordini_pronto: {
+        Args: Record<PropertyKey, never>
+        Returns: boolean
+      }
       is_accepted_proposal_file: { Args: { p_path: string }; Returns: boolean }
       is_admin: { Args: { _user_id: string }; Returns: boolean }
       is_agency_member: { Args: { _uid: string }; Returns: boolean }
@@ -6107,6 +6115,7 @@ export type Database = {
         }
         Returns: undefined
       }
+      norm_codice_prodotto: { Args: { c: string }; Returns: string }
       notifica_destinatari: { Args: { p_owner: string }; Returns: string[] }
       notifiche_diagnostica: { Args: Record<PropertyKey, never>; Returns: Json }
       order_years: {
@@ -6193,6 +6202,10 @@ export type Database = {
       set_riordino_tolleranza: {
         Args: { p_tolleranza: number }
         Returns: number
+      }
+      stato_blocco_codici_prodotti: {
+        Args: Record<PropertyKey, never>
+        Returns: boolean
       }
       trova_condizione_provvigione: {
         Args: {
