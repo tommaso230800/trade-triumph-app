@@ -21,7 +21,7 @@ Legenda esiti: ✓ verificato a schermo (simulazione) · C solo codice · = inva
 | Bozze ordine | Ordini → Bozze | riprendere | ultima modifica persa se si cambia app entro 1,2 s; elenco lungo | salvataggio immediato quando l'app va in secondo piano; prime 2 bozze, altre a richiesta | ✓ | ✓ | ✓ | ✓ |
 | Ordini (elenco) | Ordini | lavorare gli ordini | fascia colorata per fornitore; % "vs mese prec." fuorviante; filtri su mezzo schermo iPhone; 43.000 px su iPhone | card neutre con stato; tabella unica per giorno; blocchi da 60; filtri dietro "Filtri" | ✓ | ✓ | ✓ | ✓ |
 | Selezione multipla, stand-by, conferma, verifica | Ordini → seleziona / menu | azioni su ordini | — | stile allineato (stato condiviso) | C | C | C | C |
-| Proforma | dopo il salvataggio / menu ordine | documento | tabella più larga dello schermo su iPhone | **non modificata**: il PDF è catturato da questa vista (vedi residui) | ✓ | ✓ | ✓ | ✓ |
+| Proforma | dopo il salvataggio / menu ordine | documento | tabella più larga dello schermo su iPhone (prezzi tagliati) | su iPhone righe a scheda: prodotto e subtotale, poi "5 ct × 24 pz = 240 pz · 0,62 €/pz · sc."; cliente e fornitore uno sotto l'altro. Il PDF resta la tabella completa: immagine del PDF identica byte per byte prima/dopo, generata a 320, 390 e 1440 px | ✓ | ✓ | ✓ | ✓ |
 | Email ordine | Proforma → Invia ordine via email | invio al fornitore | — | verificati oggetto, A, Cc, allegato; **mai inviata** | ✓ | ✓ | — | ✓ |
 | Dettaglio da notifica | Notifiche → ordine (`?ordine=`) | aprire l'ordine | — | = | C | C | C | C |
 | Import PDF / più file | Ordini → Importa | caricare ordini | — | = (richiede AI, non disponibile in prova) | C | C | C | C |
@@ -60,7 +60,7 @@ Design "Pannelli scuri": controllati a schermo dashboard, scheda cliente (iPhone
 - `eslint .`: main 382 errori e 42 avvisi, tutti preesistenti (soprattutto `no-explicit-any`); branch 379 errori e 42 avvisi. Nessun problema nuovo.
 
 ## Problemi residui (non risolti)
-1. **Proforma su iPhone**: la tabella è più larga dello schermo e la colonna prezzi si taglia. Non l'ho modificata. Il PDF inviato ai fornitori è catturato da questa stessa vista, e una versione a schede per iPhone potrebbe cambiare il PDF generato dal telefono. Serve una vista di anteprima separata dal documento.
+1. ~~Proforma su iPhone~~ **risolto**. Verifica: nessun elemento oltre lo schermo a 320 e 390 px (prima 65 e 52); l'immagine dentro il PDF scaricato ha lo stesso hash MD5 di prima, da 320, 390 e 1440 px. Righe omaggio e promozione nella vista a schede: solo codice (nessun caso nei dati dimostrativi). Stampa da iPhone reale non provata.
 2. **"2025 intero: N/D"** nella scheda cliente quando manca `fatturato_2025`: logica di business esistente, non toccata.
 3. **Condizioni accettate** rimandano a /proposte, che reindirizza alla Home: collegamento morto da decidere (rimuoverlo o farlo puntare altrove).
 4. **Modulo ordine da tastiera**: 30 Tab tra l'ultima riga e "Condizioni" (si attraversano tutti i campi riga). Funziona, ma è lungo.
@@ -68,4 +68,4 @@ Design "Pannelli scuri": controllati a schermo dashboard, scheda cliente (iPhone
 6. **Nessuna prova su dispositivi reali.** Da fare sull'anteprima: tastiera vera di iPhone (Safari), rotazione vera dell'iPad, stampa.
 7. Stati offline: esaminati solo nel codice (gli stati di errore con "Riprova" esistono in Ordini, Clienti e Analytics).
 
-Immagini in questa cartella: `<vista>-<larghezza>.png` (prima | dopo, stessi dati e dimensioni), `ordine-3-dispositivi-riepilogo.png`, `iphone-1-righe.png` (tastiera simulata), `ipad-2-ruotato.png`, `iphone-4-email.png`.
+Immagini in questa cartella: `<vista>-<larghezza>.png` (prima | dopo, stessi dati e dimensioni), `ordine-3-dispositivi-riepilogo.png`, `iphone-1-righe.png` (tastiera simulata), `ipad-2-ruotato.png`, `iphone-4-email.png`, `proforma-390.png` (proforma su iPhone, prima | dopo).
