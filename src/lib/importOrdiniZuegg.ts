@@ -21,7 +21,7 @@ export const MARCATORE_IMPORT = "[Import storico]";
 export type ClienteCrm = { id: string; nome: string; citta: string | null };
 export type AliasClienteCrm = { cliente_id: string; denominazione_alternativa: string | null; azienda_id: string | null };
 export type ProdottoCrm = { id: string; codice: string | null; nome: string; pezzi_per_cartone: number | null };
-export type OrdineCrm = { id: string; codice: string | null; cliente_id: string | null; data_ordine: string | null; totale: number | null; deleted_at: string | null };
+export type OrdineCrm = { id: string; codice: string | null; cliente_id: string | null; data_ordine: string | null; totale: number | null; deleted_at: string | null; note?: string | null };
 
 const FORME = new Set(["srl", "srls", "snc", "sas", "spa", "sapa", "sc", "scarl", "scrl", "coop", "di", "e", "c", "ditta", "soc", "societa", "ss"]);
 
@@ -217,4 +217,15 @@ export function fatturatoPerMese(piano: OrdinePianificato[]) {
     const entrano = delMese.filter((p) => p.esito === "pronto" || p.esito === "gia_presente");
     return { mese, ordini: delMese.length, totale: somma(delMese), entrano: somma(entrano), fuori: somma(delMese.filter((p) => !entrano.includes(p))) };
   });
+}
+
+/**
+ * Ordini creati da QUESTO import (per "Annulla import e rifai"): azienda Zuegg,
+ * nota che inizia con "[Import storico] Ordine Zuegg n." e numero presente nel
+ * file. Anche quelli nel cestino. Gli ordini inseriti a mano non ci sono mai.
+ */
+export function ordiniDaQuestoImport(esistenti: OrdineCrm[], ordini: OrdineZuegg[]): OrdineCrm[] {
+  const numeri = new Set(ordini.map((o) => o.numero));
+  return esistenti.filter((e) =>
+    !!e.codice && numeri.has(e.codice.trim()) && (e.note ?? "").startsWith(`${MARCATORE_IMPORT} Ordine Zuegg n. ${e.codice.trim()}`));
 }

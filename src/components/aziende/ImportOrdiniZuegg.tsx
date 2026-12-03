@@ -5,6 +5,7 @@ import { ChevronDown } from "lucide-react";
 import { supabase } from "@/integrations/supabase/client";
 import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
+import { Input } from "@/components/ui/input";
 import { SearchableSelect } from "@/components/ui/searchable-select";
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from "@/components/ui/collapsible";
 import {
@@ -23,6 +24,7 @@ import {
   abbinaClienti,
   chiaveSede,
   fatturatoPerMese,
+  ordiniDaQuestoImport,
   pianificaOrdini,
   testataOrdine,
   type AliasClienteCrm,
@@ -76,7 +78,7 @@ async function caricaStato(aziendaId: string): Promise<Stato> {
     leggiTutti<AliasClienteCrm>((f, t) =>
       db.from("clienti_alias").select("cliente_id, denominazione_alternativa, azienda_id").order("id").range(f, t)).catch(() => [] as AliasClienteCrm[]),
     leggiTutti<OrdineCrm>((f, t) =>
-      db.from("ordini").select("id, codice, cliente_id, data_ordine, totale, deleted_at").eq("azienda_id", aziendaId).order("id").range(f, t)),
+      db.from("ordini").select("id, codice, cliente_id, data_ordine, totale, deleted_at, note").eq("azienda_id", aziendaId).order("id").range(f, t)),
     db.rpc("import_storico_ordini_pronto").then((r: { data: boolean | null; error: unknown }) => (r.error ? null : r.data === true)),
   ]);
   return { ordiniFile: ORDINI_ZUEGG_2026, zuegg, prodotti, clienti, alias, esistenti, senzaNotifiche };
@@ -119,6 +121,8 @@ export function ImportOrdiniZuegg({ azienda }: { azienda: { id: string; nome: st
   const [comunque, setComunque] = useState<Set<string>>(new Set());
   const [conferma, setConferma] = useState(false);
   const [avanzamento, setAvanzamento] = useState<string | null>(null);
+  const [rifai, setRifai] = useState(false);
+  const [testoRifai, setTestoRifai] = useState("");
 
   const { data: stato, isLoading, error, refetch } = useQuery({
     queryKey: ["import-ordini-zuegg", azienda.id],
@@ -164,7 +168,44 @@ export function ImportOrdiniZuegg({ azienda }: { azienda: { id: string; nome: st
   const pronti = piano.filter((p) => p.esito === "pronto");
   const presenti = piano.filter((p) => p.esito === "gia_presente");
   const fuori = piano.filter((p) => p.esito !== "pronto" && p.esito !== "gia_presente");
-  if (presenti.length === stato.ordiniFile.length) return null; // tutto importato
+  const importati = ordiniDaQuestoImport(stato.esistenti, stato.ordiniFile);
+  const totaleImportati = Math.round(importati.reduce((s, o) => s + Number(o.totale ?? 0) * 100, 0)) / 100;
+
+  /** Elimina DEFINITIVAMENTE gli ordini di questo import (righe comprese) e azzera le scelte, per rifare da capo. */
+  const annullaImport = async () => {
+    setRifai(false);
+    setTestoRifai("");
+    setAvanzamento("Annullamento…");
+    try {
+      const fresco = await caricaStato(azienda.id);
+      const ids = ordiniDaQuestoImport(fresco.esistenti, fresco.ordiniFile).map((o) => o.id);
+      for (let i = 0; i < ids.length; i += 100) {
+        const blocco = ids.slice(i, i + 100);
+        setAvanzamento(`Annullamento ${Math.min(i + 100, ids.length)} di ${ids.length}`);
+        // Prima ciò che blocca l'eliminazione (registro email, incassi provvigione), poi l'ordine:
+        // due cancellazioni = cestino e poi eliminazione definitiva. Le righe se ne vanno con l'ordine.
+        const r1 = await db.from("order_email_sends").delete().in("ordine_id", blocco);
+        if (r1.error) throw r1.error;
+        const r2 = await db.from("commission_receipts").delete().eq("source", "ordine").in("source_id", blocco);
+        if (r2.error) throw r2.error;
+        for (let giro = 0; giro < 2; giro++) {
+          const r3 = await db.from("ordini").delete().in("id", blocco);
+          if (r3.error) throw r3.error;
+        }
+      }
+      setScelte({});
+      setComunque(new Set());
+      toast.success(`Import annullato: ${ids.length} ordini eliminati. Puoi rifarlo da capo.`);
+    } catch (e) {
+      const msg = e instanceof Error ? e.message : (e as { message?: string })?.message;
+      toast.error(`Annullamento interrotto: ${msg ?? "riprova"}. Puoi ripremere: riparte da dove si è fermato.`);
+    } finally {
+      setAvanzamento(null);
+      invalidaVociStatistiche();
+      await qc.invalidateQueries();
+      void refetch();
+    }
+  };
 
   const piuZuegg = stato.zuegg.length !== 1;
   const mesi = fatturatoPerMese(piano);
@@ -364,6 +405,38 @@ export function ImportOrdiniZuegg({ azienda }: { azienda: { id: string; nome: st
           )}
         </>
       )}
+
+      {importati.length > 0 && (
+        <div className="space-y-2">
+          <h3 className="text-sm font-medium">Rifai da capo</h3>
+          <p className="text-xs text-muted-foreground">
+            {importati.length} ordini creati da questo import ({formatEuro(totaleImportati)}). Annullando si eliminano definitivamente, con righe e provvigioni,
+            e si azzerano le scelte dei clienti. Gli ordini inseriti a mano non si toccano.
+          </p>
+          <Button variant="outline" className="h-11 w-full border-destructive/40 text-destructive sm:w-auto" disabled={!!avanzamento} onClick={() => setRifai(true)}>
+            {avanzamento?.startsWith("Annullamento") ? avanzamento : "Annulla import e rifai"}
+          </Button>
+        </div>
+      )}
+
+      <AlertDialog open={rifai} onOpenChange={(v) => { setRifai(v); if (!v) setTestoRifai(""); }}>
+        <AlertDialogContent>
+          <AlertDialogHeader>
+            <AlertDialogTitle>Annullare l'import degli ordini Zuegg?</AlertDialogTitle>
+            <AlertDialogDescription>
+              {importati.length} ordini importati ({formatEuro(totaleImportati)}) spariscono per sempre, anche dal cestino, con righe e provvigioni.
+              Poi potrai rifare l'import da capo. Per confermare scrivi RIFAI.
+            </AlertDialogDescription>
+          </AlertDialogHeader>
+          <Input className="h-11" value={testoRifai} onChange={(e) => setTestoRifai(e.target.value)} placeholder="RIFAI" aria-label="Scrivi RIFAI per confermare" autoCapitalize="characters" />
+          <AlertDialogFooter>
+            <AlertDialogCancel className="h-11">Annulla</AlertDialogCancel>
+            <Button variant="destructive" className="h-11" disabled={testoRifai.trim().toUpperCase() !== "RIFAI"} onClick={annullaImport}>
+              Elimina e rifai
+            </Button>
+          </AlertDialogFooter>
+        </AlertDialogContent>
+      </AlertDialog>
 
       <AlertDialog open={conferma} onOpenChange={setConferma}>
         <AlertDialogContent>
