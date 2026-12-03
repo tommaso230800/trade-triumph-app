@@ -1,6 +1,7 @@
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import { supabase } from "@/integrations/supabase/client";
 import { toast } from "sonner";
+import { isCodiceDuplicato } from "@/lib/codiceProdotto";
 
 export type CestinoItem = {
   tipo: string;
@@ -32,7 +33,8 @@ export function useRipristinaCestino() {
       toast.success("Elemento ripristinato");
       qc.invalidateQueries({ queryKey: ["cestino"] });
     },
-    onError: (e: any) => toast.error(e.message ?? "Errore ripristino"),
+    onError: (e: any) =>
+      toast.error(isCodiceDuplicato(e) ? "Non ripristinato: nel catalogo c'è già un prodotto attivo con lo stesso codice." : e.message ?? "Errore ripristino"),
   });
 }
 

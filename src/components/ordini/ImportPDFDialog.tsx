@@ -33,6 +33,7 @@ import { Checkbox } from "@/components/ui/checkbox";
 import { formatEuro } from "@/lib/format";
 import type { OrdinePrefill } from "./NuovoOrdineDialog";
 import { isRigaRiepilogo } from "@/lib/importGuards";
+import { isCodiceDuplicato, messaggioCodiceDuplicato, normCodiceProdotto } from "@/lib/codiceProdotto";
 
 type ParsedRiga = {
   codice_prodotto: string | null;
@@ -330,8 +331,7 @@ export function ImportPDFDialog({
     const aziendaProdotti = allProdotti.filter((p) => p.azienda_id === aziendaId);
 
     // Normalizzazioni
-    const normCode = (s?: string | null) =>
-      (s || "").toString().toLowerCase().replace(/[^a-z0-9]/g, "").replace(/^0+/, "");
+    const normCode = normCodiceProdotto;
     const normName = (s?: string | null) =>
       (s || "")
         .toString()
@@ -342,13 +342,15 @@ export function ImportPDFDialog({
         .trim();
     const tokens = (s: string) => normName(s).split(" ").filter((t) => t.length >= 2);
 
-    // Cerca SEMPRE prima nei prodotti dell'azienda, poi globalmente.
-    // Un prodotto già esistente (anche di altra azienda) viene riutilizzato:
-    // così non si creano duplicati.
+    // Riga con codice: vale solo il codice, e solo tra i prodotti dell'azienda.
+    // Se il codice non c'è, la riga resta "prodotto non trovato" e sceglie l'agente:
+    // niente abbinamento per nome e niente ricerca nelle altre aziende.
+    // Righe senza codice: prima nei prodotti dell'azienda, poi globalmente.
     const findMatch = (riga: ParsedRiga) => {
       const rCode = normCode(riga.codice_prodotto);
       const rName = normName(riga.nome_prodotto);
       const rTok = tokens(riga.nome_prodotto);
+      if (rCode) return aziendaProdotti.find((p) => p.codice && normCode(p.codice) === rCode);
 
       const tryIn = (pool: Prodotto[]): Prodotto | undefined => {
         // 1) codice esatto normalizzato
@@ -380,11 +382,7 @@ export function ImportPDFDialog({
       const inAzienda = tryIn(aziendaProdotti);
       if (inAzienda) return inAzienda;
 
-      // Poi cerca globalmente (codice esatto o nome esatto): evita duplicati
-      if (rCode) {
-        const byCodeGlobal = allProdotti.find((p) => p.codice && normCode(p.codice) === rCode);
-        if (byCodeGlobal) return byCodeGlobal;
-      }
+      // Poi cerca globalmente per nome esatto: evita duplicati
       if (rName) {
         const byNameGlobal = allProdotti.find((p) => normName(p.nome) === rName);
         if (byNameGlobal) return byNameGlobal;
@@ -457,6 +455,7 @@ export function ImportPDFDialog({
 
         if (error) {
           console.error("Error creating product:", error);
+          if (isCodiceDuplicato(error)) throw new Error(messaggioCodiceDuplicato(riga.codice_prodotto));
           throw new Error(`Errore nella creazione del prodotto: ${riga.nome_prodotto}`);
         }
 
@@ -726,15 +725,19 @@ export function ImportPDFDialog({
                             </span>
                           </TableCell>
                           <TableCell>
-                            {riga.createNew && !riga.prodotto_id ? (
+                            {riga.createNew && !riga.prodotto_id && !riga.codice_prodotto ? (
                               <span className="text-xs text-muted-foreground italic">
                                 Verrà creato automaticamente
                               </span>
-                            ) : !riga.prodotto_id && isRigaRiepilogo(riga.nome_prodotto, riga.codice_prodotto) ? (
+                            ) : !riga.createNew && !riga.prodotto_id && isRigaRiepilogo(riga.nome_prodotto, riga.codice_prodotto) ? (
                               <span className="text-xs text-warning">
                                 Riepilogo contabile, non è un prodotto: ignorato
                               </span>
                             ) : (
+                              <div className="space-y-1">
+                              {riga.createNew && !riga.prodotto_id && (
+                                <span className="block text-xs text-warning">Prodotto non trovato: scegli o crealo</span>
+                              )}
                               <Select
                                 value={riga.prodotto_id || ""}
                                 onValueChange={(v) => updateRigaProdotto(index, v)}
@@ -751,6 +754,7 @@ export function ImportPDFDialog({
                                   ))}
                                 </SelectContent>
                               </Select>
+                              </div>
                             )}
                           </TableCell>
                           <TableCell className="text-right font-medium">{riga.quantita_cartoni}</TableCell>

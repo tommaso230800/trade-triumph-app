@@ -27,6 +27,7 @@ import { Textarea } from "@/components/ui/textarea";
 import { cn } from "@/lib/utils";
 import { formatEuro } from "@/lib/format";
 import { isRigaRiepilogo } from "@/lib/importGuards";
+import { isCodiceDuplicato, messaggioCodiceDuplicato, normCodiceProdotto } from "@/lib/codiceProdotto";
 
 type Cliente = { id: string; nome: string; azienda?: string | null };
 type Azienda = { id: string; nome: string };
@@ -95,8 +96,7 @@ interface Props {
 const fmtEur = (n: number) =>
   formatEuro(n || 0);
 
-const normCode = (s?: string | null) =>
-  (s || "").toString().toLowerCase().replace(/[^a-z0-9]/g, "").replace(/^0+/, "");
+const normCode = normCodiceProdotto;
 const normName = (s?: string | null) =>
   (s || "").toString().toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g, "")
     .replace(/[^a-z0-9\s]/g, " ").replace(/\s+/g, " ").trim();
@@ -107,8 +107,11 @@ function matchProdotto(riga: ParsedRiga, pool: Prodotto[], all: Prodotto[]): Pro
   const rCode = normCode(riga.codice_prodotto);
   const rName = normName(riga.nome_prodotto);
   const rTok = tokens(riga.nome_prodotto);
+  // Riga con codice: vale solo il codice, e solo tra i prodotti dell'azienda.
+  // Se il codice non c'è, la riga resta "prodotto non trovato" e sceglie l'agente:
+  // niente abbinamento per nome e niente ricerca nelle altre aziende.
+  if (rCode) return pool.find(q => q.codice && normCode(q.codice) === rCode);
   const tryIn = (p: Prodotto[]) => {
-    if (rCode) { const x = p.find(q => q.codice && normCode(q.codice) === rCode); if (x) return x; }
     if (rName) { const x = p.find(q => normName(q.nome) === rName); if (x) return x; }
     if (!rTok.length) return undefined;
     let best: { p: Prodotto; s: number } | null = null;
@@ -388,7 +391,7 @@ export function MultiFileImportDialog({
           pezzi_per_cartone: ppc,
           user_id: user.id,
         }).select().single();
-        if (error) throw error;
+        if (error) throw isCodiceDuplicato(error) ? new Error(messaggioCodiceDuplicato(r.codice_prodotto)) : error;
         created.push(data as Prodotto);
       }
       setLocalProdotti(prev => [...prev, ...created]);
@@ -690,21 +693,24 @@ export function MultiFileImportDialog({
                                       )}
                                     </TableCell>
                                     <TableCell>
-                                      {r.createNew && !r.prodotto_id ? (
-                                        <span className="text-xs italic text-muted-foreground">Verrà creato</span>
-                                      ) : !r.prodotto_id && isRigaRiepilogo(r.nome_prodotto, r.codice_prodotto) ? (
+                                      {!r.createNew && !r.prodotto_id && isRigaRiepilogo(r.nome_prodotto, r.codice_prodotto) ? (
                                         <span className="text-xs text-warning">Riepilogo contabile: ignorato</span>
                                       ) : (
-                                        <Select value={r.prodotto_id || ""} onValueChange={v => updateRiga(o.id, idx, { prodotto_id: v, createNew: false })} disabled={!o.azienda_id}>
-                                          <SelectTrigger className="h-8 text-xs"><SelectValue placeholder="Seleziona..." /></SelectTrigger>
-                                          <SelectContent>
-                                            {aziendaProd.map(p => (
-                                              <SelectItem key={p.id} value={p.id} className="text-xs">
-                                                {p.codice ? `[${p.codice}] ` : ""}{p.nome}
-                                              </SelectItem>
-                                            ))}
-                                          </SelectContent>
-                                        </Select>
+                                        <div className="space-y-1">
+                                          {r.createNew && !r.prodotto_id && (
+                                            <span className="block text-xs text-warning">Prodotto non trovato: scegli o crealo</span>
+                                          )}
+                                          <Select value={r.prodotto_id || ""} onValueChange={v => updateRiga(o.id, idx, { prodotto_id: v, createNew: false })} disabled={!o.azienda_id}>
+                                            <SelectTrigger className="h-8 text-xs"><SelectValue placeholder="Seleziona..." /></SelectTrigger>
+                                            <SelectContent>
+                                              {aziendaProd.map(p => (
+                                                <SelectItem key={p.id} value={p.id} className="text-xs">
+                                                  {p.codice ? `[${p.codice}] ` : ""}{p.nome}
+                                                </SelectItem>
+                                              ))}
+                                            </SelectContent>
+                                          </Select>
+                                        </div>
                                       )}
                                     </TableCell>
                                     <TableCell>
