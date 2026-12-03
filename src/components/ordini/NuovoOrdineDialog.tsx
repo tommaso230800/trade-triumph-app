@@ -280,6 +280,7 @@ export function NuovoOrdineDialog({ open, onOpenChange, onOrderCreated, prefill,
   // Salvataggio automatico (1,2 s dopo l'ultima modifica) in una tabella separata:
   // le bozze non entrano mai in KPI, statistiche, riordino o provvigioni.
   const saveSeq = useRef(0);
+  const pendingSaveRef = useRef(false);
   const draftIdRef = useRef<string | null>(null);
   draftIdRef.current = draftId;
   const persistDraft = async () => {
@@ -302,10 +303,27 @@ export function NuovoOrdineDialog({ open, onOpenChange, onOrderCreated, prefill,
     if (!hasContent) return;
     if (skipAutosave.current) { skipAutosave.current = false; return; }
     dirtyRef.current = true;
-    const t = setTimeout(() => { void persistDraft(); }, 1200);
+    pendingSaveRef.current = true;
+    const t = setTimeout(() => { pendingSaveRef.current = false; void persistDraft(); }, 1200);
     return () => clearTimeout(t);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [open, formData, righeOrdine, currentStep, appliedPromos]);
+
+  // iPhone: se si passa a un'altra app o si blocca lo schermo prima che scatti
+  // il salvataggio automatico, la bozza si salva subito (altrimenti l'ultima
+  // modifica, es. la quantità appena scritta, andava persa).
+  const persistRef = useRef(persistDraft);
+  persistRef.current = persistDraft;
+  useEffect(() => {
+    if (!open) return;
+    const flush = () => {
+      if (document.visibilityState !== "hidden" || !pendingSaveRef.current) return;
+      pendingSaveRef.current = false;
+      void persistRef.current();
+    };
+    document.addEventListener("visibilitychange", flush);
+    return () => document.removeEventListener("visibilitychange", flush);
+  }, [open]);
 
   // Avviso del browser se si chiude la scheda con salvataggio in corso o fallito.
   useEffect(() => {

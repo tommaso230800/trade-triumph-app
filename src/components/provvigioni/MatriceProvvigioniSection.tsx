@@ -1,4 +1,5 @@
 import { useState } from "react";
+import { formatNumber } from "@/lib/format";
 import { Card } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -316,7 +317,7 @@ export function MatriceProvvigioniSection() {
                   <TableCell>{scopeBadge(c)}</TableCell>
                   <TableCell className="text-sm">{c.clienti?.nome || <span className="text-muted-foreground">tutti</span>}</TableCell>
                   <TableCell className="text-sm">{c.prodotti?.nome || <span className="text-muted-foreground">tutti</span>}</TableCell>
-                  <TableCell className="text-right font-semibold">{Number(c.percentuale).toFixed(2)}%</TableCell>
+                  <TableCell className="text-right font-semibold">{formatNumber(Number(c.percentuale), 2)}%</TableCell>
                   <TableCell className="text-xs uppercase text-muted-foreground">{c.calcolo_su}</TableCell>
                   <TableCell className="text-sm">{c.valido_da}</TableCell>
                   <TableCell className="text-sm">{c.valido_a || <span className="text-muted-foreground">—</span>}</TableCell>

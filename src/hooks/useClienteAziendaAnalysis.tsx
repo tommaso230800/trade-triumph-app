@@ -1,4 +1,5 @@
 import { useQuery } from "@tanstack/react-query";
+import { formatNumber } from "@/lib/format";
 import { supabase } from "@/integrations/supabase/client";
 import { useAuth } from "./useAuth";
 import { todayRome } from "@/lib/commercialProposal";
@@ -195,10 +196,10 @@ export function useClienteAziendaAnalysis(clienteId?: string, aziendaId?: string
         alertMessage = `⚠️ Cliente fuori ciclo di riordino da ${giorniFuoriCiclo} giorni.`;
       } else if (variazionePercentuale < -15) {
         riskLevel = "high";
-        alertMessage = `📉 Calo fatturato significativo: ${variazionePercentuale.toFixed(1)}%`;
+        alertMessage = `📉 Calo fatturato significativo: ${formatNumber(variazionePercentuale, 1)}%`;
       } else if (variazionePercentuale < -5) {
         riskLevel = "medium";
-        alertMessage = `📉 Fatturato in calo: ${variazionePercentuale.toFixed(1)}%`;
+        alertMessage = `📉 Fatturato in calo: ${formatNumber(variazionePercentuale, 1)}%`;
       } else if (cadence.previsione_affidabile && giorniDalUltimoOrdine > sogliaAlertGiorni - 3) {
         riskLevel = "medium";
         alertMessage = `⏰ Ordine in scadenza: ${sogliaAlertGiorni - giorniDalUltimoOrdine} giorni al fuori ciclo.`;

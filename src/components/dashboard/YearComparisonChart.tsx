@@ -165,7 +165,7 @@ export function YearComparisonChart({ data2026 }: YearComparisonChartProps) {
                     {hasData2026 ? (row.differenza > 0 ? "+" : "") + formatCurrency(row.differenza) : "—"}
                   </td>
                   <td className={`text-right p-3 ${diffColor}`}>
-                    {hasData2026 ? (row.percentuale > 0 ? "+" : "") + row.percentuale.toFixed(1) + "%" : "—"}
+                    {hasData2026 ? (row.percentuale > 0 ? "+" : "") + formatNumber(row.percentuale, 1) + "%" : "—"}
                   </td>
                 </tr>
               );

@@ -87,7 +87,7 @@ export function SalesOverviewPanel({
                 }`}
               >
                 {positive ? "+" : "−"}
-                {Math.abs(deltaPct as number).toFixed(1)}%
+                {formatNumber(Math.abs(deltaPct as number), 1)}%
               </span>
             )}
           </div>
@@ -104,7 +104,7 @@ export function SalesOverviewPanel({
                 }`}
               >
                 {positive ? "+" : "−"}
-                {Math.abs(deltaPct as number).toFixed(1)}%
+                {formatNumber(Math.abs(deltaPct as number), 1)}%
               </span>
             )}
             <span className="text-xs text-scatto-muted">{deltaLabel}</span>
@@ -189,16 +189,8 @@ export function SalesOverviewPanel({
             Ripartizione fornitori
           </h2>
 
-          <div className="rounded-xl border border-scatto-line bg-scatto-bg/60 p-4 text-center">
-            <p className="text-xs font-semibold uppercase tracking-wider text-scatto-muted">
-              Fatturato totale
-            </p>
-            <p className="mt-1 font-display text-2xl font-bold tracking-tight tabular-nums text-scatto-ink">
-              {formatCurrency(fatturatoTotale)}
-            </p>
-          </div>
-
-          <div className="mt-4 space-y-3">
+          {/* Il totale è già in testa al pannello: qui solo le quote. */}
+          <div className="space-y-3">
             {top.length === 0 && <p className="text-xs text-scatto-muted">Nessun fornitore nel periodo</p>}
             {top.map((a) => {
               const quota = totaleRipartizione > 0 ? (a.fatturato_totale / totaleRipartizione) * 100 : 0;

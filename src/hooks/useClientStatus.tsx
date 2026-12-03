@@ -1,4 +1,5 @@
 import { useMemo } from "react";
+import { formatNumber } from "@/lib/format";
 import { differenceInDays, parseISO, subMonths } from "date-fns";
 
 export type ClientStatusSemaforo = "verde" | "giallo" | "rosso";
@@ -68,15 +69,15 @@ export function calcolaStatoCliente(params: ClientStatusParams): ClientStatusDat
   } else if (crescitaPercentuale >= SOGLIE.crescitaVerde) {
     semaforo = "verde";
     label = "Cliente in CRESCITA";
-    descrizione = `+${crescitaPercentuale.toFixed(1)}% vs 2025`;
+    descrizione = `+${formatNumber(crescitaPercentuale, 1)}% vs 2025`;
   } else if (crescitaPercentuale <= SOGLIE.crescitaGiallo) {
     semaforo = "rosso";
     label = "Cliente in CALO";
-    descrizione = `${crescitaPercentuale.toFixed(1)}% vs 2025`;
+    descrizione = `${formatNumber(crescitaPercentuale, 1)}% vs 2025`;
   } else {
     semaforo = "giallo";
     label = "Cliente STABILE";
-    descrizione = `${crescitaPercentuale >= 0 ? "+" : ""}${crescitaPercentuale.toFixed(1)}% vs 2025`;
+    descrizione = `${crescitaPercentuale >= 0 ? "+" : ""}${formatNumber(crescitaPercentuale, 1)}% vs 2025`;
   }
 
   // Override per giorni senza ordine (anche se in crescita)
@@ -103,7 +104,7 @@ export function calcolaStatoCliente(params: ClientStatusParams): ClientStatusDat
     motiviRischio.push(`Non ordina da ${giorniSenzaOrdine} giorni`);
   }
   if (crescitaPercentuale <= SOGLIE.caloRischioso) {
-    motiviRischio.push(`Fatturato in forte calo (${crescitaPercentuale.toFixed(1)}%)`);
+    motiviRischio.push(`Fatturato in forte calo (${formatNumber(crescitaPercentuale, 1)}%)`);
   }
   if (nPromoFatte === 0 && fatturato2025 > 0) {
     motiviRischio.push("Nessuna promo fatta quest'anno");

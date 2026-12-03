@@ -1,4 +1,5 @@
 import { useMemo, useState } from "react";
+import { formatNumber } from "@/lib/format";
 import { useParams, Link } from "react-router-dom";
 import { MetricTile } from "@/components/ui/metric-tile";
 import { MainLayout } from "@/components/layout/MainLayout";
@@ -231,7 +232,7 @@ const ConsorzioDettaglio = () => {
                                 </p>
                                 <p className="text-xs text-muted-foreground">
                                   {consorzioData.totaleFatturato > 0 
-                                    ? `${((azienda.fatturato / consorzioData.totaleFatturato) * 100).toFixed(1)}%`
+                                    ? `${formatNumber((azienda.fatturato / consorzioData.totaleFatturato) * 100, 1)}%`
                                     : '0%'
                                   }
                                 </p>

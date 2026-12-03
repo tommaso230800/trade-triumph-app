@@ -595,7 +595,7 @@ const Provvigioni = () => {
                               <span className="min-w-0 flex-1 truncate text-sm font-medium text-scatto-ink">{a.nome}</span>
                               <span className="flex-shrink-0 text-sm font-semibold tabular-nums text-scatto-ink">{fmtEur(a.provvigioni)}</span>
                               <span className="w-12 flex-shrink-0 text-right text-xs tabular-nums text-scatto-muted">
-                                {((a.provvigioni / totale) * 100).toFixed(1)}%
+                                {formatNumber((a.provvigioni / totale) * 100, 1)}%
                               </span>
                             </div>
                             <div className="h-1.5 w-full overflow-hidden rounded-full bg-scatto-ink/[0.06]">

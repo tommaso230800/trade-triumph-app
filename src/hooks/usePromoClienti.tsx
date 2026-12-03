@@ -1,4 +1,5 @@
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
+import { formatEuro } from "@/lib/format";
 import { supabase } from "@/integrations/supabase/client";
 import { useAuth } from "./useAuth";
 import { toast } from "sonner";
@@ -218,13 +219,13 @@ export function calcolaImpattoPromo(params: {
     messaggioStatus = `Supera policy aziendale (max ${scontoMaxPolicy}%)`;
   } else if (budgetDopoPromo < 0) {
     status = "non_concedibile";
-    messaggioStatus = `Budget esaurito (sfori di €${Math.abs(budgetDopoPromo).toFixed(2)})`;
+    messaggioStatus = `Budget esaurito (sfori di ${formatEuro(Math.abs(budgetDopoPromo))})`;
   } else if (budgetDopoPromo < budgetDisponibile * 0.2) {
     status = "attenzione";
-    messaggioStatus = `Attenzione: rimane solo €${budgetDopoPromo.toFixed(2)} di budget`;
+    messaggioStatus = `Attenzione: rimane solo ${formatEuro(budgetDopoPromo)} di budget`;
   } else {
     status = "ok";
-    messaggioStatus = `OK - Budget residuo: €${budgetDopoPromo.toFixed(2)}`;
+    messaggioStatus = `OK - Budget residuo: ${formatEuro(budgetDopoPromo)}`;
   }
 
   // Calcola promo massima concedibile
@@ -240,7 +241,7 @@ export function calcolaImpattoPromo(params: {
       const omaggioEquivalente = Math.floor(costoPromo / (costo || 1));
       suggerimentoAlternativa = `Invece di sconto, offri ${omaggioEquivalente} pezzi omaggio (stesso valore, percezione maggiore)`;
     } else {
-      suggerimentoAlternativa = `Riduci valore a €${promoMassimaConcedibile.toFixed(2)} per rientrare nel budget`;
+      suggerimentoAlternativa = `Riduci valore a ${formatEuro(promoMassimaConcedibile)} per rientrare nel budget`;
     }
   }
 

@@ -39,7 +39,6 @@ import {
 } from "lucide-react";
 import {
   useOrdini,
-  useOrdiniValoreMoM,
   useCreateOrdine,
   useUpdateOrdineStatus,
   useConfermaOrdineDaStandBy,
@@ -56,7 +55,7 @@ import { supabase } from "@/integrations/supabase/client";
 import { OrdiniStatsRow } from "@/components/ordini/OrdiniStatsRow";
 import { OrdiniFilters } from "@/components/ordini/OrdiniFilters";
 import { OrdiniList } from "@/components/ordini/OrdiniList";
-import { DashCard } from "@/components/dashboard/modern/DashCard";
+import { OrdiniSection } from "@/components/ordini/OrdiniSection";
 import { OrdiniSelectionBar } from "@/components/ordini/OrdiniSelectionBar";
 import type { OrdiniTableRow } from "@/components/ordini/ordiniShared";
 import type { OrdineCardAction } from "@/components/ordini/OrdineCard";
@@ -140,7 +139,6 @@ const Ordini = () => {
   }, [searchParams, setSearchParams]);
 
   const { data: ordini, isLoading, isError, refetch } = useOrdini(searchTerm, statusFilter);
-  const { data: mom } = useOrdiniValoreMoM();
   const { data: clienti } = useClienti();
   const { data: aziende } = useAziende();
   const { data: allProdotti, refetch: refetchProdotti } = useProdotti();
@@ -442,7 +440,7 @@ const Ordini = () => {
 
         {/* Direzione "Scatto": pannello con scope proprio (token --scatto-*,
             non tocca il tema globale dell'app). */}
-        <div className={`space-y-6 rounded-xl bg-scatto-bg p-4 lg:p-6 panel:px-0 panel:pt-0 ${selectionMode ? "pb-40 lg:pb-32" : "panel:pb-0"}`}>
+        <div className={`space-y-6 ${selectionMode ? "pb-40 lg:pb-32" : ""}`}>
           {/* Intestazione */}
           <div className="flex flex-wrap items-end justify-between gap-4">
             <div className="min-w-0 space-y-1">
@@ -451,7 +449,8 @@ const Ordini = () => {
                 {isLoading ? "Caricamento…" : (
                   <>
                     <span className="font-semibold tabular-nums text-scatto-ink">{ordiniFiltrati.length}</span> ordini
-                    {contestoLabel ? <> · {contestoLabel}</> : null}
+                    {" · "}
+                    {contestoLabel ?? periodoLabel(periodo)}
                   </>
                 )}
               </p>
@@ -494,7 +493,7 @@ const Ordini = () => {
             </div>
           </div>
 
-          <OrdiniStatsRow stats={stats} mom={mom} isLoading={isLoading} />
+          <OrdiniStatsRow stats={stats} isLoading={isLoading} periodo={searchParams.get("storico") === "1" ? "Storico completo" : periodoLabel(periodo)} />
 
           <OrdiniFilters
             searchTerm={searchTerm}
@@ -523,7 +522,7 @@ const Ordini = () => {
             onResume={(d) => { setResumeDraft(d); setIsDialogOpen(true); }}
           />
 
-          <DashCard title="Ordini attivi" icon={<ShoppingCart className="h-4 w-4" />} bodyClassName="p-3 sm:p-4">
+          <OrdiniSection title="Ordini attivi">
           <OrdiniList
             rows={attiviRows}
             isLoading={isLoading}
@@ -551,17 +550,14 @@ const Ordini = () => {
                   }
             }
           />
-          </DashCard>
+          </OrdiniSection>
 
           {ordiniStandBy.length > 0 && (
-            <DashCard
-              title={`Ordini in Stand-by (${ordiniStandBy.length})`}
+            <OrdiniSection
+              title={`In stand-by · ${ordiniStandBy.length}`}
               icon={<PauseCircle className="h-4 w-4" />}
-              bodyClassName="space-y-3 p-3 sm:p-4"
+              note={<>Valore sospeso, escluso dai totali: <span className="tabular-nums">{formatCurrency(stats.valoreStandBy)}</span></>}
             >
-              <p className="text-xs text-scatto-muted">
-                Valore sospeso (non in KPI): {formatCurrency(stats.valoreStandBy)}
-              </p>
               <OrdiniList
                 rows={standByRows}
                 selectionMode={selectionMode}
@@ -569,16 +565,15 @@ const Ordini = () => {
                 onToggleSelect={toggleSelect}
                 onToggleDay={toggleDay}
               />
-            </DashCard>
+            </OrdiniSection>
           )}
 
           {ordiniAnnullati.length > 0 && (
-            <DashCard
-              title={`Ordini annullati (${ordiniAnnullati.length})`}
+            <OrdiniSection
+              title={`Annullati · ${ordiniAnnullati.length}`}
               icon={<Ban className="h-4 w-4" />}
-              bodyClassName="space-y-3 p-3 sm:p-4"
+              note={<>Valore perso: <span className="tabular-nums">{formatCurrency(stats.valoreAnnullato)}</span></>}
             >
-              <p className="text-xs text-scatto-muted">Valore perso: {formatCurrency(stats.valoreAnnullato)}</p>
               <OrdiniList
                 rows={annullatiRows}
                 selectionMode={selectionMode}
@@ -586,7 +581,7 @@ const Ordini = () => {
                 onToggleSelect={toggleSelect}
                 onToggleDay={toggleDay}
               />
-            </DashCard>
+            </OrdiniSection>
           )}
           <details className="min-w-0 rounded-xl border border-scatto-line bg-scatto-surface px-4">
             <summary className="flex min-h-11 cursor-pointer items-center text-sm font-semibold text-scatto-ink">Controllo dati del periodo e dei filtri attivi</summary>

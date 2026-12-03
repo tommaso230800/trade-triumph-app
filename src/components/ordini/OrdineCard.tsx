@@ -9,7 +9,8 @@ import {
   DropdownMenuSeparator,
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
-import { ChevronDown, MoreHorizontal, CheckCircle2, Loader2, type LucideIcon } from "lucide-react";
+import { ChevronDown, MoreHorizontal, Loader2, type LucideIcon } from "lucide-react";
+import { OrderStatusBadge, StatusBadge } from "@/components/ui/status-badge";
 import { format } from "date-fns";
 import { it } from "date-fns/locale";
 import type { Ordine } from "@/hooks/useOrdini";
@@ -18,7 +19,6 @@ import {
   formatNumberIT,
   getIniziali,
   numeroRigheOrdine,
-  scattoStatusBadge,
 } from "./ordiniShared";
 import { aziendaColorValue, readableTextColor, useAziendaColorMap } from "@/lib/aziendaColor";
 import { parseLocalDate } from "@/lib/periodRange";
@@ -61,79 +61,55 @@ export function OrdineCard({
   const verificato = Boolean(ordine.verificato_conferma);
   const aziendaNome = ordine.aziende?.nome;
   const aziendaLogo = ordine.aziende?.logo_url;
-  const status = scattoStatusBadge[ordine.status];
   const aziendaColorMap = useAziendaColorMap();
   const aziendaColor = aziendaColorValue(ordine.azienda_id, aziendaColorMap);
   const fasciaTextColor = readableTextColor(aziendaColor);
-  const fasciaIsDark = fasciaTextColor === "#12141a";
   const dataOrdine = parseLocalDate(ordine.data_ordine) ?? new Date(ordine.created_at);
   const oraOrdine = format(new Date(ordine.created_at), "HH:mm");
 
+  const identita = (
+    <span
+      aria-hidden
+      className="flex h-9 w-9 flex-shrink-0 items-center justify-center overflow-hidden rounded-lg text-xs font-bold"
+      style={aziendaLogo ? undefined : { backgroundColor: aziendaColor, color: fasciaTextColor }}
+    >
+      {aziendaLogo ? <img src={aziendaLogo} alt="" className="h-full w-full object-cover" /> : getIniziali(aziendaNome)}
+    </span>
+  );
+  const stato = verificato ? (
+    <StatusBadge tone="success" label="Verificato" />
+  ) : (
+    <OrderStatusBadge status={ordine.status} />
+  );
+  const strike = muted ? "text-scatto-muted line-through" : "text-scatto-ink";
+
   return (
     <div
-      className={`overflow-hidden rounded-xl bg-scatto-surface shadow-card ${
-        verificato ? "border border-scatto-success/50" : "border border-scatto-line"
-      } ${muted ? "opacity-60" : ""} ${
-        selected ? "ring-2 ring-scatto-accent ring-offset-2 ring-offset-scatto-bg" : ""
+      className={`overflow-hidden rounded-xl border border-scatto-line bg-scatto-surface shadow-card ${muted ? "opacity-70" : ""} ${
+        selected ? "ring-2 ring-scatto-accent ring-offset-2 ring-offset-background" : ""
       }`}
     >
-      {/* Fascia col colore identità dell'azienda fornitrice: logo/iniziali + nome a sinistra, stato a destra */}
-      <div
-        className="flex items-center justify-between gap-2 px-4 py-3"
-        style={{ backgroundColor: aziendaColor, color: fasciaTextColor }}
-      >
-        <div className="flex min-w-0 items-center gap-2">
-          <div className="flex h-6 w-6 flex-shrink-0 items-center justify-center overflow-hidden rounded-md bg-white text-xs font-bold text-black">
-            {aziendaLogo ? (
-              <img src={aziendaLogo} alt="" className="h-full w-full object-cover" />
-            ) : (
-              getIniziali(aziendaNome)
-            )}
-          </div>
-          <span className="truncate font-display text-xs font-bold tracking-wide">{aziendaNome || "—"}</span>
-        </div>
-
-        {verificato ? (
-          <span className="flex flex-shrink-0 items-center gap-1 whitespace-nowrap rounded-full bg-scatto-success px-2 py-0.5 text-xs font-bold text-white">
-            <CheckCircle2 className="h-3 w-3" />
-            Verificato
-          </span>
-        ) : ordine.status === "in_attesa" || ordine.status === "stand_by" ? (
-          <span className="flex-shrink-0 whitespace-nowrap rounded-full bg-scatto-warning px-2 py-0.5 text-xs font-bold text-scatto-ink">
-            {status.label}
-          </span>
-        ) : (
-          <span
-            className="flex-shrink-0 whitespace-nowrap rounded-full px-2 py-0.5 text-xs font-bold"
-            style={{ backgroundColor: fasciaIsDark ? "rgba(0,0,0,.12)" : "rgba(255,255,255,.22)" }}
-          >
-            {status.label}
-          </span>
-        )}
-      </div>
-
       {selectionMode ? (
         <button
           type="button"
           onClick={onToggleSelect}
+          aria-pressed={!!selected}
           className="flex w-full items-center gap-3 p-4 text-left touch-target"
         >
           <Checkbox
             checked={!!selected}
             onCheckedChange={onToggleSelect}
             onClick={(e) => e.stopPropagation()}
+            aria-label={`Seleziona ${ordine.clienti?.nome ?? ordine.codice}`}
             className="h-5 w-5 flex-shrink-0 border-scatto-line data-[state=checked]:border-scatto-accent data-[state=checked]:bg-scatto-accent"
           />
           <div className="min-w-0 flex-1">
-            <p className={`truncate text-base font-bold ${muted ? "text-scatto-muted line-through" : "text-scatto-ink"}`}>
-              {ordine.clienti?.nome || "—"}
-            </p>
-            <p className="mt-0.5 truncate text-xs">
-              <span className="font-semibold text-scatto-accent">{format(dataOrdine, "d MMMM", { locale: it })}</span>
-              <span className="text-scatto-muted"> · {oraOrdine}</span>
+            <p className={`truncate text-sm font-semibold ${strike}`}>{ordine.clienti?.nome || "—"}</p>
+            <p className="mt-0.5 truncate text-xs text-scatto-muted">
+              {aziendaNome || "—"} · {format(dataOrdine, "d MMM", { locale: it })} {oraOrdine}
             </p>
           </div>
-          <p className={`flex-shrink-0 text-base font-bold tabular-nums tracking-tight ${muted ? "text-scatto-muted line-through" : "text-scatto-ink"}`}>
+          <p className={`flex-shrink-0 text-sm font-semibold tabular-nums ${strike}`}>
             {formatCurrency(Number(ordine.totale))}
           </p>
         </button>
@@ -141,19 +117,22 @@ export function OrdineCard({
         <Collapsible open={open} onOpenChange={setOpen}>
           <CollapsibleTrigger asChild>
             <button type="button" className="group flex w-full items-center gap-3 p-4 text-left touch-target">
-              <div className="min-w-0 flex-1">
-                <p className={`truncate text-base font-bold ${muted ? "text-scatto-muted line-through" : "text-scatto-ink"}`}>
-                  {ordine.clienti?.nome || "—"}
-                </p>
-                <p className="mt-0.5 truncate text-xs">
-                  <span className="font-semibold text-scatto-accent">{format(dataOrdine, "d MMM yyyy", { locale: it })}</span>
-                  <span className="text-scatto-muted"> · {ordine.codice}</span>
-                </p>
+              {identita}
+              <div className="min-w-0 flex-1 space-y-1">
+                <div className="flex items-baseline justify-between gap-2">
+                  <p className={`min-w-0 truncate text-sm font-semibold ${strike}`}>{ordine.clienti?.nome || "—"}</p>
+                  <p className={`flex-shrink-0 text-sm font-semibold tabular-nums ${strike}`}>
+                    {formatCurrency(Number(ordine.totale))}
+                  </p>
+                </div>
+                <div className="flex items-center justify-between gap-2">
+                  <p className="min-w-0 truncate text-xs text-scatto-muted">
+                    {aziendaNome || "—"} · <span className="tabular-nums">{format(dataOrdine, "d MMM yyyy", { locale: it })}</span>
+                  </p>
+                  {stato}
+                </div>
               </div>
-              <p className={`flex-shrink-0 text-base font-bold tabular-nums tracking-tight ${muted ? "text-scatto-muted line-through" : "text-scatto-ink"}`}>
-                {formatCurrency(Number(ordine.totale))}
-              </p>
-              <ChevronDown className="h-4 w-4 flex-shrink-0 text-scatto-muted transition-transform group-data-[state=open]:rotate-180" />
+              <ChevronDown className="h-4 w-4 flex-shrink-0 text-scatto-muted transition-transform duration-200 group-data-[state=open]:rotate-180 motion-reduce:transition-none" />
             </button>
           </CollapsibleTrigger>
 

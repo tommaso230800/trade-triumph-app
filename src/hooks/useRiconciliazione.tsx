@@ -1,4 +1,5 @@
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
+import { formatEuro } from "@/lib/format";
 import { supabase } from "@/integrations/supabase/client";
 import { toast } from "sonner";
 import { getDataOwnerId } from "@/lib/dataOwner";
@@ -400,8 +401,8 @@ export function scoreOrdine(riga: EstrattoRiga, o: OrdineLite): { score: number;
     const rel = diff / Math.max(1, o.totale);
     if (rel < 0.005) { score += 35; parts.push({ label: "Imponibile coincidente", pts: 35 }); }
     else if (rel < 0.02) { score += 25; parts.push({ label: "Imponibile molto simile", pts: 25 }); }
-    else if (rel < 0.05) { score += 12; parts.push({ label: `Imponibile differente di ${diff.toFixed(2)} €`, pts: 12 }); }
-    else parts.push({ label: `Imponibile molto diverso (Δ ${diff.toFixed(2)} €)`, pts: 0 });
+    else if (rel < 0.05) { score += 12; parts.push({ label: `Imponibile differente di ${formatEuro(diff)}`, pts: 12 }); }
+    else parts.push({ label: `Imponibile molto diverso (Δ ${formatEuro(diff)})`, pts: 0 });
   }
 
   if (riga.numero_ordine && o.codice && normalizeName(riga.numero_ordine) === normalizeName(o.codice)) {
@@ -450,9 +451,9 @@ function computeEsito(pdfImp: number | null, pdfAliq: number | null, pdfProv: nu
   let esito = "corretto";
   const motivi: string[] = [];
   if (flags >= 2) esito = "diff_multiple";
-  else if (impDiff) { esito = "diff_imponibile"; motivi.push(`Imponibile differente di ${dImp.toFixed(2)} €`); }
+  else if (impDiff) { esito = "diff_imponibile"; motivi.push(`Imponibile differente di ${formatEuro(dImp)}`); }
   else if (aliqDiff) { esito = "diff_aliquota"; motivi.push(`Aliquota PDF ${pdfAliq}%, CRM ${crmAliq}%`); }
-  else if (Math.abs(diffProv) > 0.01) { esito = "diff_provvigione"; motivi.push(`Provvigione differente di ${diffProv.toFixed(2)} €`); }
+  else if (Math.abs(diffProv) > 0.01) { esito = "diff_provvigione"; motivi.push(`Provvigione differente di ${formatEuro(diffProv)}`); }
   else motivi.push("Cliente, importo e aliquota coincidono.");
 
   return { esito, diffProv, motivo: motivi.join(" ") };
@@ -651,7 +652,7 @@ export function useRunMatching() {
               cross_estratto_candidates: candidates,
               motivo: hasCross
                 ? `Ordine assente dall'estratto ma trovato un possibile riscontro in un altro trimestre (T${candidates[0].trimestre}/${candidates[0].anno}).`
-                : `Ordine presente nel CRM ma assente nell'estratto provvigionale.${provAttesa != null ? ` Provvigione attesa ~ ${provAttesa.toFixed(2)} €.` : ""}`,
+                : `Ordine presente nel CRM ma assente nell'estratto provvigionale.${provAttesa != null ? ` Provvigione attesa ~ ${formatEuro(provAttesa)}.` : ""}`,
               ordine_snapshot: { id: o.id, codice: o.codice, data: o.data_ordine, totale: o.totale, cliente: o.cliente_nome },
             };
           });
