@@ -83,7 +83,7 @@ import { SearchableSelect } from "@/components/ui/searchable-select";
 import { findDuplicateGroups } from "@/lib/productDuplicates";
 import { useProdottiMergeLog } from "@/hooks/useProdottiMerge";
 import { StatisticheAziendaSection } from "@/components/statistiche/StatisticheAziendaSection";
-import { AzzeraAzienda } from "@/components/statistiche/AzzeraAzienda";
+import { ImportProdottiZuegg } from "@/components/aziende/ImportProdottiZuegg";
 import { format } from "date-fns";
 import { formatEuro } from "@/lib/format";
 import { PageSkeleton, ListSkeleton } from "@/components/ui/page-skeleton";
@@ -598,7 +598,7 @@ const AziendaDettaglio = () => {
           </div>
         </div>
 
-        {/^zuegg/i.test(azienda.nome.trim()) && <AzzeraAzienda azienda={azienda} />}
+        {/^zuegg/i.test(azienda.nome.trim()) && <ImportProdottiZuegg azienda={azienda} onUnifica={openMergeDialog} />}
         <StatisticheAziendaSection azienda={azienda} />
         <OrderEmailSettings companyId={azienda.id} />
         <MandateAssignment companies={[{id:azienda.id,nome:azienda.nome}]} />

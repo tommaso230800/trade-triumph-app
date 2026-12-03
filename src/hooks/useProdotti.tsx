@@ -1,6 +1,7 @@
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import { supabase } from "@/integrations/supabase/client";
 import { toast } from "sonner";
+import { isCodiceDuplicato, messaggioErroreProdotto } from "@/lib/codiceProdotto";
 
 export type Prodotto = {
   id: string;
@@ -84,8 +85,8 @@ export function useCreateProdotto() {
       queryClient.invalidateQueries({ queryKey: ["prodotti"] });
       toast.success("Prodotto aggiunto!");
     },
-    onError: (error) => {
-      toast.error("Errore: " + error.message);
+    onError: (error, prodotto) => {
+      toast.error(messaggioErroreProdotto(error, prodotto.codice));
     },
   });
 }
@@ -105,8 +106,8 @@ export function useUpdateProdotto() {
       queryClient.invalidateQueries({ queryKey: ["prodotti"] });
       toast.success("Prodotto aggiornato!");
     },
-    onError: (error) => {
-      toast.error("Errore: " + error.message);
+    onError: (error, prodotto) => {
+      toast.error(messaggioErroreProdotto(error, prodotto.codice));
     },
   });
 }
@@ -158,7 +159,9 @@ export function useDeleteProdotto() {
           label: "Annulla",
           onClick: async () => {
             const { error } = await supabase.from("prodotti").update({ deleted_at: null }).eq("id", id);
-            if (error) toast.error("Ripristino non riuscito", { description: error.message });
+            if (error) toast.error("Ripristino non riuscito", {
+              description: isCodiceDuplicato(error) ? "Nel catalogo c'è già un prodotto attivo con lo stesso codice." : error.message,
+            });
             else toast.success("Prodotto ripristinato");
             queryClient.invalidateQueries({ queryKey: ["prodotti"] });
           },

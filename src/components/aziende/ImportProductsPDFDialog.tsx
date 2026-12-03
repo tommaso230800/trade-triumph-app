@@ -19,6 +19,13 @@ import { toast } from "sonner";
 import { accisaValida } from "@/lib/accisa";
 import { formatEuro } from "@/lib/format";
 import { isRigaRiepilogo } from "@/lib/importGuards";
+import { isCodiceDuplicato, messaggioCodiceDuplicato, normCodiceProdotto } from "@/lib/codiceProdotto";
+
+/** Chiave anti-doppione: codice normalizzato (come l'indice unico), altrimenti nome + formato. */
+const chiaveProdotto = (codice: string | null | undefined, nome: string | null | undefined, formato: string | null | undefined) => {
+  const c = normCodiceProdotto(codice);
+  return c ? `c:${c}` : `n:${(nome ?? "").toLowerCase()}|${(formato ?? "").toLowerCase()}`;
+};
 
 type ParsedProduct = {
   rowId: string;
@@ -146,7 +153,7 @@ export function ImportProductsPDFDialog({
       .is("deleted_at", null);
     const existingKeys = new Set(
       (existing ?? []).map((p) =>
-        p.codice ? `c:${p.codice.toLowerCase()}` : `n:${(p.nome ?? "").toLowerCase()}|${(p.formato ?? "").toLowerCase()}`
+        chiaveProdotto(p.codice, p.nome, p.formato)
       )
     );
     setExistingCount(existing?.length ?? 0);
@@ -156,7 +163,7 @@ export function ImportProductsPDFDialog({
       const codice = d.codice ? String(d.codice) : null;
       const nome = String(d.nome ?? "").trim();
       const formato = d.formato ? String(d.formato) : null;
-      const key = codice ? `c:${codice.toLowerCase()}` : `n:${nome.toLowerCase()}|${(formato ?? "").toLowerCase()}`;
+      const key = chiaveProdotto(codice, nome, formato);
       const duplicate = existingKeys.has(key) || seen.has(key);
       const riepilogo = isRigaRiepilogo(nome, codice);
       seen.add(key);
@@ -290,13 +297,11 @@ export function ImportProductsPDFDialog({
         .is("deleted_at", null);
       const existingKeys = new Set(
         (existing ?? []).map((p) =>
-          p.codice ? `c:${p.codice.toLowerCase()}` : `n:${(p.nome ?? "").toLowerCase()}|${(p.formato ?? "").toLowerCase()}`
+          chiaveProdotto(p.codice, p.nome, p.formato)
         )
       );
       const fresh = selectedProducts.filter((p) => {
-        const key = p.codice
-          ? `c:${p.codice.toLowerCase()}`
-          : `n:${p.nome.toLowerCase()}|${(p.formato ?? "").toLowerCase()}`;
+        const key = chiaveProdotto(p.codice, p.nome, p.formato);
         return !existingKeys.has(key);
       });
       const skipped = selectedProducts.length - fresh.length;
@@ -356,7 +361,7 @@ export function ImportProductsPDFDialog({
       onImportComplete();
     } catch (err) {
       console.error("Import error:", err);
-      toast.error("Errore nell'importazione");
+      toast.error(isCodiceDuplicato(err) ? `Importazione interrotta. ${messaggioCodiceDuplicato()}` : "Errore nell'importazione");
       setPhase("preview");
     }
   };
