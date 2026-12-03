@@ -11,6 +11,7 @@ import {
   totaleRighe,
   MARCATORE_IMPORT,
   ordiniDaQuestoImport,
+  numeroDaNota,
   type ProdottoCrm,
 } from "@/lib/importOrdiniZuegg";
 import { PEZZI_PER_FORMATO } from "@/lib/importProdottiZuegg";
@@ -144,5 +145,35 @@ describe("annulla import e rifai", () => {
       { id: "altro-numero", codice: "999999", cliente_id: "c0", data_ordine: "2026-01-07", totale: 10, deleted_at: null, note: `${MARCATORE_IMPORT} Ordine Zuegg n. 999999` },
     ];
     expect(ordiniDaQuestoImport(esistenti, ORDINI_ZUEGG_2026).map((o) => o.id)).toEqual(["i0", "i1", "i2"]);
+  });
+});
+
+describe("codice ordine riscritto dal database (ORD-anno-numero)", () => {
+  // Il trigger set_order_code sostituisce sempre il codice: gli importati si riconoscono dalla nota.
+  const piano = pianificaOrdini(ORDINI_ZUEGG_2026, { prodotti: catalogo, clientiScelti: tuttiScelti, esistenti: [] });
+  const importati = piano.map((p, i) => ({
+    id: `i${i}`, ...testataOrdine(p), codice: `ORD-2026-${String(i + 1).padStart(4, "0")}`, cliente_id: p.clienteId, deleted_at: null,
+  }));
+
+  it("numero dalla nota", () => {
+    expect(numeroDaNota("[Import storico] Ordine Zuegg n. 597938 · Rif. cliente: x")).toBe("597938");
+    expect(numeroDaNota("[Import storico] Ordine Zuegg n. 625224")).toBe("625224");
+    expect(numeroDaNota("Ordine Zuegg n. 597938")).toBeNull();
+  });
+
+  it("dopo l'import: 185 già nel CRM, nessun falso doppione", () => {
+    const dopo = pianificaOrdini(ORDINI_ZUEGG_2026, { prodotti: catalogo, clientiScelti: tuttiScelti, esistenti: importati });
+    expect(dopo.filter((p) => p.esito === "gia_presente")).toHaveLength(185);
+  });
+
+  it("annulla import li trova tutti, nessun ordine a mano", () => {
+    const aMano = { id: "m", codice: "ORD-2026-9999", cliente_id: "c0", data_ordine: "2026-01-07", totale: 1, deleted_at: null, note: null };
+    expect(ordiniDaQuestoImport([...importati, aMano], ORDINI_ZUEGG_2026)).toHaveLength(185);
+  });
+
+  it("un ordine a mano con stesso cliente e data resta segnalato come possibile doppione", () => {
+    const o = ORDINI_ZUEGG_2026[0];
+    const aMano = { id: "m", codice: "ORD-2026-9999", cliente_id: tuttiScelti[chiaveSede(o)], data_ordine: o.data, totale: 1, deleted_at: null, note: "telefono" };
+    expect(pianificaOrdini([o], { prodotti: catalogo, clientiScelti: tuttiScelti, esistenti: [aMano] })[0].esito).toBe("possibile_doppione");
   });
 });
