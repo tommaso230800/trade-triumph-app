@@ -3,6 +3,7 @@ import { useNavigate } from "react-router-dom";
 import { BellPlus, Plus, ShoppingCart, UserPlus, X } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { Button } from "@/components/ui/button";
+import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
 
 type Action = {
   label: string;
@@ -13,9 +14,9 @@ type Action = {
 // Il query param "nuovo=1" viene letto da Ordini.tsx/Clienti.tsx per aprire
 // automaticamente la relativa scheda di creazione all'arrivo sulla pagina.
 const actions: Action[] = [
-  { label: "Nuovo Ordine", icon: ShoppingCart, href: "/ordini?nuovo=1" },
-  { label: "Nuovo Cliente", icon: UserPlus, href: "/clienti?nuovo=1" },
-  { label: "Nuovo Promemoria", icon: BellPlus, href: "/promemoria?nuovo=1" },
+  { label: "Nuovo ordine", icon: ShoppingCart, href: "/ordini?nuovo=1" },
+  { label: "Nuovo cliente", icon: UserPlus, href: "/clienti?nuovo=1" },
+  { label: "Nuovo promemoria", icon: BellPlus, href: "/promemoria?nuovo=1" },
 ];
 
 export function QuickActions({ compact = false }: { compact?: boolean }) {
@@ -65,5 +66,35 @@ export function QuickActions({ compact = false }: { compact?: boolean }) {
         ) : open ? <X className="h-6 w-6" /> : <Plus className="h-6 w-6" />}
       </Button>
     </div>
+  );
+}
+
+/**
+ * Azioni rapide su iPad orizzontale e computer: un pulsante "Nuovo" nella barra
+ * in alto, accanto alla ricerca. Sostituisce il pulsante flottante, che su
+ * schermi larghi copriva numeri e tabelle in basso a destra.
+ */
+export function QuickActionsMenu() {
+  const navigate = useNavigate();
+  return (
+    <DropdownMenu>
+      <DropdownMenuTrigger asChild>
+        <Button className="h-11 gap-2 rounded-lg px-4 font-semibold" aria-label="Crea nuovo">
+          <Plus className="h-4 w-4" />
+          Nuovo
+        </Button>
+      </DropdownMenuTrigger>
+      <DropdownMenuContent align="end" className="w-56">
+        {actions.map((a) => {
+          const Icon = a.icon;
+          return (
+            <DropdownMenuItem key={a.label} className="min-h-11 gap-3" onSelect={() => navigate(a.href)}>
+              <Icon className="h-4 w-4 text-muted-foreground" />
+              {a.label.replace("Nuovo ", "")}
+            </DropdownMenuItem>
+          );
+        })}
+      </DropdownMenuContent>
+    </DropdownMenu>
   );
 }

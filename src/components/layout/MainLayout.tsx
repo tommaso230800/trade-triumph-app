@@ -3,7 +3,7 @@ import { ReactNode, useEffect, useState } from "react";
 import { useNavigate, useLocation } from "react-router-dom";
 import { Sidebar } from "./Sidebar";
 import { BottomNav } from "./BottomNav";
-import { QuickActions } from "./QuickActions";
+import { QuickActionsMenu } from "./QuickActions";
 import { supabase } from "@/integrations/supabase/client";
 import { Loader2 } from "lucide-react";
 import { InternalSearch } from "./InternalSearch";
@@ -88,12 +88,11 @@ export function MainLayout({ children }: MainLayoutProps) {
     <div className="relative min-h-screen min-h-[100dvh] bg-background safe-top overflow-hidden">
       <Sidebar mobileOpen={mobileMenuOpen} onMobileOpenChange={setMobileMenuOpen} />
       <main
-        className="lg:pl-72 min-h-screen min-h-[100dvh] overflow-y-auto overflow-x-hidden text-foreground"
+        className="lg:pl-32 xl:pl-72 min-h-screen min-h-[100dvh] overflow-y-auto overflow-x-hidden text-foreground"
         style={{ WebkitOverflowScrolling: 'touch' }}
       >
-        <div className="crm-page min-w-0 p-4 pt-6 pb-24 lg:p-8 lg:pt-4 lg:pb-8 panel:mx-auto panel:max-w-screen-2xl panel:md:p-6 panel:md:pb-28 panel:lg:p-8 panel:lg:pt-4"><div className="mb-6 flex items-center gap-2"><div className="min-w-0 flex-1 lg:flex-none"><InternalSearch /></div><NotificationBell className="lg:ml-auto" /></div>{children}</div>
+        <div className="crm-page min-w-0 p-4 pt-6 pb-24 lg:p-8 lg:pt-4 lg:pb-8 panel:mx-auto panel:max-w-screen-2xl panel:md:p-6 panel:md:pb-28 panel:lg:p-8 panel:lg:pt-4"><div className="mb-6 flex items-center gap-2 print:hidden"><div className="min-w-0 flex-1 lg:max-w-md"><InternalSearch /></div><div className="hidden lg:ml-auto lg:block"><QuickActionsMenu /></div><NotificationBell /></div>{children}</div>
       </main>
-      <div className="hidden lg:block"><QuickActions /></div>
       <BottomNav
         onOpenMore={() => setMobileMenuOpen(true)}
         moreActive={mobileMenuOpen}

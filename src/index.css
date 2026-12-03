@@ -126,13 +126,15 @@
     --scatto-violet: var(--info);
 
     /* Modulo ordine: superfici allineate al design attivo. */
-    --order-paper: 43 26% 95%;
-    --order-paper-deep: 41 20% 89%;
-    --order-ink: 0 0% 18%;
-    --order-blue: 217 91% 53%;
-    --order-surface: 0 0% 100%;
-    --order-line: 38 12% 82%;
-    --order-muted: 30 5% 44%;
+    /* Allineate ai token dell'app: il modulo ordine non ha più una carta
+       beige propria, è parte della stessa interfaccia. */
+    --order-paper: var(--background);
+    --order-paper-deep: var(--muted);
+    --order-ink: var(--foreground);
+    --order-blue: var(--primary);
+    --order-surface: var(--card);
+    --order-line: var(--border);
+    --order-muted: var(--muted-foreground);
 
     /* Sidebar */
     --sidebar-background: 210 20% 97%;

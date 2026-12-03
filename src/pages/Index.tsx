@@ -6,8 +6,6 @@ import { it } from "date-fns/locale";
 import { MainLayout } from "@/components/layout/MainLayout";
 import { DashRevenueChart } from "@/components/dashboard/DashRevenueChart";
 import { DashCard } from "@/components/dashboard/modern/DashCard";
-import { StatTile } from "@/components/dashboard/modern/StatTile";
-import { ModernTopStrip } from "@/components/dashboard/modern/ModernTopStrip";
 import { useKPIYoY } from "@/hooks/useKPIYoY";
 import { useAdvancedKPIStats, type AdvancedKPIFilters } from "@/hooks/useAdvancedKPIStats";
 import { useAziende } from "@/hooks/useAziende";
@@ -16,6 +14,8 @@ import { useOrdiniRighe } from "@/hooks/useOrdiniRighe";
 import { useClienti } from "@/hooks/useClienti";
 import { useBrands } from "@/hooks/useBrands";
 import { useAuth } from "@/hooks/useAuth";
+import { useReorderAlerts } from "@/hooks/useReorderTracking";
+import { OrderStatusBadge } from "@/components/ui/status-badge";
 import { aziendaColorValue, buildAziendaColorMap } from "@/lib/aziendaColor";
 import { periodStart, periodEnd, type DashboardPeriod } from "@/lib/periodRange";
 import { supabase } from "@/integrations/supabase/client";
@@ -27,15 +27,11 @@ import type { ProformaData } from "@/components/ordini/ProformaDialog";
 import {
   ChevronRight,
   Download,
-  Euro,
-  ShoppingCart,
-  Users,
-  Receipt,
   TrendingUp,
   Building2,
   Package,
+  Repeat,
 } from "lucide-react";
-import agencyLogo from "@/assets/agency-logo.jpg";
 import { formatNumber } from "@/lib/format";
 import { csvCell } from "@/lib/csvSafe";
 import { PromemoriaWidget } from "@/components/dashboard/PromemoriaWidget";
@@ -119,25 +115,6 @@ function rigaSubtotale(riga: { quantita_pezzi: number; quantita_cartoni: number;
   return prezzoBase * (1 - scontoTotale);
 }
 
-/** Percorso SVG di uno sparkline da una serie di valori, normalizzato al viewBox 300x56. */
-function buildSparkPath(values: number[]): string {
-  if (values.length === 0) return "";
-  if (values.length === 1) return `M0 28 L300 28`;
-  const width = 300;
-  const height = 56;
-  const pad = 3;
-  const max = Math.max(...values);
-  const min = Math.min(...values, 0);
-  const range = max - min || 1;
-  const stepX = (width - pad * 2) / (values.length - 1);
-  return values
-    .map((v, i) => {
-      const x = pad + i * stepX;
-      const y = height - pad - ((v - min) / range) * (height - pad * 2);
-      return `${i === 0 ? "M" : "L"}${x.toFixed(1)} ${y.toFixed(1)}`;
-    })
-    .join(" ");
-}
 
 /** Pillola compatta per una riga fornitore: "nuovo" se assente l'anno prima, altrimenti su/giù. */
 function FornitorePill({ curr, prev }: { curr: number; prev: number }) {
@@ -195,6 +172,7 @@ const Index = () => {
   const { data: ordini, isLoading: ordiniLoading } = useOrdini();
   const { data: clienti } = useClienti();
   const { data: brands } = useBrands();
+  const { data: reorderAlerts, isLoading: reorderLoading } = useReorderAlerts();
 
   const [selectedOrderId, setSelectedOrderId] = useState<string | null>(null);
   const { data: selectedOrderRighe } = useOrdiniRighe(selectedOrderId ?? undefined);
@@ -260,25 +238,17 @@ const Index = () => {
     anno: `Gen–${format(end, "MMM yyyy", { locale: it })}`,
   };
   const heroConfrontoText: Record<Period, string> = {
-    mese: `vs ${format(start, "MMMM", { locale: it })} ${yearPrev}`,
-    trimestre: `vs stesso periodo ${yearPrev}`,
-    anno: `vs stesso periodo ${yearPrev} (mesi chiusi)`,
+    mese: `vs ${format(start, "d", { locale: it })}–${format(end, "d MMM", { locale: it })} ${yearPrev}`,
+    trimestre: `vs stessi giorni del ${yearPrev}`,
+    anno: `vs 1 gen–${format(end, "d MMM", { locale: it })} ${yearPrev}`,
   };
   const sparkValues = (yoy?.monthlyComparison || [])
     .slice(0, currentMonthIndex + 1)
     .map((m) => m.curr);
-  const sparkPath = buildSparkPath(sparkValues.length > 0 ? sparkValues : [0]);
   // Fatturato dell'anno in corso: 1° gennaio → oggi (somma dei mesi già
   // trascorsi + mese corrente), indipendente dal periodo selezionato sopra.
   const fatturatoYTD = sparkValues.reduce((s, v) => s + v, 0);
 
-  const insight = (() => {
-    if (!chartClosedComparison || chartClosedComparison.prev <= 0 || chartClosedComparison.deltaPct === null) {
-      return "Nessun confronto disponibile sui mesi chiusi di quest'anno.";
-    }
-    const p = chartClosedComparison.deltaPct;
-    return `Nei mesi chiusi (Gen–${chartClosedComparison.lastMonthLabel}) sei ${p >= 0 ? "+" : "−"}${formatNumber(Math.abs(p), 1)}% sul ${yearPrev}`;
-  })();
 
   // Obiettivo mensile: media del fatturato negli ultimi 12 mesi (stessa logica
   // già usata in KPI/Provvigioni) — nessun target reale impostabile esiste
@@ -399,33 +369,32 @@ const Index = () => {
     URL.revokeObjectURL(url);
   };
 
+  const oggiRaw = format(now, "EEEE d MMMM", { locale: it });
+  const oggiLabel = oggiRaw.charAt(0).toUpperCase() + oggiRaw.slice(1);
+  const supportMetrics: Array<{ label: string; value: string; delta: number | null; href?: string }> = [
+    { label: "Ordini", value: formatNumberIT(ordiniCount), delta: ordiniDelta, href: "/ordini" },
+    { label: "Clienti attivi", value: clientiAttivi > 0 ? formatNumberIT(clientiAttivi) : "N/D", delta: clientiDelta, href: "/clienti" },
+    { label: "Scontrino medio", value: ticket === null ? "N/D" : formatCurrency(ticket), delta: ticketDelta },
+    { label: "Cartoni · pezzi", value: `${formatNumberIT(cartoniTotali)} · ${formatNumberIT(pezziTotali)}`, delta: null },
+    // Il margine compare solo quando i costi d'acquisto ci sono: senza costi non è calcolabile.
+    ...(marginePct !== null ? [{ label: "Margine", value: `${formatNumber(marginePct, 1)}%`, delta: null }] : []),
+  ];
+  const daRiordinare = (reorderAlerts || []).slice(0, 5);
+
   return (
     <MainLayout>
-      <div className="-m-4 -mt-6 min-h-[100dvh] bg-scatto-bg p-4 pt-6 text-scatto-ink lg:-m-8 lg:p-8 panel:m-0 panel:min-h-0 panel:p-0">
-        <div className="mx-auto max-w-[1400px] space-y-6">
-          {/* 1 — HEADER */}
-          <header className="flex flex-col gap-4 lg:flex-row lg:items-start lg:justify-between">
-            <div className="flex items-start gap-3">
-              <div className="flex h-12 w-12 flex-shrink-0 items-center justify-center overflow-hidden rounded-xl bg-scatto-surface p-2 shadow-card panel:rounded-full panel:bg-white panel:p-1 panel:shadow-none lg:panel:hidden">
-                <img src={agencyLogo} alt="Logo Mazzi Group" className="h-full w-full object-contain" />
-              </div>
-              <div className="min-w-0">
-                <p className="text-xs font-semibold uppercase tracking-wider text-scatto-muted">
-                  Mazzi Group
-                </p>
-                <h1 className="font-display text-2xl font-bold tracking-tight text-scatto-ink">
-                  {greeting}{firstName ? `, ${firstName}` : ""}.
-                </h1>
-                {isLoading ? (
-                  <Skeleton className="mt-1 h-4 w-48" />
-                ) : (
-                  <p className="mt-0.5 text-sm text-scatto-muted">{insight}</p>
-                )}
-              </div>
+      <div className="mx-auto max-w-[1400px] space-y-6 text-scatto-ink">
+          {/* 1 — INTESTAZIONE: dove sono, che giorno è, che periodo guardo */}
+          <header className="flex flex-col gap-4 md:flex-row md:items-end md:justify-between">
+            <div className="min-w-0">
+              <p className="text-xs font-medium text-scatto-muted">{oggiLabel}</p>
+              <h1 className="font-display text-2xl font-bold tracking-tight text-scatto-ink">
+                {greeting}{firstName ? `, ${firstName}` : ""}
+              </h1>
             </div>
 
-            <div className="flex flex-wrap items-center gap-2">
-              <div ref={periodSeg.listRef} className="chip-group relative flex-1 sm:flex-initial">
+            <div className="flex items-center gap-2">
+              <div ref={periodSeg.listRef} role="group" aria-label="Periodo" className="chip-group relative flex-1 md:flex-initial">
                 <SlidingThumb ref={periodSeg.thumbRef} />
                 {(Object.keys(periodLabels) as Period[]).map((p) => (
                   <button
@@ -433,212 +402,219 @@ const Index = () => {
                     type="button"
                     onClick={() => setPeriod(p)}
                     aria-pressed={period === p}
-                    className="chip relative flex-1 sm:flex-initial"
+                    className="chip relative min-h-11 flex-1 md:flex-initial"
                   >
                     {periodLabels[p]}
                   </button>
                 ))}
               </div>
-              <button
-                onClick={handleExport}
-                className="chip" aria-label="Esporta CSV"
-              >
+              <button onClick={handleExport} className="chip min-h-11 min-w-11 justify-center" aria-label="Esporta i dati della dashboard in CSV" title="Esporta CSV">
                 <Download className="h-4 w-4" />
-                <span className="panel:hidden panel:sm:inline">Esporta</span>
+                <span className="hidden xl:inline">Esporta</span>
               </button>
             </div>
           </header>
 
-          <PromemoriaWidget />
-
-          {/* Striscia sintesi (dati reali dell'agente: nessuna metrica e-commerce) */}
-          {!isLoading && (
-            <ModernTopStrip
-              cells={[
-                {
-                  label: "Fatturato anno in corso",
-                  sub: `1 gen – ${format(now, "d MMM yyyy", { locale: it })}`,
-                  value: formatCurrency(fatturatoYTD),
-                  deltaPct: chartClosedComparison?.deltaPct ?? null,
-                  deltaLabel: `mesi chiusi vs ${yearPrev}`,
-                  series: sparkValues.length > 0 ? sparkValues : [0],
-                  chart: "line",
-                },
-                {
-                  label: "Mese in corso",
-                  sub: format(now, "MMMM yyyy", { locale: it }),
-                  value: formatCurrency(yoy?.monthlyComparison[currentMonthIndex]?.curr ?? 0),
-                  deltaPct: deltaPct(
-                    yoy?.monthlyComparison[currentMonthIndex]?.curr ?? 0,
-                    yoy?.monthlyComparison[currentMonthIndex]?.prev ?? 0
-                  ),
-                  deltaLabel: `vs ${format(now, "MMMM", { locale: it })} ${yearPrev}`,
-                  series: (yoy?.monthlyComparison || []).map((m) => m.curr),
-                  chart: "bars",
-                },
-              ]}
-            />
-          )}
-
-
-          {/* 2 — KPI: fatturato protagonista + tessere di supporto */}
-          {isLoading ? (
-            <div className="grid grid-cols-1 gap-4 lg:grid-cols-[1.4fr,1fr]">
-              <Skeleton className="h-64 rounded-xl" />
-              <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
-                {Array.from({ length: 4 }).map((_, i) => (
-                  <Skeleton key={i} className="h-28 rounded-xl" />
-                ))}
-              </div>
-            </div>
-          ) : (
-            <div className="grid grid-cols-1 gap-4 lg:grid-cols-[1.4fr,1fr]">
-              <DashCard bodyClassName="flex flex-col gap-4">
-                <div className="flex items-start justify-between gap-3">
-                  <div>
-                    <p className="text-sm text-scatto-muted">
-                      Fatturato · <span className="capitalize">{heroPeriodText[period]}</span>
-                    </p>
-                    <p className="mt-1 font-display text-3xl font-bold tracking-tight tabular-nums text-scatto-ink sm:text-4xl">
-                      {formatCurrency(fatturato)}
-                    </p>
-                    <div className="mt-2 flex flex-wrap items-center gap-2">
-                      <DeltaBadge deltaPct={fatturatoDelta} size="md" />
-                      <span className="text-xs text-scatto-muted">{heroConfrontoText[period]}</span>
+          <div className="grid grid-cols-1 gap-6 xl:grid-cols-12 xl:items-start">
+            {/* 2 — DATO PROTAGONISTA: fatturato del periodo + supporto nello stesso riquadro */}
+            <div className="order-1 xl:col-span-8">
+              {isLoading ? (
+                <Skeleton className="h-72 rounded-xl" />
+              ) : (
+                <DashCard bodyClassName="space-y-6">
+                  <div className="grid gap-6 md:grid-cols-[1.1fr,1fr] md:items-start">
+                    <div className="min-w-0">
+                      <p className="text-sm text-scatto-muted">
+                        Fatturato · <span className="capitalize">{heroPeriodText[period]}</span>
+                      </p>
+                      <p className="mt-1 font-display text-4xl font-bold tracking-tight tabular-nums text-scatto-ink">
+                        {formatCurrency(fatturato)}
+                      </p>
+                      <div className="mt-2 flex flex-wrap items-center gap-2">
+                        <DeltaBadge deltaPct={fatturatoDelta} size="md" />
+                        <span className="text-xs text-scatto-muted">{heroConfrontoText[period]}</span>
+                      </div>
                     </div>
+                    <dl className="grid grid-cols-2 gap-x-4 gap-y-4 border-t border-scatto-line pt-4 md:border-l md:border-t-0 md:pl-6 md:pt-0">
+                      {supportMetrics.map((m) => {
+                        const body = (
+                          <>
+                            <dt className="text-xs text-scatto-muted">{m.label}</dt>
+                            <dd className="mt-1 font-display text-xl font-bold tracking-tight tabular-nums text-scatto-ink">{m.value}</dd>
+                            {m.delta !== null && <dd className="mt-1"><DeltaBadge deltaPct={m.delta} /></dd>}
+                          </>
+                        );
+                        return m.href ? (
+                          <Link key={m.label} to={m.href} className="-m-2 rounded-lg p-2 transition-colors hover:bg-muted/50">{body}</Link>
+                        ) : (
+                          <div key={m.label}>{body}</div>
+                        );
+                      })}
+                    </dl>
                   </div>
-                  <span className="flex-shrink-0 rounded-lg border border-scatto-line p-2 text-scatto-muted">
-                    <Euro className="h-5 w-5" />
-                  </span>
-                </div>
 
-                <svg viewBox="0 0 300 56" preserveAspectRatio="none" className="h-14 w-full panel:h-20" aria-hidden="true">
-                  {sparkPath && (
-                    <path d={`${sparkPath} L297 56 L3 56 Z`} fill="hsl(var(--scatto-accent) / 0.18)" stroke="none" className="hidden panel:block" />
-                  )}
-                  <path
-                    d={sparkPath}
-                    fill="none"
-                    stroke="hsl(var(--scatto-ink))"
-                    className="panel:stroke-scatto-accent"
-                    strokeWidth="2"
-                    strokeLinecap="round"
-                    strokeLinejoin="round"
-                  />
-                </svg>
-
-                {obiettivoMensile && obiettivoMensile.obiettivo > 0 && (
-                  <div className="border-t border-scatto-line pt-4">
-                    <div className="flex items-baseline gap-2">
-                      <h3 className="text-sm font-semibold text-scatto-ink">
-                        Obiettivo di {format(now, "MMMM", { locale: it })}
-                      </h3>
-                      <span className="ml-auto text-sm font-bold tabular-nums text-scatto-ink">
-                        {Math.round(Math.min((obiettivoMensile.fatturatoMese / obiettivoMensile.obiettivo) * 100, 100))}%
-                      </span>
-                    </div>
-                    <div className="my-3 h-2 w-full overflow-hidden rounded-full bg-scatto-ink/5 panel:bg-muted">
+                  {obiettivoMensile && obiettivoMensile.obiettivo > 0 && (
+                    <div className="border-t border-scatto-line pt-4">
+                      <div className="flex items-baseline gap-2">
+                        <h3 className="text-sm font-semibold text-scatto-ink">
+                          Obiettivo di {format(now, "MMMM", { locale: it })}
+                        </h3>
+                        <span className="text-xs text-scatto-muted">media degli ultimi 12 mesi</span>
+                        <span className="ml-auto text-sm font-bold tabular-nums text-scatto-ink">
+                          {Math.round(Math.min((obiettivoMensile.fatturatoMese / obiettivoMensile.obiettivo) * 100, 100))}%
+                        </span>
+                      </div>
                       <div
-                        className="h-full rounded-full bg-scatto-ink panel:bg-primary"
-                        style={{
-                          width: `${Math.min((obiettivoMensile.fatturatoMese / obiettivoMensile.obiettivo) * 100, 100)}%`,
-                        }}
-                      />
+                        className="my-2 h-2 w-full overflow-hidden rounded-full bg-muted"
+                        role="progressbar"
+                        aria-valuemin={0}
+                        aria-valuemax={100}
+                        aria-valuenow={Math.round(Math.min((obiettivoMensile.fatturatoMese / obiettivoMensile.obiettivo) * 100, 100))}
+                        aria-label="Avanzamento obiettivo del mese"
+                      >
+                        <div
+                          className="h-full rounded-full bg-primary"
+                          style={{ width: `${Math.min((obiettivoMensile.fatturatoMese / obiettivoMensile.obiettivo) * 100, 100)}%` }}
+                        />
+                      </div>
+                      <div className="flex justify-between gap-2 text-xs tabular-nums text-scatto-muted">
+                        <span>
+                          {formatCurrency(obiettivoMensile.fatturatoMese)} su {formatCurrency(obiettivoMensile.obiettivo)}
+                        </span>
+                        <span>{giorniRimanenti > 0 ? `restano ${giorniRimanenti} giorni` : "ultimo giorno"}</span>
+                      </div>
                     </div>
-                    <div className="flex justify-between text-xs text-scatto-muted">
-                      <span>
-                        {formatCurrency(obiettivoMensile.fatturatoMese)} su {formatCurrency(obiettivoMensile.obiettivo)}
-                      </span>
-                      <span>{giorniRimanenti > 0 ? `restano ${giorniRimanenti} giorni` : "ultimo giorno"}</span>
-                    </div>
+                  )}
+                </DashCard>
+              )}
+            </div>
+
+            {/* 3 — DA FARE OGGI: promemoria, clienti da riordinare, ultimi ordini */}
+            <div className="order-2 grid grid-cols-1 gap-6 md:grid-cols-2 xl:col-span-4 xl:row-span-3 xl:grid-cols-1">
+              <PromemoriaWidget />
+
+              <DashCard
+                title="Da riordinare"
+                icon={<Repeat className="h-4 w-4" />}
+                action={
+                  <Link to="/riordino" className="inline-flex min-h-11 items-center gap-0.5 text-xs font-semibold text-primary">
+                    Tutti <ChevronRight className="h-3.5 w-3.5" />
+                  </Link>
+                }
+                bodyClassName="p-0 sm:p-0"
+              >
+                {reorderLoading ? (
+                  <div className="space-y-2 p-4">
+                    {Array.from({ length: 3 }).map((_, i) => <Skeleton key={i} className="h-11 w-full rounded-lg" />)}
                   </div>
+                ) : daRiordinare.length === 0 ? (
+                  <p className="px-4 py-6 text-sm text-scatto-muted sm:px-6">Nessun cliente in ritardo sul riordino.</p>
+                ) : (
+                  <ul className="divide-y divide-scatto-line">
+                    {daRiordinare.map((a) => (
+                      <li key={`${a.cliente_id}-${a.azienda_id}`}>
+                        <Link to={`/clienti/${a.cliente_id}`} className="flex min-h-14 items-center gap-3 px-4 py-2 transition-colors hover:bg-muted/50 sm:px-6">
+                          <div className="min-w-0 flex-1">
+                            <p className="truncate text-sm font-semibold text-scatto-ink">{a.cliente_nome}</p>
+                            <p className="truncate text-xs text-scatto-muted">
+                              {a.azienda_nome}
+                              {a.ultimo_ordine_data ? ` · ultimo ${format(new Date(`${String(a.ultimo_ordine_data).slice(0, 10)}T12:00:00`), "d MMM", { locale: it })}` : ""}
+                            </p>
+                          </div>
+                          <span className="shrink-0 rounded-full bg-destructive/10 px-2 py-0.5 text-xs font-semibold tabular-nums text-destructive">
+                            +{a.giorni_ritardo} gg
+                          </span>
+                        </Link>
+                      </li>
+                    ))}
+                  </ul>
                 )}
               </DashCard>
 
-              <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
-                <StatTile
-                  label="Ordini"
-                  value={formatNumberIT(ordiniCount)}
-                  deltaPct={ordiniDelta}
-                  icon={<ShoppingCart className="h-5 w-5" />}
-                  href="/ordini"
-                  hrefLabel="Vedi ordini"
-                />
-                <StatTile
-                  label="Clienti attivi"
-                  value={clientiAttivi > 0 ? formatNumberIT(clientiAttivi) : "N/D"}
-                  deltaPct={clientiDelta}
-                  icon={<Users className="h-5 w-5" />}
-                  href="/clienti"
-                  hrefLabel="Vedi clienti"
-                />
-                <StatTile
-                  label="Scontrino medio"
-                  value={ticket === null ? "N/D" : formatCurrency(ticket)}
-                  deltaPct={ticketDelta}
-                  icon={<Receipt className="h-5 w-5" />}
-                  href="/analytics"
-                />
-                <DashCard bodyClassName="grid grid-cols-2 gap-4">
-                  <div>
-                    <p className="text-xs text-scatto-muted">Cartoni</p>
-                    <p className="mt-1 font-display text-2xl font-bold tracking-tight tabular-nums text-scatto-ink">
-                      {formatNumberIT(cartoniTotali)}
-                    </p>
+              <DashCard
+                className="md:col-span-2 xl:col-span-1"
+                title="Ultimi ordini"
+                icon={<Package className="h-4 w-4" />}
+                action={
+                  <Link to="/ordini" className="inline-flex min-h-11 items-center gap-0.5 text-xs font-semibold text-primary">
+                    Tutti <ChevronRight className="h-3.5 w-3.5" />
+                  </Link>
+                }
+                bodyClassName="p-0 sm:p-0"
+              >
+                {isLoading ? (
+                  <div className="space-y-2 p-4 sm:p-6">
+                    {Array.from({ length: 5 }).map((_, i) => (
+                      <Skeleton key={i} className="h-12 w-full rounded-xl" />
+                    ))}
                   </div>
-                  <div>
-                    <p className="text-xs text-scatto-muted">Pezzi</p>
-                    <p className="mt-1 font-display text-2xl font-bold tracking-tight tabular-nums text-scatto-ink">
-                      {formatNumberIT(pezziTotali)}
-                    </p>
+                ) : attivitaRecente.length === 0 ? (
+                  <div className="flex flex-col items-center gap-3 py-8 text-center">
+                    <Package className="h-6 w-6 text-scatto-muted" aria-hidden="true" />
+                    <p className="text-sm text-scatto-muted">Nessun ordine recente</p>
+                    <Link to="/ordini?nuovo=1" className="inline-flex min-h-11 items-center rounded-lg bg-primary px-4 text-sm font-semibold text-primary-foreground">
+                      Crea ordine
+                    </Link>
                   </div>
-                  <div>
-                    <p className="text-xs text-scatto-muted">Margine</p>
-                    <p className="mt-1 font-display text-2xl font-bold tracking-tight tabular-nums text-scatto-ink">
-                      {marginePct === null ? "N/D" : `${formatNumber(marginePct, 1)}%`}
-                    </p>
-                  </div>
-                  <div>
-                    <p className="text-xs text-scatto-muted">Fornitori</p>
-                    <p className="mt-1 font-display text-2xl font-bold tracking-tight tabular-nums text-scatto-ink">
-                      {formatNumberIT(fornitori.length)}
-                    </p>
-                  </div>
-                </DashCard>
-              </div>
+                ) : (
+                  <ul className="divide-y divide-scatto-line">
+                    {attivitaRecente.map((o) => {
+                      const color = aziendaColorValue(o.azienda_id, aziendaColorMap);
+                      const nomeCliente = o.clienti?.nome || "N/D";
+                      const dataO = o.data_ordine ? new Date(`${o.data_ordine}T12:00:00`) : new Date(o.created_at);
+                      return (
+                        <li key={o.id}>
+                          <button
+                            type="button"
+                            onClick={() => setSelectedOrderId(o.id)}
+                            className="flex min-h-14 w-full items-center gap-3 px-4 py-2 text-left transition-colors hover:bg-muted/50 sm:px-6"
+                          >
+                            <span aria-hidden className="h-8 w-1 shrink-0 rounded-full" style={{ backgroundColor: color }} />
+                            <div className="min-w-0 flex-1">
+                              <p className="truncate text-sm font-semibold text-scatto-ink">{nomeCliente}</p>
+                              <p className="truncate text-xs text-scatto-muted">
+                                {format(dataO, "d MMM", { locale: it })} · {o.aziende?.nome || "N/D"}
+                              </p>
+                            </div>
+                            <span className="shrink-0 text-right">
+                              <span className="block font-display text-sm font-bold tabular-nums text-scatto-ink">
+                                {o.totale ? formatCurrencyPrecise(Number(o.totale)) : "N/D"}
+                              </span>
+                              <OrderStatusBadge status={o.status} className="mt-0.5" />
+                            </span>
+                          </button>
+                        </li>
+                      );
+                    })}
+                  </ul>
+                )}
+              </DashCard>
             </div>
-          )}
 
-          {/* 3 — GRAFICI */}
-          <div className="grid grid-cols-1 gap-4 lg:grid-cols-3">
+            {/* 4 — ANDAMENTO: anno in corso contro anno precedente */}
             <DashCard
-              className="lg:col-span-2"
-              title="Andamento fatturato"
+              className="order-3 xl:col-span-8"
+              title={`Andamento ${yoy?.yearCurr ?? now.getFullYear()}`}
               icon={<TrendingUp className="h-4 w-4" />}
               action={
                 <div className="text-right">
-                  <span
-                    className={`text-sm font-semibold tabular-nums ${
-                      chartClosedComparison?.deltaPct == null
-                        ? "text-scatto-muted"
-                        : chartClosedComparison.deltaPct >= 0
-                        ? "text-scatto-success"
-                        : "text-scatto-danger"
-                    }`}
-                  >
-                    {chartClosedComparison?.deltaPct == null
-                      ? "N/D"
-                      : `${chartClosedComparison.deltaPct >= 0 ? "+" : "−"}${formatNumber(Math.abs(chartClosedComparison.deltaPct), 1)}%`}
-                  </span>
-                  <p className="mt-0.5 text-xs text-scatto-muted">
-                    {chartClosedComparison
-                      ? `Gen–${chartClosedComparison.lastMonthLabel} · mesi chiusi`
-                      : "nessun mese chiuso"}
+                  <p className="font-display text-base font-bold tabular-nums text-scatto-ink">{formatCurrency(fatturatoYTD)}</p>
+                  <p className="text-xs text-scatto-muted">
+                    1 gen – {format(now, "d MMM", { locale: it })}
+                    {chartClosedComparison?.deltaPct != null && (
+                      <>
+                        {" · "}
+                        <span className={chartClosedComparison.deltaPct >= 0 ? "font-semibold text-scatto-success" : "font-semibold text-scatto-danger"}>
+                          {chartClosedComparison.deltaPct >= 0 ? "+" : "−"}{formatNumber(Math.abs(chartClosedComparison.deltaPct), 1)}%
+                        </span>{" "}
+                        mesi chiusi
+                      </>
+                    )}
                   </p>
                 </div>
               }
             >
-              <div className="mb-4 flex items-center gap-3 text-xs text-scatto-muted">
+              <div className="mb-4 flex items-center gap-4 text-xs text-scatto-muted">
                 <span className="flex items-center gap-2">
                   <i className="inline-block h-[3px] w-4 rounded-full bg-scatto-accent" />
                   {yoy?.yearCurr ?? now.getFullYear()}
@@ -647,6 +623,7 @@ const Index = () => {
                   <i className="inline-block h-[3px] w-4 rounded-full bg-scatto-muted/60" />
                   {yoy?.yearPrev ?? now.getFullYear() - 1}
                 </span>
+                <span className="ml-auto">€ per mese · data ordine</span>
               </div>
               {isLoading ? (
                 <Skeleton className="h-56 w-full rounded-xl" />
@@ -660,7 +637,12 @@ const Index = () => {
               )}
             </DashCard>
 
-            <DashCard title="Fatturato per fornitore" icon={<Building2 className="h-4 w-4" />}>
+            {/* 5 — FORNITORI del periodo */}
+            <DashCard
+              className="order-4 xl:col-span-8"
+              title={`Fatturato per fornitore · ${periodLabels[period].toLowerCase()}`}
+              icon={<Building2 className="h-4 w-4" />}
+            >
               {isLoading ? (
                 <div className="space-y-3">
                   {Array.from({ length: 5 }).map((_, i) => (
@@ -671,47 +653,37 @@ const Index = () => {
                 <p className="py-8 text-center text-sm text-scatto-muted">Nessun fatturato nel periodo</p>
               ) : (
                 <>
-                  <div className="space-y-3">
+                  <ul className="space-y-4">
                     {fornitoriVisibili.map((f) => {
                       const color = aziendaColorValue(f.id, aziendaColorMap);
                       return (
-                        <div key={f.id}>
-                          <div className="mb-2 flex items-center gap-2">
-                            <span className="flex min-w-0 flex-1 items-center gap-2 text-sm font-semibold text-scatto-ink">
-                              <i
-                                className="inline-block h-2.5 w-2.5 flex-shrink-0 rounded-full"
-                                style={{ backgroundColor: color }}
+                        <li key={f.id}>
+                          <Link to={`/analytics/azienda/${f.id}`} className="block rounded-lg transition-colors hover:bg-muted/40">
+                            <div className="mb-2 flex items-center gap-2">
+                              <span className="flex min-w-0 flex-1 items-center gap-2 text-sm font-semibold text-scatto-ink">
+                                <i className="inline-block h-2.5 w-2.5 flex-shrink-0 rounded-full" style={{ backgroundColor: color }} />
+                                <span className="truncate">{f.nome}</span>
+                              </span>
+                              <FornitorePill curr={f.curr} prev={f.prev} />
+                              <span className="w-24 flex-shrink-0 text-right font-display text-sm font-semibold tabular-nums text-scatto-ink">
+                                {formatCurrency(f.curr)}
+                              </span>
+                            </div>
+                            <div className="h-2 w-full overflow-hidden rounded-full bg-muted">
+                              <div
+                                className="h-full rounded-full"
+                                style={{ width: `${Math.max(4, (f.curr / fornitoreMax) * 100)}%`, backgroundColor: color }}
                               />
-                              <span className="truncate">{f.nome}</span>
-                            </span>
-                            <FornitorePill curr={f.curr} prev={f.prev} />
-                            <span
-                              className="flex-shrink-0 font-display text-sm font-semibold tabular-nums"
-                              style={{ color }}
-                            >
-                              {formatCompact(f.curr)}
-                            </span>
-                          </div>
-                          <div
-                            className="h-2.5 w-full overflow-hidden rounded-full"
-                            style={{ backgroundColor: softBg(color) }}
-                          >
-                            <div
-                              className="h-full rounded-full"
-                              style={{
-                                width: `${Math.max(4, (f.curr / fornitoreMax) * 100)}%`,
-                                backgroundColor: color,
-                              }}
-                            />
-                          </div>
-                        </div>
+                            </div>
+                          </Link>
+                        </li>
                       );
                     })}
-                  </div>
+                  </ul>
                   {fornitori.length > 5 && (
                     <button
                       onClick={() => setFornitoriEspanso((v) => !v)}
-                      className="mt-4 flex items-center gap-2 text-xs font-semibold text-scatto-muted touch-target"
+                      className="mt-4 flex min-h-11 items-center gap-2 text-xs font-semibold text-scatto-muted"
                     >
                       {fornitoriEspanso ? "Mostra solo i primi 5" : `Mostra tutti e ${fornitori.length}`}
                       <ChevronRight className={`h-3.5 w-3.5 transition-transform ${fornitoriEspanso ? "rotate-90" : ""}`} />
@@ -721,73 +693,6 @@ const Index = () => {
               )}
             </DashCard>
           </div>
-
-
-          {/* ULTIMI ORDINI: in fondo, dopo KPI e grafici */}
-          <div className="grid grid-cols-1 gap-4 lg:items-start">
-            <DashCard
-              title="Ultimi ordini"
-              icon={<Package className="h-4 w-4" />}
-              action={
-                <Link to="/ordini" className="flex items-center gap-0.5 text-xs font-semibold text-scatto-info">
-                  Tutti <ChevronRight className="h-3.5 w-3.5" />
-                </Link>
-              }
-              bodyClassName="p-0 sm:p-0"
-            >
-              {isLoading ? (
-                <div className="space-y-2 p-4 sm:p-6">
-                  {Array.from({ length: 5 }).map((_, i) => (
-                    <Skeleton key={i} className="h-12 w-full rounded-xl" />
-                  ))}
-                </div>
-              ) : attivitaRecente.length === 0 ? (
-                <div className="flex flex-col items-center gap-3 py-8 text-center">
-                  <Package className="h-6 w-6 text-scatto-muted" aria-hidden="true" />
-                  <p className="text-sm text-scatto-muted">Nessun ordine recente</p>
-                  <Link to="/ordini?nuovo=1" className="inline-flex min-h-11 items-center rounded-lg bg-primary px-4 text-sm font-semibold text-primary-foreground">
-                    Crea ordine
-                  </Link>
-                </div>
-              ) : (
-                <ul className="divide-y divide-scatto-line">
-                  {attivitaRecente.map((o) => {
-                    const color = aziendaColorValue(o.azienda_id, aziendaColorMap);
-                    const nomeCliente = o.clienti?.nome || "N/D";
-                    return (
-                      <li key={o.id}>
-                        <button
-                          type="button"
-                          onClick={() => setSelectedOrderId(o.id)}
-                          className="flex min-h-14 w-full items-center gap-3 px-4 py-2 text-left transition-colors hover:bg-muted/50 sm:px-6 touch-target"
-                        >
-                          <span
-                            className="flex h-9 w-9 flex-shrink-0 items-center justify-center overflow-hidden rounded-full text-xs font-bold"
-                            style={{ backgroundColor: softBg(color), color }}
-                          >
-                            {o.aziende?.logo_url ? (
-                              <img src={o.aziende.logo_url} alt={o.aziende?.nome || ""} className="h-full w-full object-cover" />
-                            ) : (
-                              initials(nomeCliente)
-                            )}
-                          </span>
-                          <div className="min-w-0 flex-1">
-                            <p className="truncate text-sm font-semibold text-scatto-ink">{nomeCliente}</p>
-                            <p className="text-xs text-scatto-muted">{relativeTime(o.created_at)}</p>
-                          </div>
-                          <span className="flex-shrink-0 font-display text-sm font-bold tabular-nums text-scatto-ink">
-                            {o.totale ? formatCompact(Number(o.totale)) : "N/D"}
-                          </span>
-                          <ChevronRight className="h-4 w-4 flex-shrink-0 text-scatto-muted" />
-                        </button>
-                      </li>
-                    );
-                  })}
-                </ul>
-              )}
-            </DashCard>
-          </div>
-        </div>
       </div>
 
       {/* Scheda ordine: righe + totale, resta in dashboard (non naviga a /ordini) */}

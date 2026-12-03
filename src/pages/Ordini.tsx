@@ -89,6 +89,8 @@ const Ordini = () => {
   const [aziendaFilter, setAziendaFilter] = useState("");
 
   const [isDialogOpen, setIsDialogOpen] = useState(false);
+  // Cliente già scelto quando il nuovo ordine parte dalla scheda cliente.
+  const [nuovoClienteId, setNuovoClienteId] = useState<string | null>(null);
   const [resumeDraft, setResumeDraft] = useState<OrderDraftRow | null>(null);
   // Ordine letto dall'AI da un documento: si apre nel modulo per la revisione.
   const [importPrefill, setImportPrefill] = useState<OrdinePrefill | null>(null);
@@ -129,6 +131,7 @@ const Ordini = () => {
       setSearchParams(next, { replace: true });
     }
     if (searchParams.get("nuovo") === "1") {
+      setNuovoClienteId(searchParams.get("cliente"));
       setIsDialogOpen(true);
       const next = new URLSearchParams(searchParams);
       next.delete("nuovo");
@@ -593,9 +596,10 @@ const Ordini = () => {
 
         <NuovoOrdineDialog
           open={isDialogOpen}
-          onOpenChange={(v) => { setIsDialogOpen(v); if (!v) { setResumeDraft(null); setImportPrefill(null); } }}
+          onOpenChange={(v) => { setIsDialogOpen(v); if (!v) { setResumeDraft(null); setImportPrefill(null); setNuovoClienteId(null); } }}
           draft={resumeDraft}
           prefill={importPrefill}
+          clienteIniziale={nuovoClienteId}
           onOrderCreated={(data) => {
             setProformaData(data);
             setIsProformaOpen(true);
