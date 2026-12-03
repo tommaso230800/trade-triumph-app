@@ -599,7 +599,6 @@ const AziendaDettaglio = () => {
           </div>
         </div>
 
-        <StatisticheAziendaSection azienda={azienda} />
         <OrderEmailSettings companyId={azienda.id} />
         <MandateAssignment companies={[{id:azienda.id,nome:azienda.nome}]} />
         <AcceptedConditions companyId={azienda.id}/>
@@ -767,6 +766,9 @@ const AziendaDettaglio = () => {
             </>
           )}
         </div>
+
+        {/* Statistiche da inserire a mano o da PDF: in fondo alla pagina */}
+        <StatisticheAziendaSection azienda={azienda} />
 
         {/* Import una tantum Zuegg (prodotti e ordini 2026): in fondo alla pagina */}
         {/^zuegg/i.test(azienda.nome.trim()) && <ImportProdottiZuegg azienda={azienda} onUnifica={openMergeDialog} />}
