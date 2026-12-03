@@ -14,6 +14,18 @@ export type Database = {
   }
   public: {
     Tables: {
+      email_lavoro_elementi: {
+        Row: {
+          id: string; user_id: string; origine: string; posizione: number; tipo: string;
+          titolo: string; dettagli: string; mandante: string | null; grossista: string | null;
+          azienda_id: string | null; cliente_id: string | null; ordine_id: string | null;
+          scadenza: string | null; ora: string | null; promemoria_id: string | null;
+          allegato: string | null; nome_file: string | null; verifica: boolean; completato: boolean; created_at: string;
+        }
+        Insert: never
+        Update: { completato?: boolean }
+        Relationships: []
+      }
       accepted_commercial_conditions: {
         Row: {
           accepted_on: string
@@ -6003,6 +6015,10 @@ export type Database = {
       }
     }
     Functions: {
+      verifica_elemento_email: {
+        Args: { p_id: string; p_azienda: string | null; p_cliente: string | null; p_ordine: string | null }
+        Returns: undefined
+      }
       accept_commercial_proposal: {
         Args: {
           p_accepted_on: string

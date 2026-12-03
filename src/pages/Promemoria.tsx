@@ -1,3 +1,4 @@
+import { EmailLavoro } from "@/components/email/EmailLavoro";
 import { useEffect, useMemo, useState } from "react";
 import { Link, useSearchParams } from "react-router-dom";
 import { toast } from "sonner";
@@ -246,6 +247,7 @@ export default function PromemoriaPage() {
             Nuovo promemoria
           </Button>
         </header>
+        <EmailLavoro gruppo="promemoria" />
 
         <PushActivationHint motivo="Senza notifiche i promemoria si vedono solo aprendo l’app." />
 

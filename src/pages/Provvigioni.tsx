@@ -1,3 +1,4 @@
+import { EmailLavoro } from "@/components/email/EmailLavoro";
 import { useState, useMemo } from "react";
 import { toast } from "sonner";
 import { Link, useSearchParams } from "react-router-dom";
@@ -1068,6 +1069,7 @@ const Provvigioni = () => {
 
           <TabsContent value="scadenziario">
 
+            <EmailLavoro gruppo="solleciti" />
             <ScadenziarioTab />
           </TabsContent>
 

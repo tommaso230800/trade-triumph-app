@@ -1,3 +1,4 @@
+import { EmailLavoro } from "@/components/email/EmailLavoro";
 import { useParams, Link } from "react-router-dom";
 import { OrderCompactList } from "@/components/ordini/OrderCompactList";
 import { Skeleton } from "@/components/ui/skeleton";
@@ -748,6 +749,7 @@ const ClienteDettaglio = () => {
           <DocumentiSection entita="cliente" entita_id={id} title="Documenti cliente" />
         </div>
       </div>
+      <EmailLavoro cliente={id} />
     </MainLayout>
 
   );

@@ -1,3 +1,4 @@
+import { EmailLavoro } from "@/components/email/EmailLavoro";
 import { useEffect, useState } from "react";
 import { Link } from "react-router-dom";
 import {
@@ -394,6 +395,7 @@ const Impostazioni = () => {
         {/* Integrity Check — Fase 1.5 */}
         <IntegrityCheckPanel />
       </div>
+      <EmailLavoro impostazioni />
     </MainLayout>
   );
 };
