@@ -100,7 +100,21 @@ const Analytics = ({ lockedAziendaId, title, description }: AnalyticsProps = {})
   const { data: stats, isLoading } = useAdvancedKPIStats(filters);
   // Senza costi di acquisto (utile = fatturato) il margine non è calcolabile: N/D, non 100%.
   const costiMancanti = !!stats && stats.fatturatoTotale > 0 && Math.abs((stats.utileLordo ?? 0) - stats.fatturatoTotale) < 0.005;
-  const { data: yoy } = useKPIYoY(filters);
+  // Confronto con l'anno prima sugli STESSI giorni: se il periodo scelto
+  // comprende oggi (anno o mese in corso) si confronta fino a oggi. Prima "Anno
+  // 2026" veniva confrontato con tutto il 2025 (a marzo: 3 mesi contro 12),
+  // pur dichiarando "stesso periodo". Stessa regola di Dashboard e scheda cliente.
+  const oggi = new Date();
+  const oggiInizio = new Date(oggi.getFullYear(), oggi.getMonth(), oggi.getDate());
+  const confrontoFinoAOggi = dateRange.start <= oggiInizio && dateRange.end > oggiInizio;
+  const yoyFilters: AdvancedKPIFilters = confrontoFinoAOggi ? { ...filters, endDate: oggiInizio } : filters;
+  const { data: yoy } = useKPIYoY(yoyFilters);
+  const fmtGiorno = (d: Date) => format(d, "d MMM", { locale: it });
+  const confrontoLabel = (() => {
+    const s = new Date(dateRange.start); s.setFullYear(s.getFullYear() - 1);
+    const e = new Date(confrontoFinoAOggi ? oggiInizio : dateRange.end); e.setFullYear(e.getFullYear() - 1);
+    return `vs ${fmtGiorno(s)}–${fmtGiorno(e)} ${e.getFullYear()}`;
+  })();
 
   const aziendeNames = useMemo(() => {
     const m = new Map<string, string>();
@@ -393,7 +407,7 @@ const Analytics = ({ lockedAziendaId, title, description }: AnalyticsProps = {})
           <SalesOverviewPanel
             fatturatoTotale={stats?.fatturatoTotale || 0}
             deltaPct={hasYoyData ? yoyValue : null}
-            deltaLabel={hasYoyData ? "vs stesso periodo anno prec." : "Storico non disponibile per questa selezione"}
+            deltaLabel={hasYoyData ? confrontoLabel : "Storico non disponibile per questa selezione"}
             periodoLabel={getPeriodoLabel()}
             mensilePerAzienda={stats?.mensilePerAzienda || []}
             aziende={(stats?.aziendeKPI || []).map((a) => ({
