@@ -1,6 +1,8 @@
 import { cn } from "@/lib/utils";
+import { ORDER_STATUS, type StatusTone } from "@/lib/orderStatus";
 
-export type StatusTone = "success" | "warning" | "danger" | "info" | "neutral";
+export type { StatusTone };
+
 
 const toneCls: Record<StatusTone, string> = {
   success: "bg-success/10 text-success",
@@ -8,15 +10,6 @@ const toneCls: Record<StatusTone, string> = {
   danger: "bg-destructive/10 text-destructive",
   info: "bg-info/10 text-info",
   neutral: "bg-muted text-muted-foreground",
-};
-
-/** Stati ordine: colore + etichetta scritta (il colore da solo non basta a leggere lo stato). */
-export const ORDER_STATUS: Record<string, { label: string; tone: StatusTone }> = {
-  completato: { label: "Completato", tone: "success" },
-  in_attesa: { label: "In attesa", tone: "warning" },
-  spedito: { label: "Spedito", tone: "info" },
-  annullato: { label: "Annullato", tone: "danger" },
-  stand_by: { label: "Stand-by", tone: "warning" },
 };
 
 /**

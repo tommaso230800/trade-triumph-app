@@ -176,7 +176,7 @@ const ClienteDettaglio = () => {
     (orderDate(b) ?? b.created_at ?? "").localeCompare(orderDate(a) ?? a.created_at ?? "")
   );
   const ultimoOrdineRec = ordiniOrdinati.find((o) => isCounted(o)) ?? null;
-  const inRitardo = reorderData.filter((r: any) => r.giorni_ritardo > 0);
+  const inRitardo = reorderData.filter((r) => r.giorni_ritardo > 0);
   const fatturatoDelta = clienteYoY && clienteYoY.prev.fatturato > 0
     ? ((clienteYoY.curr.fatturato - clienteYoY.prev.fatturato) / clienteYoY.prev.fatturato) * 100
     : null;
@@ -212,7 +212,7 @@ const ClienteDettaglio = () => {
             </TableRow>
           </TableHeader>
           <TableBody>
-            {items.map((ordine: any) => (
+            {items.map((ordine) => (
               <TableRow key={ordine.id} className="cursor-pointer hover:bg-muted/40" onClick={() => navigate(`/ordini?ordine=${ordine.id}&storico=1`)}>
                 <TableCell className="whitespace-nowrap tabular-nums">{dataBreve(orderDate(ordine) ?? ordine.created_at)}</TableCell>
                 <TableCell>
@@ -318,7 +318,7 @@ const ClienteDettaglio = () => {
               <>
                 <p className="mt-1 font-display text-xl font-bold text-destructive">In ritardo</p>
                 <p className="mt-1 text-xs text-muted-foreground">
-                  {inRitardo.map((r: any) => `${r.azienda_nome} +${r.giorni_ritardo} gg`).join(" · ")}
+                  {inRitardo.map((r) => `${r.azienda_nome} +${r.giorni_ritardo} gg`).join(" · ")}
                 </p>
               </>
             ) : (
@@ -419,7 +419,7 @@ const ClienteDettaglio = () => {
                   Riordino per fornitore
                 </h2>
                 <ul className="mt-2 divide-y">
-                  {reorderData.map((rt: any) => {
+                  {reorderData.map((rt) => {
                     const previsto = rt.prossimo_riordino_previsto ? new Date(rt.prossimo_riordino_previsto) : null;
                     const ritardo = rt.giorni_ritardo > 0;
                     return (
