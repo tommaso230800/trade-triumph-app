@@ -1,3 +1,4 @@
+import { EmailLavoro } from "@/components/email/EmailLavoro";
 import { useEffect, useMemo, useState } from "react";
 import { useSearchParams } from "react-router-dom";
 import { OrdineDettaglioNotifica } from "@/components/ordini/OrdineDettaglioNotifica";
@@ -491,6 +492,7 @@ const Ordini = () => {
             </div>
           </div>
 
+          <EmailLavoro gruppo="ordini" />
           <OrdiniStatsRow stats={stats} mom={mom} isLoading={isLoading} />
 
           <OrdiniFilters

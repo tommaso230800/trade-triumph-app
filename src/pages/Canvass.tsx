@@ -1,3 +1,4 @@
+import { EmailLavoro } from "@/components/email/EmailLavoro";
 import { useState, useRef, useMemo } from "react";
 import { PageSkeleton } from "@/components/ui/page-skeleton";
 import { MetricTile } from "@/components/ui/metric-tile";
@@ -217,6 +218,7 @@ export default function CanvassPage() {
 
         <ActivePromosSection promos={canvassAttive} onViewDetail={(promo) => setViewingPromo(promo)} />
 
+        <EmailLavoro gruppo="canvass" />
         <Tabs defaultValue="promozioni" className="space-y-4">
           <TabsList><TabsTrigger value="promozioni"><Tag className="h-4 w-4 mr-2" />Promozioni ({canvass.length})</TabsTrigger><TabsTrigger value="contratti"><Trophy className="h-4 w-4 mr-2" />Contratti ({contratti.length})</TabsTrigger></TabsList>
 

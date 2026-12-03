@@ -1,3 +1,4 @@
+import { EmailLavoro } from "@/components/email/EmailLavoro";
 import { useState } from "react";
 import { MainLayout } from "@/components/layout/MainLayout";
 import { Button } from "@/components/ui/button";
@@ -373,6 +374,7 @@ const Aziende = () => {
         </div>
 
         {/* Tabs for Aziende and Aumenti */}
+        <EmailLavoro gruppo="aziende" />
         <Tabs defaultValue="aziende" className="space-y-6">
           <TabsList>
             <TabsTrigger value="aziende">Aziende</TabsTrigger>

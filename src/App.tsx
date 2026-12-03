@@ -60,7 +60,7 @@ const App = () => (
       // con un altro account sullo stesso telefono non devono essere leggibili.
       dehydrateOptions: {
         shouldDehydrateQuery: (q) =>
-          defaultShouldDehydrateQuery(q) && !["promemoria", "notifiche"].includes(String(q.queryKey[0])),
+          defaultShouldDehydrateQuery(q) && !["promemoria", "notifiche", "email-lavoro"].includes(String(q.queryKey[0])),
       },
     }}
   >
