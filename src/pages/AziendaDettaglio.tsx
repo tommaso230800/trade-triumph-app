@@ -599,8 +599,6 @@ const AziendaDettaglio = () => {
           </div>
         </div>
 
-        {/^zuegg/i.test(azienda.nome.trim()) && <ImportProdottiZuegg azienda={azienda} onUnifica={openMergeDialog} />}
-        {/^zuegg/i.test(azienda.nome.trim()) && <ImportOrdiniZuegg azienda={azienda} />}
         <StatisticheAziendaSection azienda={azienda} />
         <OrderEmailSettings companyId={azienda.id} />
         <MandateAssignment companies={[{id:azienda.id,nome:azienda.nome}]} />
@@ -769,6 +767,10 @@ const AziendaDettaglio = () => {
             </>
           )}
         </div>
+
+        {/* Import una tantum Zuegg (prodotti e ordini 2026): in fondo alla pagina */}
+        {/^zuegg/i.test(azienda.nome.trim()) && <ImportProdottiZuegg azienda={azienda} onUnifica={openMergeDialog} />}
+        {/^zuegg/i.test(azienda.nome.trim()) && <ImportOrdiniZuegg azienda={azienda} />}
       </div>
 
       {/* Edit Azienda Dialog */}

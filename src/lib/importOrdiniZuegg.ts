@@ -18,6 +18,12 @@ import type { OrdineZuegg } from "@/data/ordiniZuegg2026";
 /** Prefisso della nota: il database non manda notifiche push per questi ordini (migrazione 0037). */
 export const MARCATORE_IMPORT = "[Import storico]";
 
+/** Numero d'ordine Zuegg scritto nella nota da questo import ("[Import storico] Ordine Zuegg n. 597938 · …"). */
+export function numeroDaNota(note?: string | null): string | null {
+  const m = /^\[Import storico\] Ordine Zuegg n\. ([^\s·]+)/.exec(note ?? "");
+  return m ? m[1] : null;
+}
+
 export type ClienteCrm = { id: string; nome: string; citta: string | null };
 export type AliasClienteCrm = { cliente_id: string; denominazione_alternativa: string | null; azienda_id: string | null };
 export type ProdottoCrm = { id: string; codice: string | null; nome: string; pezzi_per_cartone: number | null };
@@ -141,15 +147,24 @@ export function pianificaOrdini(
     const k = normCodiceProdotto(p.codice);
     if (k && !perCodice.has(k)) perCodice.set(k, p);
   }
-  const esistentiPerCodice = new Map<string, OrdineCrm[]>();
+  // Ordini già importati: si riconoscono dal numero Zuegg scritto nella nota (il database
+  // sostituisce il codice con ORD-anno-numero), oppure da un codice uguale al numero.
+  const esistentiPerNumero = new Map<string, OrdineCrm[]>();
+  const aggiungi = (k: string, e: OrdineCrm) => {
+    const l = esistentiPerNumero.get(k) ?? [];
+    if (!l.includes(e)) esistentiPerNumero.set(k, [...l, e]);
+  };
   for (const e of opz.esistenti) {
+    const n = numeroDaNota(e.note);
+    if (n) aggiungi(n, e);
     const k = (e.codice || "").trim();
-    if (k) esistentiPerCodice.set(k, [...(esistentiPerCodice.get(k) ?? []), e]);
+    if (k) aggiungi(k, e);
   }
+  const giaImportati = new Set([...esistentiPerNumero.values()].flat().filter((e) => numeroDaNota(e.note)));
 
   return ordini.map((o): OrdinePianificato => {
     const base = { ordine: o, clienteId: opz.clientiScelti[chiaveSede(o)] || null, righe: [] as RigaDaInserire[] };
-    const stessoNumero = esistentiPerCodice.get(o.numero) ?? [];
+    const stessoNumero = esistentiPerNumero.get(o.numero) ?? [];
     if (stessoNumero.some((e) => !e.deleted_at)) return { ...base, esito: "gia_presente", dettaglio: "già nel CRM" };
     if (stessoNumero.length) return { ...base, esito: "nel_cestino", dettaglio: "c'è nel cestino: ripristinalo o svuota il cestino" };
     if (!base.clienteId) return { ...base, esito: "senza_cliente", dettaglio: "cliente da scegliere" };
@@ -174,7 +189,8 @@ export function pianificaOrdini(
     if (mancanti.length) return { ...base, righe: [], esito: "prodotto_mancante", dettaglio: `codici non nel catalogo: ${[...new Set(mancanti)].join(", ")}` };
     if (senzaPezzi.length) return { ...base, righe: [], esito: "pezzi_mancanti", dettaglio: `pezzi per cartone da indicare: ${[...new Set(senzaPezzi)].join(", ")}` };
 
-    const doppio = opz.esistenti.find((e) => !e.deleted_at && e.cliente_id === base.clienteId && e.data_ordine === o.data);
+    // Possibile doppione: un ordine inserito a mano (non da questo import) con stesso cliente e data.
+    const doppio = opz.esistenti.find((e) => !e.deleted_at && !giaImportati.has(e) && e.cliente_id === base.clienteId && e.data_ordine === o.data);
     if (doppio && !opz.importaComunque?.has(o.numero)) {
       return { ...base, righe: [], esito: "possibile_doppione", dettaglio: `stesso cliente e stessa data di un ordine già nel CRM${doppio.codice ? ` (${doppio.codice})` : ""}` };
     }
@@ -220,12 +236,11 @@ export function fatturatoPerMese(piano: OrdinePianificato[]) {
 }
 
 /**
- * Ordini creati da QUESTO import (per "Annulla import e rifai"): azienda Zuegg,
- * nota che inizia con "[Import storico] Ordine Zuegg n." e numero presente nel
- * file. Anche quelli nel cestino. Gli ordini inseriti a mano non ci sono mai.
+ * Ordini creati da QUESTO import (per "Annulla import e rifai"): nota che inizia
+ * con "[Import storico] Ordine Zuegg n." seguito da un numero presente nel file.
+ * Anche quelli nel cestino. Gli ordini inseriti a mano non ci sono mai.
  */
 export function ordiniDaQuestoImport(esistenti: OrdineCrm[], ordini: OrdineZuegg[]): OrdineCrm[] {
   const numeri = new Set(ordini.map((o) => o.numero));
-  return esistenti.filter((e) =>
-    !!e.codice && numeri.has(e.codice.trim()) && (e.note ?? "").startsWith(`${MARCATORE_IMPORT} Ordine Zuegg n. ${e.codice.trim()}`));
+  return esistenti.filter((e) => numeri.has(numeroDaNota(e.note) ?? ""));
 }
