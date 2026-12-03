@@ -10,6 +10,7 @@ import {
   testataOrdine,
   totaleRighe,
   MARCATORE_IMPORT,
+  ordiniDaQuestoImport,
   type ProdottoCrm,
 } from "@/lib/importOrdiniZuegg";
 import { PEZZI_PER_FORMATO } from "@/lib/importProdottiZuegg";
@@ -129,5 +130,19 @@ describe("piano di import", () => {
     expect(somma(mesi.map((m) => m.totale))).toBe(542961.38);
     expect(mesi.find((m) => m.mese === "giu")!.totale).toBe(88885.6);
     expect(somma(mesi.map((m) => m.fuori))).toBe(0);
+  });
+});
+
+describe("annulla import e rifai", () => {
+  it("prende solo gli ordini creati da questo import, anche nel cestino; mai quelli a mano", () => {
+    const piano = pianificaOrdini(ORDINI_ZUEGG_2026.slice(0, 3), { prodotti: catalogo, clientiScelti: tuttiScelti, esistenti: [] });
+    const importati = piano.map((p, i) => ({ id: `i${i}`, ...testataOrdine(p), cliente_id: p.clienteId, deleted_at: i === 2 ? "2026-12-03" : null }));
+    const esistenti = [
+      ...importati,
+      { id: "a-mano", codice: null, cliente_id: "c0", data_ordine: "2026-01-07", totale: 10, deleted_at: null, note: "ordine telefonico" },
+      { id: "stesso-numero-a-mano", codice: ORDINI_ZUEGG_2026[5].numero, cliente_id: "c0", data_ordine: "2026-01-07", totale: 10, deleted_at: null, note: "inserito a mano" },
+      { id: "altro-numero", codice: "999999", cliente_id: "c0", data_ordine: "2026-01-07", totale: 10, deleted_at: null, note: `${MARCATORE_IMPORT} Ordine Zuegg n. 999999` },
+    ];
+    expect(ordiniDaQuestoImport(esistenti, ORDINI_ZUEGG_2026).map((o) => o.id)).toEqual(["i0", "i1", "i2"]);
   });
 });
