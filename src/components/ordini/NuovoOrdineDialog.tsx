@@ -986,19 +986,33 @@ export function NuovoOrdineDialog({ open, onOpenChange, onOrderCreated, prefill,
     </div>
   );
 
-  const TotalsStrip = ({ compact }: { compact?: boolean }) => (
-    <div className={`grid grid-cols-3 gap-2 ${compact ? "" : "gap-3"}`} aria-live="polite">
+  // Il totale è il dato protagonista: su iPhone ha una riga sua (prima era in
+  // un terzo di riga e veniva troncato, es. "93,24…"); da sm affianca i conteggi.
+  const TotalsStrip = ({ compact }: { compact?: boolean }) => compact ? (
+    // Barra sopra i pulsanti (telefono/tablet): una riga sola, il totale prende lo spazio che serve.
+    <div className="flex items-end justify-between gap-3" aria-live="polite">
+      <p className="min-w-0 text-xs text-order-muted">
+        <span className="block font-bold uppercase tracking-wide text-order-ink">Cartoni · pezzi</span>
+        <span className={`text-base font-bold tabular-nums ${qty.completo ? "text-order-ink" : "text-warning"}`}>{nf(qty.cartoni)} · {nf(qty.pezzi)}{!qty.completo && "*"}</span>
+      </p>
+      <p className="shrink-0 text-right text-xs">
+        <span className="block font-bold uppercase tracking-wide text-order-ink">Totale ordine</span>
+        <span className="whitespace-nowrap text-xl font-bold tracking-tight tabular-nums text-order-blue">{formatCurrency(totale)}</span>
+      </p>
+    </div>
+  ) : (
+    <div className="grid grid-cols-2 gap-3 sm:grid-cols-3" aria-live="polite">
+      <div className="col-span-2 min-w-0 sm:order-last sm:col-span-1 sm:text-right">
+        <p className="text-xs font-bold uppercase tracking-wide text-order-ink">Totale ordine</p>
+        <p className="whitespace-nowrap text-3xl font-bold leading-tight tracking-tight tabular-nums text-order-blue">{formatCurrency(totale)}</p>
+      </div>
       <div className="min-w-0">
         <p className="text-xs font-bold uppercase tracking-wide text-order-ink">Cartoni totali</p>
-        <p className={`${compact ? "text-xl" : "text-3xl"} font-bold leading-tight tracking-tight tabular-nums text-order-ink`}>{nf(qty.cartoni)}</p>
+        <p className="text-3xl font-bold leading-tight tracking-tight tabular-nums text-order-ink">{nf(qty.cartoni)}</p>
       </div>
       <div className="min-w-0">
         <p className="text-xs font-bold uppercase tracking-wide text-order-ink">Pezzi totali</p>
-        <p className={`${compact ? "text-xl" : "text-3xl"} font-bold leading-tight tracking-tight tabular-nums ${qty.completo ? "text-order-ink" : "text-warning"}`}>{nf(qty.pezzi)}{!qty.completo && "*"}</p>
-      </div>
-      <div className="min-w-0 text-right">
-        <p className="text-xs font-bold uppercase tracking-wide text-order-ink">Totale ordine</p>
-        <p className={`${compact ? "text-xl" : "text-3xl"} truncate font-bold leading-tight tracking-tight tabular-nums text-order-blue`}>{formatCurrency(totale)}</p>
+        <p className={`text-3xl font-bold leading-tight tracking-tight tabular-nums ${qty.completo ? "text-order-ink" : "text-warning"}`}>{nf(qty.pezzi)}{!qty.completo && "*"}</p>
       </div>
     </div>
   );

@@ -86,12 +86,20 @@ export function MainLayout({ children }: MainLayoutProps) {
 
   return (
     <div className="relative min-h-screen min-h-[100dvh] bg-background safe-top overflow-hidden">
+      {/* Tastiera: primo Tab = salta menu e ricerca, si va diretti al contenuto della pagina */}
+      <a
+        href="#contenuto"
+        onClick={(e) => { e.preventDefault(); document.getElementById("contenuto")?.focus(); }}
+        className="sr-only focus:not-sr-only focus:fixed focus:left-4 focus:top-4 focus:z-50 focus:rounded-lg focus:bg-primary focus:px-4 focus:py-3 focus:text-sm focus:font-semibold focus:text-primary-foreground"
+      >
+        Vai al contenuto
+      </a>
       <Sidebar mobileOpen={mobileMenuOpen} onMobileOpenChange={setMobileMenuOpen} />
       <main
         className="lg:pl-32 xl:pl-72 min-h-screen min-h-[100dvh] overflow-y-auto overflow-x-hidden text-foreground"
         style={{ WebkitOverflowScrolling: 'touch' }}
       >
-        <div className="crm-page min-w-0 p-4 pt-6 pb-24 lg:p-8 lg:pt-4 lg:pb-8 panel:mx-auto panel:max-w-screen-2xl panel:md:p-6 panel:md:pb-28 panel:lg:p-8 panel:lg:pt-4"><div className="mb-6 flex items-center gap-2 print:hidden"><div className="min-w-0 flex-1 lg:max-w-md"><InternalSearch /></div><div className="hidden lg:ml-auto lg:block"><QuickActionsMenu /></div><NotificationBell /></div>{children}</div>
+        <div className="crm-page min-w-0 p-4 pt-6 pb-24 lg:p-8 lg:pt-4 lg:pb-8 panel:mx-auto panel:max-w-screen-2xl panel:md:p-6 panel:md:pb-28 panel:lg:p-8 panel:lg:pt-4"><div className="mb-6 flex items-center gap-2 print:hidden"><div className="min-w-0 flex-1 lg:max-w-md"><InternalSearch /></div><div className="hidden lg:ml-auto lg:block"><QuickActionsMenu /></div><NotificationBell /></div><div id="contenuto" tabIndex={-1} className="outline-none">{children}</div></div>
       </main>
       <BottomNav
         onOpenMore={() => setMobileMenuOpen(true)}
