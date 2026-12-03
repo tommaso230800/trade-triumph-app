@@ -92,6 +92,7 @@ import {
   ArrowDownRight,
   Minus,
   ChevronDown,
+  SlidersHorizontal,
 } from "lucide-react";
 import { format } from "date-fns";
 import { it } from "date-fns/locale";
@@ -116,7 +117,7 @@ const STATO_CONFIG: Record<StatoProvvigione, { label: string; color: string; row
 const provInputCls =
   "flex-1 rounded-xl border-scatto-line bg-scatto-surface text-scatto-ink placeholder:text-scatto-muted focus-visible:ring-scatto-accent";
 const provTabCls =
-  "gap-2 rounded-lg text-scatto-muted hover:text-scatto-ink data-[state=active]:bg-scatto-accent data-[state=active]:text-white data-[state=active]:shadow-none";
+  "min-h-11 shrink-0 gap-2 rounded-lg text-scatto-muted hover:text-scatto-ink data-[state=active]:bg-scatto-accent data-[state=active]:text-white data-[state=active]:shadow-none";
 const provCardCls =
   "rounded-xl border border-scatto-line bg-scatto-surface shadow-card";
 
@@ -143,6 +144,9 @@ const Provvigioni = () => {
   const [clienteId, setClienteId] = useState<string | "tutti">("tutti");
   const [periodo, setPeriodo] = useState<PeriodoFilter>(params.get("voce")||params.get("soggetto")?{tipo:"tutti"}:{ tipo: "anno", year: now.getFullYear() });
   const [search, setSearch] = useState("");
+  // iPhone: azienda, intestatario e cliente dietro "Filtri"; periodo e ricerca sempre visibili.
+  const [filtriAperti, setFiltriAperti] = useState(false);
+  const filtriProvvAttivi = (aziendaId !== "tutte" ? 1 : 0) + (clienteId !== "tutti" ? 1 : 0) + (subjectFilter !== "all" ? 1 : 0);
   const [statoFilter, setStatoFilter] = useState<"tutte" | "pagata" | "da_pagare" | "scaduta" | "parziale" | "contestazione">("tutte");
   const [sortKey, setSortKey] = useState<SortKey>("data");
   const [sortDir, setSortDir] = useState<"asc" | "desc">("desc");
@@ -364,14 +368,35 @@ const Provvigioni = () => {
         <div className="flex flex-wrap items-center justify-between gap-4">
           <div className="space-y-1">
             <h1 className="font-display text-2xl font-bold tracking-tight text-scatto-ink">Provvigioni</h1>
-            <p className="text-sm text-scatto-muted">Centro di controllo economico — filtra, analizza, gestisci pagamenti</p>
+            <p className="text-sm text-scatto-muted">Guadagni, pagamenti e riconciliazione</p>
           </div>
         </div>
 
         {/* STICKY FILTER BAR */}
         <div className="border-b border-scatto-line pb-4 lg:sticky lg:top-0 lg:z-20 lg:-mx-8 lg:bg-scatto-bg/95 lg:px-8 lg:py-3 lg:backdrop-blur lg:panel:mx-0 lg:panel:px-0">
           <div className="flex flex-wrap items-center gap-3">
-            <div className="flex items-center gap-2 min-w-0 flex-1 basis-full sm:basis-56">
+            <div className="flex w-full items-center gap-2 sm:hidden">
+              <div className="min-w-0 flex-1"><PeriodoSelector value={periodo} onChange={setPeriodo} /></div>
+              <button
+                type="button"
+                onClick={() => setFiltriAperti((v) => !v)}
+                aria-expanded={filtriAperti}
+                className={`flex h-11 shrink-0 items-center gap-2 rounded-lg border px-3 text-sm font-semibold ${
+                  filtriAperti || filtriProvvAttivi > 0
+                    ? "border-scatto-accent/40 bg-scatto-accent/10 text-scatto-accent"
+                    : "border-scatto-line bg-scatto-surface text-scatto-ink"
+                }`}
+              >
+                <SlidersHorizontal className="h-4 w-4" />
+                Filtri
+                {filtriProvvAttivi > 0 && (
+                  <span className="flex h-5 min-w-5 items-center justify-center rounded-full bg-scatto-accent px-1 text-xs font-bold tabular-nums text-primary-foreground">
+                    {filtriProvvAttivi}
+                  </span>
+                )}
+              </button>
+            </div>
+            <div className={`${filtriAperti ? "flex" : "hidden"} items-center gap-2 min-w-0 flex-1 basis-full sm:flex sm:basis-56`}>
               <Building2 className="h-4 w-4 text-scatto-muted shrink-0" />
               <Select value={aziendaId} onValueChange={(v) => setAziendaId(v)}>
                 <SelectTrigger className={provInputCls}>
@@ -386,10 +411,10 @@ const Provvigioni = () => {
               </Select>
             </div>
 
-            <Select value={subjectFilter} onValueChange={setSubjectFilter}><SelectTrigger className="w-full sm:w-56" aria-label="Intestatario provvigioni"><SelectValue/></SelectTrigger><SelectContent><SelectItem value="all">Tutti gli intestatari</SelectItem><SelectItem value="unassigned">Da assegnare</SelectItem>{fiscal.subjects.data?.map(s=><SelectItem key={s.id} value={s.id}>{s.name}</SelectItem>)}</SelectContent></Select>
-            <PeriodoSelector value={periodo} onChange={setPeriodo} />
+            <div className={`${filtriAperti ? "block" : "hidden"} w-full sm:block sm:w-56`}><Select value={subjectFilter} onValueChange={setSubjectFilter}><SelectTrigger className="w-full sm:w-56" aria-label="Intestatario provvigioni"><SelectValue/></SelectTrigger><SelectContent><SelectItem value="all">Tutti gli intestatari</SelectItem><SelectItem value="unassigned">Da assegnare</SelectItem>{fiscal.subjects.data?.map(s=><SelectItem key={s.id} value={s.id}>{s.name}</SelectItem>)}</SelectContent></Select></div>
+            <div className="hidden sm:block"><PeriodoSelector value={periodo} onChange={setPeriodo} /></div>
 
-            <div className="flex items-center gap-2 min-w-0 flex-1 basis-full sm:basis-44">
+            <div className={`${filtriAperti ? "flex" : "hidden"} items-center gap-2 min-w-0 flex-1 basis-full sm:flex sm:basis-44`}>
               <Users className="h-4 w-4 text-scatto-muted shrink-0" />
               <Select value={clienteId} onValueChange={(v) => setClienteId(v)}>
                 <SelectTrigger className={provInputCls}>
@@ -427,18 +452,18 @@ const Provvigioni = () => {
               </span>
             )}
           </header>
-          <div className="grid grid-cols-2 divide-x divide-y divide-scatto-line md:grid-cols-5 md:divide-y-0">
-            <EconomicoCell label="Oggi" value={analytics.contoEconomico.guadagnoOggi} accent="text-scatto-success panel:text-scatto-ink" />
-            <EconomicoCell label="Questo mese" value={analytics.contoEconomico.guadagnoMese} accent="text-scatto-accent panel:text-scatto-ink" big />
+          <div className="grid grid-cols-2 divide-x divide-y divide-scatto-line md:grid-cols-5 md:divide-y-0 [&>*:last-child]:col-span-2 md:[&>*:last-child]:col-span-1">
+            <EconomicoCell label="Oggi" value={analytics.contoEconomico.guadagnoOggi} />
+            <EconomicoCell label="Questo mese" value={analytics.contoEconomico.guadagnoMese} big />
             <EconomicoCell label="Quest'anno" value={analytics.contoEconomico.guadagnoAnno} />
             <EconomicoCell label="Media/giorno" value={analytics.contoEconomico.mediaGiornaliera} accent="text-scatto-muted" />
-            <EconomicoCell label={`Previsione ${format(now, "MMM", { locale: it })}`} value={analytics.contoEconomico.previsioneFineMese} accent="text-scatto-warning panel:text-scatto-muted" />
+            <EconomicoCell label={`Previsione ${format(now, "MMM", { locale: it })}`} value={analytics.contoEconomico.previsioneFineMese} accent="text-scatto-muted" />
           </div>
         </section>
 
         {/* MAIN TABS */}
         <Tabs defaultValue={params.get("voce")?"provvigioni":"overview"} className="space-y-6">
-          <TabsList className="w-full flex-wrap h-auto justify-start gap-1 rounded-xl border border-scatto-line bg-scatto-surface p-1">
+          <TabsList className="scrollbar-none h-auto w-full justify-start gap-1 overflow-x-auto rounded-xl border border-scatto-line bg-scatto-surface p-1 md:flex-wrap">
             <TabsTrigger value="overview" className={provTabCls}><LineChartIcon className="h-4 w-4" />Panoramica</TabsTrigger>
             <TabsTrigger value="provvigioni" className={provTabCls}><Euro className="h-4 w-4" />Provvigioni</TabsTrigger>
             <TabsTrigger value="aziende" className={provTabCls}><Building2 className="h-4 w-4" />Aziende</TabsTrigger>

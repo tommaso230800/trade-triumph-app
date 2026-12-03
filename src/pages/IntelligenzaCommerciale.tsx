@@ -270,7 +270,7 @@ export default function IntelligenzaCommerciale() {
   // Panoramica totals
   // Stessa regola del resto dell'app: annullati e stand-by fuori dal fatturato.
   const totFatturato = data?.ordiniIC.filter((o) => !["annullato", "stand_by"].includes(o.status)).reduce((s, o) => s + (o.totale || 0), 0) || 0;
-  const totOrdini = data?.ordiniIC.length || 0;
+  const totOrdini = data?.ordiniIC.filter((o) => !["annullato", "stand_by"].includes(o.status)).length || 0;
   const totProvvigione = data?.ordiniIC.reduce((s, o) => s + (o.provvigione_prevista || 0), 0) || 0;
   const totClienti = data?.rfm.length || 0;
   const totAnomalie = filteredAnomalies.length;
@@ -319,14 +319,14 @@ export default function IntelligenzaCommerciale() {
         {/* PANORAMICA */}
         <TabsContent value="panoramica" className="space-y-4 mt-4">
           <div className="grid grid-cols-2 md:grid-cols-4 gap-3">
-            <KPI label="Fatturato totale" value={eur(totFatturato)} icon={TrendingUp} />
+            <KPI label="Fatturato · tutto lo storico" value={eur(totFatturato)} icon={TrendingUp} />
             <KPI label="Ordini" value={String(totOrdini)} icon={ShoppingCart} />
             <KPI label="Provvigioni previste" value={eur(totProvvigione)} icon={Wallet} />
             <KPI label="Clienti attivi" value={String(totClienti)} icon={Users} />
             <KPI label="Anomalie prezzo aperte" value={String(totAnomalie)} icon={AlertTriangle} tone={totAnomalie > 0 ? "red" : undefined} />
-            <KPI label="MTD" value={eur(data?.monthSim.fatturato_mtd || 0)} icon={Calculator} />
+            <KPI label="Mese in corso" value={eur(data?.monthSim.fatturato_mtd || 0)} icon={Calculator} />
             <KPI label="Previsione fine mese" value={eur(data?.monthSim.fatturato_previsto || 0)} icon={Target} />
-            <KPI label="YoY mese" value={pct(data?.monthSim.delta_yoy_pct || 0)}
+            <KPI label={`Previsione vs ${new Date().toLocaleDateString("it-IT", { month: "short" })} ${new Date().getFullYear() - 1}`} value={pct(data?.monthSim.delta_yoy_pct || 0)}
               icon={(data?.monthSim.delta_yoy_pct || 0) >= 0 ? TrendingUp : TrendingDown}
               tone={(data?.monthSim.delta_yoy_pct || 0) >= 0 ? "emerald" : "red"} />
           </div>

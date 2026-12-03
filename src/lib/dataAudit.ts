@@ -1,5 +1,6 @@
 import { supabase } from "@/integrations/supabase/client";
 import { integrityReport, isCounted, orderDate, type OrdineLike } from "@/lib/metricsEngine";
+import { formatEuro } from "@/lib/format";
 
 /**
  * Controllo dati della pagina Problematiche.
@@ -26,8 +27,7 @@ export type IssueDraft = {
   link?: string | null;
 };
 
-const eur = (n: number) =>
-  new Intl.NumberFormat("it-IT", { style: "currency", currency: "EUR" }).format(n);
+const eur = (n: number) => formatEuro(n);
 
 const PERIODO_FMT = new Intl.DateTimeFormat("it-IT", { month: "long", year: "numeric" });
 

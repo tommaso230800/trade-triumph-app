@@ -37,6 +37,7 @@ import { Upload, FileText, Trash2, RefreshCw, MoreVertical, ExternalLink, Sparkl
 import { toast } from "sonner";
 import { ConfirmPagamentoDialog } from "./ConfirmPagamentoDialog";
 import { formatEuro as formatEuroShared } from "@/lib/format";
+import { formatEuro as formatEuroIT } from "@/lib/format";
 
 const TIPI_DOC = [
   { v: "principale", l: "Estratto principale" },
@@ -60,8 +61,8 @@ function formatEuro(n?: number | null) {
 }
 function signedEuro(n?: number | null) {
   if (n == null) return "—";
-  const s = new Intl.NumberFormat("it-IT", { style: "currency", currency: "EUR", signDisplay: "exceptZero" }).format(n);
-  return s;
+  const s = formatEuroIT(Math.abs(n));
+  return n > 0 ? `+${s}` : n < 0 ? `−${s}` : s;
 }
 
 const STATUS_CLS: Record<string, string> = {
