@@ -1,7 +1,7 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { FunctionsHttpError } from "@supabase/supabase-js";
+import { FunctionsHttpError, type SupabaseClient } from "@supabase/supabase-js";
 import { supabase } from "@/integrations/supabase/client";
-import type { Database } from "@/integrations/supabase/types";
+import type { Database, Json } from "@/integrations/supabase/types";
 import { useAuth } from "@/hooks/useAuth";
 import { useCurrentMember } from "@/hooks/useAgency";
 import { casellaPersonale } from "@/lib/postaLavoro";
@@ -11,9 +11,40 @@ import { casellaPersonale } from "@/lib/postaLavoro";
  * la funzione server `posta-lavoro`; qui si leggono e se ne aggiorna lo stato.
  * Cache non salvata sul dispositivo (App.tsx).
  */
-export type PostaLavoro = Database["public"]["Tables"]["posta_lavoro"]["Row"];
-export type PostaAllegato = Database["public"]["Tables"]["posta_lavoro_allegati"]["Row"];
-export type PostaStato = Database["public"]["Tables"]["posta_lavoro_stato"]["Row"];
+// Contract from 0039; keep pending tables out of the generated database types.
+export type PostaLavoro = {
+  id: string; user_id: string; casella: string; gmail_id: string;
+  thread_id: string | null; message_id: string | null;
+  mittente_email: string | null; mittente_nome: string | null;
+  destinatari: string | null; oggetto: string | null; anteprima: string | null;
+  corpo: string | null; ricevuta_at: string; categoria: string;
+  riepilogo: string | null; azienda_id: string | null; cliente_id: string | null;
+  ordine_id: string | null; conferma_id: string | null; urgente: boolean;
+  motivo_urgenza: string | null; dati: Json; stato: string;
+  esito: string | null; errore: string | null; letta: boolean;
+  created_at: string; updated_at: string;
+};
+export type PostaAllegato = {
+  id: string; user_id: string; posta_id: string; nome_file: string;
+  mime_type: string | null; dimensione: number | null; storage_path: string | null;
+  saltato_motivo: string | null; created_at: string;
+};
+export type PostaStato = {
+  user_id: string; casella: string; ultimo_controllo: string | null;
+  ultima_ricevuta: string | null; ultimo_esito: string | null;
+  ultimo_errore: string | null; riepilogo_inviato_il: string | null; updated_at: string;
+};
+type PendingTable<Row> = { Row: Row; Insert: Partial<Row>; Update: Partial<Row>; Relationships: [] };
+type WorkMailDatabase = Omit<Database, "public"> & {
+  public: Omit<Database["public"], "Tables"> & {
+    Tables: Database["public"]["Tables"] & {
+      posta_lavoro: PendingTable<PostaLavoro>;
+      posta_lavoro_allegati: PendingTable<PostaAllegato>;
+      posta_lavoro_stato: PendingTable<PostaStato>;
+    };
+  };
+};
+const workMailClient = supabase as unknown as SupabaseClient<WorkMailDatabase>;
 
 const KEY = ["posta_lavoro"] as const;
 
@@ -30,10 +61,11 @@ export function usePostaLavoro(enabled = true) {
     queryKey: [...KEY, "elenco", user?.id],
     enabled: enabled && !!user,
     queryFn: async () => {
-      const { data, error } = await supabase
+      if (!user) throw new Error("Accedi per leggere la posta.");
+      const { data, error } = await workMailClient
         .from("posta_lavoro")
         .select("*")
-        .eq("user_id", user!.id)
+        .eq("user_id", user.id)
         .order("ricevuta_at", { ascending: false })
         .limit(300);
       if (error) throw error;
@@ -48,7 +80,8 @@ export function usePostaStato(enabled = true) {
     queryKey: [...KEY, "stato", user?.id],
     enabled: enabled && !!user,
     queryFn: async () => {
-      const { data, error } = await supabase.from("posta_lavoro_stato").select("*").eq("user_id", user!.id).maybeSingle();
+      if (!user) throw new Error("Accedi per leggere la posta.");
+      const { data, error } = await workMailClient.from("posta_lavoro_stato").select("*").eq("user_id", user.id).maybeSingle();
       if (error) throw error;
       return (data ?? null) as PostaStato | null;
     },
@@ -60,7 +93,8 @@ export function usePostaAllegati(postaId: string | null) {
     queryKey: [...KEY, "allegati", postaId],
     enabled: !!postaId,
     queryFn: async () => {
-      const { data, error } = await supabase.from("posta_lavoro_allegati").select("*").eq("posta_id", postaId!).order("created_at");
+      if (!postaId) return [];
+      const { data, error } = await workMailClient.from("posta_lavoro_allegati").select("*").eq("posta_id", postaId).order("created_at");
       if (error) throw error;
       return data as PostaAllegato[];
     },
@@ -109,7 +143,7 @@ export function useAggiornaPosta() {
   const qc = useQueryClient();
   return useMutation({
     mutationFn: async ({ id, ...patch }: { id: string } & Partial<Pick<PostaLavoro, "stato" | "azienda_id" | "cliente_id" | "ordine_id" | "letta" | "esito" | "categoria">>) => {
-      const { error } = await supabase.from("posta_lavoro").update(patch).eq("id", id);
+      const { error } = await workMailClient.from("posta_lavoro").update(patch).eq("id", id);
       if (error) throw error;
     },
     onSettled: () => qc.invalidateQueries({ queryKey: KEY }),
