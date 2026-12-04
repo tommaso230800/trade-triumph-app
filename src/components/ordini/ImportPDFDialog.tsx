@@ -1,4 +1,4 @@
-import { useState, useRef } from "react";
+import { useEffect, useState, useRef } from "react";
 import {
   Dialog,
   DialogContent,
@@ -108,6 +108,11 @@ interface ImportPDFDialogProps {
    * già compilato con i dati letti dall'AI, da rivedere e correggere.
    */
   onReview?: (prefill: OrdinePrefill) => void;
+  /** Documento già scelto (es. allegato di un'email): la lettura parte all'apertura. */
+  initialFile?: File | null;
+  /** Cliente/azienda già noti: usati se il documento non li indica. */
+  initialClienteId?: string | null;
+  initialAziendaId?: string | null;
 }
 
 const formatCurrency = (value: number) =>
@@ -122,6 +127,9 @@ export function ImportPDFDialog({
   onImportComplete,
   onProductsCreated,
   onReview,
+  initialFile,
+  initialClienteId,
+  initialAziendaId,
 }: ImportPDFDialogProps) {
   const [isLoading, setIsLoading] = useState(false);
   const [isCreatingProducts, setIsCreatingProducts] = useState(false);
@@ -151,7 +159,25 @@ export function ImportPDFDialog({
   const handleFileChange = async (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
     if (!file) return;
+    await elaboraFile(file);
+  };
 
+  // File già scelto altrove (posta di lavoro): parte da solo, una volta per apertura.
+  const avviatoDaIniziale = useRef<File | null>(null);
+  useEffect(() => {
+    if (!open || !initialFile || avviatoDaIniziale.current === initialFile) return;
+    avviatoDaIniziale.current = initialFile;
+    void elaboraFile(initialFile);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [open, initialFile]);
+  useEffect(() => {
+    if (!parsedData) return;
+    if (initialClienteId && !selectedCliente) setSelectedCliente(initialClienteId);
+    if (initialAziendaId && !selectedAzienda) setSelectedAzienda(initialAziendaId);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [parsedData]);
+
+  const elaboraFile = async (file: File) => {
     const name = file.name.toLowerCase();
     const isPdf = file.type === "application/pdf" || name.endsWith(".pdf");
     const isExcel =

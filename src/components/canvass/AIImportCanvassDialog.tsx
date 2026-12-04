@@ -1,4 +1,4 @@
-import { useMemo, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogDescription, DialogFooter } from "@/components/ui/dialog";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -55,6 +55,10 @@ interface Riga {
 interface Props {
   open: boolean;
   onOpenChange: (v: boolean) => void;
+  /** Precompilazione (es. dalla posta di lavoro): azienda, file allegato o testo dell'email. */
+  initialAziendaId?: string | null;
+  initialFile?: File | null;
+  initialText?: string | null;
 }
 
 const TIPOLOGIA_LABELS: Record<Tipologia, string> = {
@@ -81,7 +85,7 @@ function tipologiaToCanvass(t: Tipologia): "sconto_percentuale" | "prezzo_fisso"
   return "premio_fine_anno";
 }
 
-export function AIImportCanvassDialog({ open, onOpenChange }: Props) {
+export function AIImportCanvassDialog({ open, onOpenChange, initialAziendaId, initialFile, initialText }: Props) {
   const { data: aziende = [] } = useAziende();
   const { data: clienti = [] } = useClienti();
   const { data: prodottiAll = [] } = useProdotti();
@@ -102,6 +106,13 @@ export function AIImportCanvassDialog({ open, onOpenChange }: Props) {
     data_fine: "",
   });
   const fileInputRef = useRef<HTMLInputElement>(null);
+
+  useEffect(() => {
+    if (!open) return;
+    if (initialAziendaId) setAziendaId(initialAziendaId);
+    if (initialFile) { setInputMode("file"); setFile(initialFile); }
+    else if (initialText) { setInputMode("text"); setText(initialText); }
+  }, [open, initialAziendaId, initialFile, initialText]);
 
   const prodottiAzienda = useMemo(
     () => prodottiAll.filter((p) => p.azienda_id === aziendaId),

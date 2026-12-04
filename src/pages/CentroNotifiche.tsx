@@ -1,6 +1,6 @@
 import { useMemo, useState } from "react";
 import { useNavigate } from "react-router-dom";
-import { Bell, BellRing, CheckCheck, PackagePlus, Send, Clock, FlaskConical, Inbox } from "lucide-react";
+import { Bell, BellRing, CheckCheck, PackagePlus, Send, Clock, FlaskConical, Inbox, Mail } from "lucide-react";
 import { toast } from "sonner";
 import { MainLayout } from "@/components/layout/MainLayout";
 import { Button } from "@/components/ui/button";
@@ -11,6 +11,7 @@ import { DeviceSection } from "@/components/notifiche/DeviceSection";
 import {
   CATEGORIE_PREFERENZE, useMarkRead, useNotifiche, usePreferenze, useSetPreferenza, type Notifica,
 } from "@/hooks/useNotifiche";
+import { usePostaLavoroAbilitata } from "@/hooks/usePostaLavoro";
 import { cn } from "@/lib/utils";
 
 type Filtro = "tutte" | "non_lette" | "nuovo_ordine" | "ordine_inviato" | "riordino" | "promemoria";
@@ -23,12 +24,13 @@ const FILTRI: Array<{ id: Filtro; label: string }> = [
   { id: "promemoria", label: "Promemoria" },
 ];
 
-const ICONS = { nuovo_ordine: PackagePlus, ordine_inviato: Send, riordino: Clock, promemoria: BellRing, test: FlaskConical } as const;
+const ICONS = { nuovo_ordine: PackagePlus, ordine_inviato: Send, riordino: Clock, promemoria: BellRing, posta: Mail, test: FlaskConical } as const;
 const TONE = {
   nuovo_ordine: "bg-success/10 text-success",
   ordine_inviato: "bg-info/10 text-info",
   riordino: "bg-warning/10 text-warning",
   promemoria: "bg-info/10 text-info",
+  posta: "bg-info/10 text-info",
   test: "bg-muted text-muted-foreground",
 } as const;
 
@@ -84,6 +86,8 @@ function NotificaRow({ n, onOpen }: { n: Notifica; onOpen: (n: Notifica) => void
 function Preferenze() {
   const { data: prefs, isLoading } = usePreferenze();
   const setPref = useSetPreferenza();
+  const { abilitata: postaAbilitata } = usePostaLavoroAbilitata();
+  const categorie = CATEGORIE_PREFERENZE.filter((c) => !c.soloPosta || postaAbilitata);
   return (
     <section className="space-y-4" aria-labelledby="pref-title">
       <div>
@@ -91,7 +95,7 @@ function Preferenze() {
         <p className="text-xs text-muted-foreground">Le categorie disattivate non generano nuovi avvisi per il tuo profilo. Gli altri utenti non cambiano.</p>
       </div>
       <ul className="divide-y rounded-xl border bg-card shadow-card">
-        {CATEGORIE_PREFERENZE.map((c) => (
+        {categorie.map((c) => (
           <li key={c.id} className="flex min-h-14 items-center justify-between gap-4 p-4">
             <label htmlFor={`pref-${c.id}`} className="min-w-0 cursor-pointer">
               <span className="block text-sm font-medium">{c.label}</span>

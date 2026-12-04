@@ -15,6 +15,7 @@ import {
   Brain,
   Repeat,
   BellRing,
+  Mail,
   Gauge,
   Activity,
   FileText,
@@ -28,6 +29,7 @@ import { Button } from "@/components/ui/button";
 import { useMemo, useState } from "react";
 import { supabase } from "@/integrations/supabase/client";
 import { useAziende } from "@/hooks/useAziende";
+import { usePostaLavoroAbilitata } from "@/hooks/usePostaLavoro";
 import agencyLogo from "@/assets/agency-logo.jpg";
 import {
   Collapsible,
@@ -91,6 +93,7 @@ export function Sidebar({ mobileOpen, onMobileOpenChange }: SidebarProps) {
   const navigate = useNavigate();
   const [openMenus, setOpenMenus] = useState<string[]>([]);
   const { data: aziende } = useAziende();
+  const { abilitata: postaAbilitata } = usePostaLavoroAbilitata();
 
   // Analytics ha una sottopagina per ogni azienda: l'elenco è generato dal
   // database, quindi ogni nuova azienda compare qui automaticamente.
@@ -99,10 +102,13 @@ export function Sidebar({ mobileOpen, onMobileOpenChange }: SidebarProps) {
       .slice()
       .sort((a, b) => a.nome.localeCompare(b.nome))
       .map((a) => ({ name: a.nome, href: `/analytics/azienda/${a.id}` }));
-    return baseNavigation.map((item) =>
+    const items = baseNavigation.map((item) =>
       item.href === "/analytics" && children.length > 0 ? { ...item, children } : item
     );
-  }, [aziende]);
+    // Posta di lavoro: solo per il profilo con la casella collegata.
+    if (postaAbilitata) items.splice(items.findIndex((i) => i.href === "/promemoria") + 1, 0, { name: "Posta di lavoro", short: "Posta", href: "/posta", icon: Mail });
+    return items;
+  }, [aziende, postaAbilitata]);
 
 
   const closeMobile = () => onMobileOpenChange(false);
