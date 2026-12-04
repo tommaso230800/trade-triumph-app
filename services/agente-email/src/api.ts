@@ -10,7 +10,7 @@ import { config } from "./config.ts";
 import { Crm, abbina, eTitolare, leggiComeUtente, utenteDaJwt } from "./crm.ts";
 import { impostazioni, leggiFile, sql } from "./db.ts";
 import { ambiente, analizzaGrezzo, giro, guasti, registra } from "./motore.ts";
-import { ultimi } from "./sorgenti/imap.ts";
+import { descriviErroreImap, ultimi } from "./sorgenti/imap.ts";
 import type { Analisi } from "./analisi/piano.ts";
 
 class Errore extends Error {
@@ -105,7 +105,13 @@ async function stato() {
     anticipo_giorni: imp.anticipo_giorni,
     intervallo_minuti: config.intervalloMinuti,
     demo: config.demo,
-    caselle: caselle.map((c) => ({ ...c, nome: config.caselle.find((x) => x.indirizzo === c.indirizzo)?.nome ?? c.indirizzo, password_presente: !!config.caselle.find((x) => x.indirizzo === c.indirizzo)?.password })),
+    caselle: caselle.map((c) => {
+      const conf = config.caselle.find((x) => x.indirizzo === c.indirizzo);
+      const pw = !!conf?.password;
+      // Lo stato salvato cambia solo al giro di lettura: qui si allinea subito alla password presente o tolta.
+      const st = !pw ? "non_collegata" : c.stato === "non_collegata" ? "pronta" : c.stato;
+      return { ...c, stato: st, nome: conf?.nome ?? c.indirizzo, password_presente: pw };
+    }),
     conteggi,
   };
 }
@@ -255,7 +261,13 @@ async function instrada(req: http.IncomingMessage, res: http.ServerResponse, h: 
     if (typeof b.casella === "string") {
       const conf = config.caselle.find((c) => c.indirizzo === b.casella);
       if (!conf?.password) throw new Errore(409, `Manca la password per le app di ${String(b.casella)}`);
-      for (const m of await ultimi(conf, Math.min(20, Number(b.n ?? 10) || 10))) sorgenti.push({ nome: `${conf.indirizzo} · UID ${m.uid}`, raw: m.raw, ricevuta: m.ricevuta });
+      let messaggi: Awaited<ReturnType<typeof ultimi>>;
+      try {
+        messaggi = await ultimi(conf, Math.min(20, Number(b.n ?? 10) || 10));
+      } catch (e) {
+        throw new Errore(502, descriviErroreImap(e));
+      }
+      for (const m of messaggi) sorgenti.push({ nome: `${conf.indirizzo} · UID ${m.uid}`, raw: m.raw, ricevuta: m.ricevuta });
     }
     const out = [];
     for (const s of sorgenti) {

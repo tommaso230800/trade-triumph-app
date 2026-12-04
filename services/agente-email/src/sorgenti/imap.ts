@@ -6,6 +6,26 @@
 import { ImapFlow } from "imapflow";
 import { config, type ConfigCasella } from "../config.ts";
 
+type ErroreImap = Error & { authenticationFailed?: boolean; responseText?: string; serverResponseCode?: string; code?: string };
+
+/** Errore IMAP in italiano, con il motivo dato da Gmail (mai il comando inviato: contiene la password). */
+export function descriviErroreImap(err: unknown): string {
+  const e = err as ErroreImap;
+  const testo = `${e.message ?? ""} ${e.responseText ?? ""} ${e.serverResponseCode ?? ""}`;
+  if (/Application-specific password required/i.test(testo)) {
+    return "Gmail chiede una password per le app (16 lettere), non la password dell'account: creala e aggiornala su Railway";
+  }
+  if (/WEBALERT|web browser|ALERT/i.test(testo)) {
+    return `Google ha bloccato l'accesso: entra in Gmail dal browser, conferma l'avviso di sicurezza e riprova (${(e.responseText ?? "").slice(0, 120)})`;
+  }
+  if (/IMAP.*(disabled|not enabled)/i.test(testo)) return "In Gmail l'accesso IMAP è disattivato: attivalo in Impostazioni → Inoltro e POP/IMAP";
+  if (e.authenticationFailed || /AUTHENTICATIONFAILED|Invalid credentials/i.test(testo)) {
+    return "Gmail ha rifiutato l'accesso: rigenera la password per le app e aggiornala su Railway";
+  }
+  if (/ENOTFOUND|ECONNREFUSED|ETIMEDOUT|ECONNRESET|timeout/i.test(`${testo} ${e.code ?? ""}`)) return "Gmail non raggiungibile, nuovo tentativo al prossimo giro";
+  return `Lettura non riuscita: ${`${e.message ?? ""}${e.responseText ? ` — ${e.responseText}` : ""}`.slice(0, 200)}`;
+}
+
 export type MessaggioGrezzo = { uid: number; ricevuta: Date; raw: Buffer };
 
 function client(c: ConfigCasella) {

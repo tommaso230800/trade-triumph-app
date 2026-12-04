@@ -14,7 +14,7 @@ import { Crm } from "./crm.ts";
 import { impostazioni, salvaFile, sql, leggiFile, type Impostazioni } from "./db.ts";
 import { leggiMessaggio } from "./analisi/mime.ts";
 import { pianifica, type Analisi, type Correzioni } from "./analisi/piano.ts";
-import { leggiNuovi } from "./sorgenti/imap.ts";
+import { descriviErroreImap, leggiNuovi } from "./sorgenti/imap.ts";
 import type { Contesto, Messaggio } from "./tipi.ts";
 
 const ATTESE_MINUTI = [1, 5, 15, 60, 180, 720];
@@ -95,14 +95,6 @@ export async function acquisisci(c: ConfigCasella): Promise<{ nuovi: number; sal
     await riservata`select pg_advisory_unlock(hashtext(${"agente-email:casella:" + c.indirizzo}))`;
     riservata.release();
   }
-}
-
-function descriviErroreImap(e: Error & { authenticationFailed?: boolean; responseText?: string }): string {
-  if (e.authenticationFailed || /AUTHENTICATIONFAILED|Invalid credentials/i.test(`${e.message} ${e.responseText ?? ""}`)) {
-    return "Gmail ha rifiutato l'accesso: rigenera la password per le app e aggiornala su Railway";
-  }
-  if (/ENOTFOUND|ECONNREFUSED|ETIMEDOUT|timeout/i.test(e.message)) return "Gmail non raggiungibile, nuovo tentativo al prossimo giro";
-  return `Lettura non riuscita: ${e.message.slice(0, 160)}`;
 }
 
 // ── Elaborazione ─────────────────────────────────────────────────────────────
