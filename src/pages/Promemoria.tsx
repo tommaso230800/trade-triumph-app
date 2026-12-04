@@ -22,6 +22,7 @@ import {
 } from "@/components/ui/dialog";
 import { cn } from "@/lib/utils";
 import { useClienti } from "@/hooks/useClienti";
+import { useFontiEmail } from "@/hooks/useAgenteEmail";
 import {
   type Promemoria,
   useCreatePromemoria,
@@ -35,6 +36,7 @@ import {
   type GruppoPromemoria,
   RINVII,
   dataRinvio,
+  etichettaScadenza,
   gruppoDi,
   quandoLabel,
   toLocalInput,
@@ -98,6 +100,22 @@ export default function PromemoriaPage() {
   }, [data]);
 
   const daFare = (data ?? []).filter((p) => p.stato !== "fatto").length;
+
+  // Origine "Da email" (solo promemoria creati dall'agente).
+  const fonti = useFontiEmail("promemoria_id", (data ?? []).map((p) => p.id));
+  const fontePer = useMemo(() => new Map((fonti.data ?? []).map((f) => [f.promemoria_id!, f])), [fonti.data]);
+
+  // Dal tocco sulla notifica: /promemoria?id=… apre direttamente quel promemoria.
+  const idAperto = searchParams.get("id");
+  useEffect(() => {
+    if (!idAperto || !data) return;
+    const p = data.find((x) => x.id === idAperto);
+    if (p) apriModifica(p);
+    const next = new URLSearchParams(searchParams);
+    next.delete("id");
+    setSearchParams(next, { replace: true });
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [idAperto, data]);
 
   const salva = async () => {
     if (!form || !form.titolo.trim() || !form.quando) return;
@@ -169,8 +187,10 @@ export default function PromemoriaPage() {
 
   const Riga = ({ p }: { p: Promemoria }) => {
     const fatto = p.stato === "fatto";
-    const scaduto = !fatto && new Date(p.data_promemoria).getTime() < Date.now();
+    const scaduto = !fatto && gruppoDi(p) === "scaduti";
     const clienteNome = p.cliente_id ? clientiById.get(p.cliente_id) : undefined;
+    const scadenza = etichettaScadenza(p);
+    const fonte = fontePer.get(p.id);
     return (
       <li className="flex items-start gap-1 py-1 pl-1 pr-2">
         {fatto ? (
@@ -197,8 +217,9 @@ export default function PromemoriaPage() {
           </p>
           <p className="mt-0.5 flex flex-wrap items-center gap-x-2 gap-y-1 text-xs text-muted-foreground">
             <span className={cn("tabular-nums", scaduto && "font-medium text-destructive")}>
-              {quandoLabel(p.data_promemoria)}
+              {scadenza ?? quandoLabel(p.data_promemoria)}
             </span>
+            {fonte && <span>Da email{fonte.email_data ? ` · ${new Date(fonte.email_data).toLocaleDateString("it-IT", { day: "numeric", month: "short" })}` : ""}</span>}
             {clienteNome && (
               <span className="inline-flex min-w-0 items-center gap-1">
                 <User className="h-3 w-3 shrink-0" />

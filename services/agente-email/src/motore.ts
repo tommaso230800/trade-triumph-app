@@ -1,0 +1,244 @@
+// Il ciclo dell'agente:
+//   1. acquisisci: per ogni casella (una alla volta, lock su database) legge i
+//      messaggi nuovi e li salva; il cursore avanza nella STESSA transazione in
+//      cui il messaggio è salvato, quindi un riavvio riprende dal punto giusto.
+//   2. elabora: prende un messaggio alla volta con lease (FOR UPDATE SKIP
+//      LOCKED), lo analizza e registra le azioni (outbox); un errore rimanda
+//      solo quel messaggio, con attese crescenti, senza fermare gli altri.
+//   3. applica: ogni azione va al CRM con una chiave univoca; se il worker si
+//      ferma a metà, la ripetizione restituisce ciò che esiste già.
+
+import { createHash } from "node:crypto";
+import { config, type ConfigCasella } from "./config.ts";
+import { Crm } from "./crm.ts";
+import { impostazioni, salvaFile, sql, leggiFile, type Impostazioni } from "./db.ts";
+import { leggiMessaggio } from "./analisi/mime.ts";
+import { pianifica, type Analisi, type Correzioni } from "./analisi/piano.ts";
+import { descriviErroreImap, leggiNuovi } from "./sorgenti/imap.ts";
+import type { Contesto, Messaggio } from "./tipi.ts";
+
+const ATTESE_MINUTI = [1, 5, 15, 60, 180, 720];
+
+/** Solo per il collaudo del riavvio (caso 9): il processo si ferma dopo aver scritto nel CRM e prima di segnarlo. */
+export const guasti = { fermaDopoApplica: false };
+
+function log(...a: unknown[]) {
+  console.log(new Date().toISOString(), ...a);
+}
+
+function messageIdDaGrezzo(raw: Buffer): string {
+  const testa = raw.subarray(0, Math.min(raw.length, 64 * 1024)).toString("latin1").split(/\r?\n\r?\n/)[0];
+  const m = /^message-id:\s*(<[^>\r\n]+>|[^\s\r\n]+)/im.exec(testa.replace(/\r?\n[ \t]+/g, " "));
+  return m ? m[1].trim() : `<sha-${createHash("sha256").update(raw).digest("hex").slice(0, 32)}@senza-id>`;
+}
+
+/** Salva un messaggio grezzo (o solo l'avanzamento del cursore) in una transazione. */
+export async function registra(casella: string, uidvalidity: bigint, uid: number, ricevuta: Date, raw: Buffer, lotto: string | null = null): Promise<"nuovo" | "duplicato" | "gia" | "saltato"> {
+  return sql.begin(async (tx) => {
+    let esito: "nuovo" | "duplicato" | "gia" | "saltato" = "saltato";
+    if (raw.length) {
+      const sha = createHash("sha256").update(raw).digest("hex");
+      const mid = messageIdDaGrezzo(raw);
+      await salvaFile(tx, sha, "message/rfc822", raw);
+      // Stessa mail già ricevuta (altra casella, inoltro identico, seconda lettura).
+      const [prima] = await tx<{ id: bigint }[]>`select id from agente.messaggi where message_id = ${mid} and stato <> 'duplicato' and (casella, uidvalidity, uid) <> (${casella}, ${uidvalidity}, ${uid}) order by id limit 1`;
+      const r = await tx`
+        insert into agente.messaggi (casella, uidvalidity, uid, message_id, ricevuta, raw_sha, stato, duplicato_di, lotto)
+        values (${casella}, ${uidvalidity}, ${uid}, ${mid}, ${ricevuta}, ${sha}, ${prima ? "duplicato" : "in_coda"}, ${prima?.id ?? null}, ${lotto})
+        on conflict (casella, uidvalidity, uid) do nothing returning id`;
+      esito = r.length === 0 ? "gia" : prima ? "duplicato" : "nuovo";
+    }
+    if (casella !== "prova") {
+      await tx`update agente.caselle set uidvalidity = ${uidvalidity},
+        ultimo_uid = case when uidvalidity is distinct from ${uidvalidity} then ${uid} else greatest(ultimo_uid, ${uid}) end,
+        aggiornato_at = now() where indirizzo = ${casella}`;
+    }
+    return esito;
+  });
+}
+
+/** Lettura di una casella, con lock: due esecuzioni sovrapposte non leggono due volte. */
+export async function acquisisci(c: ConfigCasella): Promise<{ nuovi: number; saltata?: string }> {
+  const [stato] = await sql<{ attiva: boolean; uidvalidity: bigint | null; ultimo_uid: bigint; lettura_dal: Date | null }[]>`select attiva, uidvalidity, ultimo_uid, lettura_dal from agente.caselle where indirizzo = ${c.indirizzo}`;
+  if (!c.password) {
+    await sql`update agente.caselle set stato = 'non_collegata', prossima_esecuzione = null where indirizzo = ${c.indirizzo}`;
+    return { nuovi: 0, saltata: "password per le app mancante" };
+  }
+  if (!stato?.attiva) {
+    await sql`update agente.caselle set stato = 'pronta', prossima_esecuzione = null where indirizzo = ${c.indirizzo}`;
+    return { nuovi: 0, saltata: "casella non attivata" };
+  }
+  const riservata = await sql.reserve();
+  const [{ ok }] = await riservata<{ ok: boolean }[]>`select pg_try_advisory_lock(hashtext(${"agente-email:casella:" + c.indirizzo})) as ok`;
+  if (!ok) {
+    riservata.release();
+    return { nuovi: 0, saltata: "lettura già in corso" };
+  }
+  const [es] = await sql<{ id: bigint }[]>`insert into agente.esecuzioni (casella) values (${c.indirizzo}) returning id`;
+  try {
+    const dal = stato.lettura_dal ?? new Date();
+    if (!stato.lettura_dal) await sql`update agente.caselle set lettura_dal = ${dal} where indirizzo = ${c.indirizzo}`;
+    let nuovi = 0;
+    await leggiNuovi(c, { uidvalidity: stato.uidvalidity, ultimoUid: stato.ultimo_uid, dal }, async (m, uv) => {
+      if ((await registra(c.indirizzo, uv, m.uid, m.ricevuta, m.raw)) === "nuovo") nuovi++;
+    });
+    await sql`update agente.caselle set stato = 'attiva', ultimo_ok = now(), prossima_esecuzione = now() + ${config.intervalloMinuti + " minutes"}::interval where indirizzo = ${c.indirizzo}`;
+    await sql`update agente.esecuzioni set finita = now(), nuovi = ${nuovi} where id = ${es.id}`;
+    return { nuovi };
+  } catch (e) {
+    const msg = descriviErroreImap(e as Error);
+    await sql`update agente.caselle set stato = 'errore', ultimo_errore = ${msg}, ultimo_errore_at = now(), prossima_esecuzione = now() + ${config.intervalloMinuti + " minutes"}::interval where indirizzo = ${c.indirizzo}`;
+    await sql`update agente.esecuzioni set finita = now(), errore = ${msg} where id = ${es.id}`;
+    log("lettura", c.indirizzo, msg);
+    return { nuovi: 0 };
+  } finally {
+    await riservata`select pg_advisory_unlock(hashtext(${"agente-email:casella:" + c.indirizzo}))`;
+    riservata.release();
+  }
+}
+
+// ── Elaborazione ─────────────────────────────────────────────────────────────
+
+type RigaMessaggio = { id: bigint; casella: string; raw_sha: string | null; ricevuta: Date; correzioni: Correzioni; lotto: string | null; tentativi: number };
+
+async function prendiMessaggio(soloProva: boolean): Promise<RigaMessaggio | null> {
+  const [m] = await sql<RigaMessaggio[]>`
+    update agente.messaggi m set stato = 'in_lavoro', lease_fino = now() + ${config.leaseSecondi + " seconds"}::interval,
+      tentativi = m.tentativi + 1, aggiornato_at = now()
+    where m.id = (
+      select id from agente.messaggi
+      where ((stato in ('in_coda','errore') and prossimo_tentativo <= now() and tentativi < ${config.maxTentativi})
+         or (stato = 'in_lavoro' and lease_fino < now()))
+      ${soloProva ? sql`and lotto is not null` : sql``}
+      order by ricevuta, id
+      for update skip locked
+      limit 1)
+    returning m.id, m.casella, m.raw_sha, m.ricevuta, m.correzioni, m.lotto, m.tentativi`;
+  return m ?? null;
+}
+
+export type Ambiente = { imp: Impostazioni; crm: Crm; ctx: Contesto };
+
+export async function ambiente(): Promise<Ambiente | null> {
+  const imp = await impostazioni();
+  if (!imp.crm_token || !imp.titolare_id) return null;
+  const crm = new Crm(imp.crm_token);
+  return { imp, crm, ctx: await crm.contesto() };
+}
+
+export async function analizzaGrezzo(raw: Buffer, ricevuta: Date, amb: Ambiente, lotto: string | null, correzioni: Correzioni = {}): Promise<{ msg: Messaggio; analisi: Analisi }> {
+  const msg = await leggiMessaggio(raw, ricevuta);
+  const analisi = await pianifica(msg, amb.ctx, amb.crm, {
+    caselle: config.caselle.map((c) => c.indirizzo),
+    preferenze: { ora: amb.imp.ora_richiamo, anticipoGiorni: amb.imp.anticipo_giorni },
+    lotto,
+    correzioni,
+  });
+  return { msg, analisi };
+}
+
+/** Analisi da conservare: niente payload CRM (stanno nelle azioni). */
+function analisiDaSalvare(a: Analisi) {
+  return { ...a, azioni: a.azioni.map(({ crm: _crm, ...x }) => x) };
+}
+
+export async function elaboraUno(m: RigaMessaggio, amb: Ambiente): Promise<void> {
+  try {
+    const file = m.raw_sha ? await leggiFile(m.raw_sha) : null;
+    if (!file) throw new Error("Messaggio originale non più disponibile");
+    const { msg, analisi } = await analizzaGrezzo(file.contenuto, m.ricevuta, amb, m.lotto, m.correzioni);
+    const simula = amb.imp.modalita_prova && !m.lotto;
+    const chiavi = analisi.azioni.map((a) => a.chiave);
+    await sql.begin(async (tx) => {
+      for (const az of analisi.azioni) {
+        const all = az.allegato != null ? msg.allegati[az.allegato] : null;
+        if (all) await salvaFile(tx, all.sha256, all.mime, all.contenuto);
+        const stato = az.soloCoda || !az.crm ? "in_coda" : simula ? "simulata" : "da_applicare";
+        await tx`
+          insert into agente.azioni (chiave, messaggio_id, tipo, titolo, dove, stato, da_verificare, correggibile, candidati, payload, allegato_sha, lotto)
+          values (${az.chiave}, ${m.id}, ${az.tipo}, ${az.titolo}, ${az.dove}, ${stato}, ${az.daVerificare}, ${az.correggibile}, ${az.candidati ? sql.json(az.candidati) : null}, ${az.crm ? sql.json(az.crm as never) : null}, ${all?.sha256 ?? null}, ${m.lotto})
+          on conflict (chiave) do update set
+            titolo = excluded.titolo, dove = excluded.dove, stato = excluded.stato, da_verificare = excluded.da_verificare,
+            correggibile = excluded.correggibile, candidati = excluded.candidati, payload = excluded.payload,
+            allegato_sha = excluded.allegato_sha, errore = null
+          where agente.azioni.messaggio_id = excluded.messaggio_id and agente.azioni.stato in ('da_applicare','in_coda','simulata','errore')`;
+      }
+      // Dopo una correzione: le proposte precedenti non più valide escono dalla coda.
+      await tx`delete from agente.azioni where messaggio_id = ${m.id} and stato in ('da_applicare','in_coda','simulata','errore') and not (chiave = any(${chiavi}))`;
+      await tx`update agente.messaggi set analisi = ${sql.json(analisiDaSalvare(analisi) as never)}, categoria = ${analisi.categoria},
+        mittente = ${analisi.mittenteEffettivo ?? analisi.mittente}, oggetto = ${msg.oggetto.slice(0, 300)}, aggiornato_at = now() where id = ${m.id}`;
+    });
+    await applicaAzioni(amb.crm, m.id);
+    const [{ n }] = await sql<{ n: number }[]>`select count(*)::int as n from agente.azioni where messaggio_id = ${m.id} and stato = 'errore'`;
+    if (n > 0) throw new Error(`${n} azion${n === 1 ? "e" : "i"} non applicat${n === 1 ? "a" : "e"} al CRM`);
+    await sql`update agente.messaggi set stato = 'fatto', errore = null, lease_fino = null, aggiornato_at = now() where id = ${m.id}`;
+    // Posta personale e pubblicità: non si conserva il contenuto.
+    if (analisi.categoria === "personale" || analisi.categoria === "pubblicita") await scartaContenuto(m.id);
+  } catch (e) {
+    const attesa = ATTESE_MINUTI[Math.min(m.tentativi - 1, ATTESE_MINUTI.length - 1)];
+    const msg = (e as Error).message.slice(0, 300);
+    log("elaborazione", String(m.id), msg);
+    await sql`update agente.messaggi set stato = 'errore', errore = ${msg}, lease_fino = null,
+      prossimo_tentativo = now() + ${attesa + " minutes"}::interval, aggiornato_at = now() where id = ${m.id}`;
+  }
+}
+
+async function scartaContenuto(id: bigint) {
+  await sql.begin(async (tx) => {
+    const [r] = await tx<{ raw_sha: string | null }[]>`select raw_sha from agente.messaggi where id = ${id} for update`;
+    await tx`update agente.messaggi set raw_sha = null where id = ${id}`;
+    if (r?.raw_sha) await tx`delete from agente.file f where f.sha256 = ${r.raw_sha} and not exists (select 1 from agente.messaggi where raw_sha = f.sha256) and not exists (select 1 from agente.azioni where allegato_sha = f.sha256)`;
+  });
+}
+
+export async function applicaAzioni(crm: Crm, messaggioId?: bigint, soloProva = false) {
+  const azioni = await sql<{ chiave: string; payload: Record<string, unknown> }[]>`
+    select chiave, payload from agente.azioni
+    where (stato = 'da_applicare' or (stato = 'errore' and tentativi < ${config.maxTentativi})) and payload is not null
+      ${messaggioId != null ? sql`and messaggio_id = ${messaggioId}` : sql``}
+      ${soloProva ? sql`and lotto is not null` : sql``}
+    order by creato_at, chiave`;
+  for (const a of azioni) {
+    try {
+      const risultato = await crm.applica(a.payload);
+      if (guasti.fermaDopoApplica) {
+        log("riavvio simulato: arresto dopo la scrittura nel CRM e prima della registrazione locale", a.chiave);
+        process.exit(75);
+      }
+      await sql`update agente.azioni set stato = 'applicata', risultato = ${sql.json(risultato as never)}, applicata_at = now(), errore = null where chiave = ${a.chiave}`;
+    } catch (e) {
+      await sql`update agente.azioni set stato = 'errore', tentativi = tentativi + 1, errore = ${(e as Error).message.slice(0, 300)} where chiave = ${a.chiave}`;
+    }
+  }
+}
+
+let inCorso = false;
+
+/** Un giro completo: letture dovute, poi la coda dei messaggi. */
+export async function giro(opz: { forza?: boolean } = {}): Promise<void> {
+  if (inCorso) return;
+  inCorso = true;
+  try {
+    const imp = await impostazioni();
+    if (!imp.in_pausa) {
+      const dovute = await sql<{ indirizzo: string }[]>`select indirizzo from agente.caselle where ${opz.forza ?? false} or prossima_esecuzione is null or prossima_esecuzione <= now()`;
+      for (const c of config.caselle) {
+        if (dovute.some((d) => d.indirizzo === c.indirizzo)) await acquisisci(c);
+      }
+    }
+    // Lotti di prova: si elaborano anche in pausa (non toccano Gmail).
+    const amb = await ambiente().catch((e) => {
+      log("contesto CRM non disponibile", (e as Error).message);
+      return null;
+    });
+    if (!amb) return;
+    for (let i = 0; i < 100; i++) {
+      const m = await prendiMessaggio(imp.in_pausa);
+      if (!m) break;
+      await elaboraUno(m, amb);
+    }
+    await applicaAzioni(amb.crm, undefined, imp.in_pausa);
+  } finally {
+    inCorso = false;
+  }
+}

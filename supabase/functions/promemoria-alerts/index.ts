@@ -41,13 +41,16 @@ Deno.serve(async (req) => {
     const from = new Date(now.getTime() - FINESTRA_ORE * 3_600_000).toISOString();
     const { data, error } = await admin
       .from('ai_promemoria')
-      .select('id,user_id,titolo,descrizione,data_promemoria,cliente_id,stato')
+      // '*': la colonna senza_scadenza (migrazione 0040) può non esserci ancora.
+      .select('*')
       .eq('stato', 'da_fare')
       .lte('data_promemoria', now.toISOString())
       .gt('data_promemoria', from)
       .limit(1000);
     if (error) throw new Error(`Lettura promemoria: ${error.message}`);
-    const due = promemoriaDaNotificare((data ?? []) as PromemoriaRow[], now);
+    // Attività senza scadenza (dall'agente email): nessun avviso a orario, restano in elenco.
+    const conOrario = (data ?? []).filter((r: { senza_scadenza?: boolean }) => !r.senza_scadenza);
+    const due = promemoriaDaNotificare(conOrario as PromemoriaRow[], now);
 
     const clienteIds = [...new Set(due.map((p) => p.cliente_id).filter((id): id is string => !!id))];
     const cName = new Map<string, string>();

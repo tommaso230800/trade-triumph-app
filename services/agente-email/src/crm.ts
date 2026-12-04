@@ -1,0 +1,102 @@
+// Client del CRM AMG (API REST di Supabase o del CRM dimostrativo). Il worker
+// scrive SOLO tramite le funzioni agente_email_* (migrazione 0040), con la
+// chiave di collegamento che resta sul server; l'identità dell'utente dell'app
+// si verifica con il suo token di sessione, mai fidandosi di ciò che dichiara.
+
+import { config } from "./config.ts";
+import type { CrmLettura } from "./analisi/piano.ts";
+import type { Contesto, OrdineCrm } from "./tipi.ts";
+
+export class ErroreCrm extends Error {
+  stato: number;
+  constructor(stato: number, messaggio: string) {
+    super(messaggio);
+    this.stato = stato;
+  }
+}
+
+async function chiama(percorso: string, init: { metodo?: string; corpo?: unknown; jwt?: string | null } = {}): Promise<unknown> {
+  if (!config.crmUrl || !config.crmAnonKey) throw new ErroreCrm(503, "CRM non configurato (CRM_URL / CRM_ANON_KEY)");
+  const r = await fetch(`${config.crmUrl}${percorso}`, {
+    method: init.metodo ?? (init.corpo === undefined ? "GET" : "POST"),
+    headers: {
+      apikey: config.crmAnonKey,
+      Authorization: `Bearer ${init.jwt ?? config.crmAnonKey}`,
+      "Content-Type": "application/json",
+      Accept: "application/json",
+    },
+    body: init.corpo === undefined ? undefined : JSON.stringify(init.corpo),
+    signal: AbortSignal.timeout(30_000),
+  });
+  const testo = await r.text();
+  let dati: unknown = null;
+  try {
+    dati = testo ? JSON.parse(testo) : null;
+  } catch {
+    dati = testo;
+  }
+  if (!r.ok) {
+    const m = (dati as { message?: string; msg?: string; error_description?: string } | null) ?? {};
+    throw new ErroreCrm(r.status, m.message ?? m.msg ?? m.error_description ?? `Errore CRM ${r.status}`);
+  }
+  return dati;
+}
+
+const rpc = (nome: string, argomenti: Record<string, unknown>, jwt?: string | null) => chiama(`/rest/v1/rpc/${nome}`, { corpo: argomenti, jwt });
+
+/** Chi è l'utente dietro un token di sessione dell'app (verificato dal CRM). */
+export async function utenteDaJwt(jwt: string): Promise<{ id: string; email: string | null } | null> {
+  try {
+    const u = (await chiama("/auth/v1/user", { jwt })) as { id?: string; email?: string };
+    return u?.id ? { id: u.id, email: u.email ?? null } : null;
+  } catch (e) {
+    if (e instanceof ErroreCrm && (e.stato === 401 || e.stato === 403)) return null;
+    throw e;
+  }
+}
+
+/** Controllo lato database: profilo attivo "tommaso". */
+export async function eTitolare(jwt: string, uid: string): Promise<boolean> {
+  return (await rpc("agente_email_e_titolare", { p_uid: uid }, jwt)) === true;
+}
+
+/** Registra nel CRM l'impronta della chiave, con la sessione di Tommaso. */
+export async function abbina(jwt: string, hash: string): Promise<void> {
+  await rpc("agente_email_abbina", { p_token_hash: hash }, jwt);
+}
+
+/** Legge con la sessione dell'utente: le regole RLS dell'app decidono cosa vede. */
+export async function leggiComeUtente<T>(jwt: string, percorso: string): Promise<T> {
+  return (await chiama(percorso, { jwt })) as T;
+}
+
+export class Crm implements CrmLettura {
+  private token: string;
+  constructor(token: string) {
+    this.token = token;
+  }
+  async contesto(): Promise<Contesto> {
+    return (await rpc("agente_email_contesto", { p_token: this.token })) as Contesto;
+  }
+  async ordini(f: { azienda: string | null; cliente: string | null; dal: string | null; al: string | null; codice: string | null; id?: string | null }): Promise<OrdineCrm[]> {
+    const r = (await rpc("agente_email_ordini", {
+      p_token: this.token,
+      p_azienda: f.azienda,
+      p_cliente: f.cliente,
+      p_dal: f.dal,
+      p_al: f.al,
+      p_codice: f.codice,
+      p_id: f.id ?? null,
+    })) as OrdineCrm[];
+    return r.map((o) => ({ ...o, totale: Number(o.totale), righe: o.righe.map((x) => ({ ...x, quantita_cartoni: Number(x.quantita_cartoni), quantita_pezzi: Number(x.quantita_pezzi), pezzi_per_cartone: Number(x.pezzi_per_cartone), prezzo_unitario: Number(x.prezzo_unitario), sc1: Number(x.sc1), sc2: Number(x.sc2), sc3: Number(x.sc3) })) }));
+  }
+  async scadenze(numero: string) {
+    return (await rpc("agente_email_scadenze", { p_token: this.token, p_numero: numero })) as Awaited<ReturnType<CrmLettura["scadenze"]>>;
+  }
+  async applica(azione: Record<string, unknown>): Promise<Record<string, unknown>> {
+    return (await rpc("agente_email_applica", { p_token: this.token, p_azione: azione })) as Record<string, unknown>;
+  }
+  async annullaLotto(lotto: string): Promise<Record<string, unknown>> {
+    return (await rpc("agente_email_annulla_lotto", { p_token: this.token, p_lotto: lotto })) as Record<string, unknown>;
+  }
+}

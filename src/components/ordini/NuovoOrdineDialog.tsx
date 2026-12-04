@@ -75,6 +75,7 @@ import { NuovoProdottoRapidoDialog } from "./NuovoProdottoRapidoDialog";
 import { formatCurrency, parseDecimalInput, TIPI_PAGAMENTO } from "./ordiniShared";
 import { orderTotals, rowProblems } from "@/lib/orderTotals";
 import { accisaTotale, accisaValida } from "@/lib/accisa";
+import { supabase } from "@/integrations/supabase/client";
 import { saveOrderDraft, deleteOrderDraft, invalidateOrderDrafts, type OrderDraftRow } from "@/hooks/useOrderDrafts";
 import { useQueryClient } from "@tanstack/react-query";
 
@@ -934,6 +935,11 @@ export function NuovoOrdineDialog({ open, onOpenChange, onOrderCreated, prefill,
     // L'ordine è salvato: la bozza non serve più.
     saveSeq.current += 1;
     const id = draftIdRef.current;
+    if (id) {
+      // Bozza nata da un'email: l'origine passa all'ordine salvato (prima che la bozza sparisca).
+      // Senza la migrazione 0040 la funzione non esiste: si ignora, l'ordine è comunque salvato.
+      try { await supabase.rpc("agente_email_bozza_convertita" as never, { p_bozza: id, p_ordine: ordine.id } as never); } catch { /* nessuna origine da aggiornare */ }
+    }
     if (id) { try { await deleteOrderDraft(id); } catch { /* la bozza resta visibile e si può eliminare a mano */ } void invalidateOrderDrafts(queryClient); }
     closeNow();
     } finally {

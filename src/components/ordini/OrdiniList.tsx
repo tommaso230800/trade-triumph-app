@@ -10,6 +10,7 @@ import { OrdineCard } from "./OrdineCard";
 import { OrdiniTable } from "./OrdiniTable";
 import type { OrdiniTableRow } from "./ordiniShared";
 import { parseLocalDate } from "@/lib/periodRange";
+import { useFontiEmail, type FonteEmail } from "@/hooks/useAgenteEmail";
 
 const getOrderDate = (ordine: Ordine) => parseLocalDate(ordine.data_ordine) ?? new Date(ordine.created_at);
 const dayKey = (date: Date) => format(date, "yyyy-MM-dd");
@@ -79,6 +80,14 @@ export function OrdiniList({
     return Array.from(map.values());
   }, [visibili]);
 
+  // Ordini nati da una mail dell'agente: la tabella esiste solo dopo la migrazione 0040.
+  const fonti = useFontiEmail("ordine_id", visibili.map((r) => r.ordine.id));
+  const origini = useMemo(() => {
+    const m = new Map<string, FonteEmail>();
+    for (const f of fonti.data ?? []) if (f.ordine_id && (f.tipo === "ordine" || !m.has(f.ordine_id))) m.set(f.ordine_id, f);
+    return m;
+  }, [fonti.data]);
+
   if (isLoading) {
     return (
       <div className="grid grid-cols-1 gap-2 md:grid-cols-2 md:gap-3 xl:grid-cols-1" aria-busy="true" aria-label="Caricamento ordini">
@@ -142,6 +151,7 @@ export function OrdiniList({
           selectionMode={selectionMode}
           selectedIds={selectedIds}
           onToggleSelect={onToggleSelect}
+          origini={origini}
         />
       </div>
       <div className="space-y-4 xl:hidden">
@@ -179,6 +189,7 @@ export function OrdiniList({
                   selectionMode={selectionMode}
                   selected={selectedIds?.has(ordine.id)}
                   onToggleSelect={() => onToggleSelect?.(ordine.id)}
+                  origine={origini.get(ordine.id)}
                 />
               ))}
             </div>

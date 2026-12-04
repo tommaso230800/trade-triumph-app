@@ -1,0 +1,258 @@
+// Lettura di ordini, conferme e proforma da PDF/Excel/testo, senza AI.
+// Le colonne si riconoscono dall'intestazione della tabella; ogni dato che
+// non si può leggere con certezza resta null e diventa un "da verificare":
+// nessun valore inventato per far tornare il totale.
+
+import type { Cella } from "../tipi.ts";
+import { leggiData, senzaAccenti } from "./date.ts";
+
+export type Unita = "cartoni" | "pezzi";
+export type RigaDoc = {
+  codice: string | null;
+  descrizione: string;
+  quantita: number | null;
+  unita: Unita | null;
+  prezzo: number | null;
+  unitaPrezzo: Unita | null;
+  sconti: number[];
+  importo: number | null;
+  omaggio: boolean;
+  pezziPerCartone: number | null;
+};
+export type TipoDoc = "ordine" | "conferma" | "proforma";
+export type DocCommerciale = {
+  tipo: TipoDoc | null;
+  rettifica: boolean;
+  numero: string | null;
+  data: string | null;
+  riferimentoAmg: string | null;
+  riferimentoOrdine: string | null;
+  consegna: string | null;
+  righe: RigaDoc[];
+  imponibile: number | null;
+};
+
+/** Numero in formato italiano o internazionale: 1.234,56 · 12,5 · 12.50 · € 3 */
+export function numero(s: string | null | undefined): number | null {
+  if (s == null) return null;
+  let t = String(s).replace(/[€\s]|eur/gi, "").replace(/%$/, "");
+  if (!/^-?[\d.,]+$/.test(t)) return null;
+  if (t.includes(",")) t = t.replace(/\./g, "").replace(",", ".");
+  else if (/^-?\d{1,3}(\.\d{3})+$/.test(t)) t = t.replace(/\./g, "");
+  const n = Number(t);
+  return Number.isFinite(n) ? n : null;
+}
+
+export function sconti(s: string | null | undefined): number[] {
+  if (!s) return [];
+  return String(s)
+    .split(/\+|\s+/)
+    .map((x) => numero(x.replace("%", "")))
+    .filter((x): x is number => x != null && x > 0 && x < 100);
+}
+
+type Colonna = "codice" | "descrizione" | "quantita" | "um" | "prezzo" | "sconto" | "importo" | "omaggio" | "ppc";
+type Intestazione = { col: Colonna; x: number; fine: number; unita: Unita | null };
+
+function tipoColonna(t: string): { col: Colonna; unita: Unita | null } | null {
+  const s = senzaAccenti(t.toLowerCase()).replace(/\s+/g, " ").trim();
+  if (/^(cod(ice)?|cod\. ?art|art(icolo)?\.? ?cod|sku|ean|rif\.? ?art)\b/.test(s) && !/descr/.test(s)) return { col: "codice", unita: null };
+  if (/descr|prodotto|articolo|denominazione/.test(s)) return { col: "descrizione", unita: null };
+  if (/^(pz|pezzi)\s*(x|per)\s*(ct|cart|collo)|conf\.?|confezione|pz\/ct|pezzi per/.test(s)) return { col: "ppc", unita: null };
+  if (/prezzo|€|eur|listino|netto unit/.test(s) && !/totale|importo/.test(s)) {
+    const u = /(cart|\bct\b|collo|colli|crt)/.test(s) ? "cartoni" : /(\bpz\b|pezz|bott|unita|lattina|unit\. ?pz)/.test(s) ? "pezzi" : null;
+    return { col: "prezzo", unita: u };
+  }
+  if (/sconto|^sc\.?\b|sc\.? ?%|^sc\d/.test(s)) return { col: "sconto", unita: null };
+  if (/importo|totale|valore|imponibile riga/.test(s)) return { col: "importo", unita: null };
+  if (/omaggio|^om\.?$|sconto merce|gratuit/.test(s)) return { col: "omaggio", unita: null };
+  if (/^u\.? ?m\.?$|unita di misura/.test(s)) return { col: "um", unita: null };
+  if (/^(cartoni|ct|colli|crt|cart\.)\b/.test(s)) return { col: "quantita", unita: "cartoni" };
+  if (/^(pezzi|pz|bottiglie|bt|lattine)\b/.test(s)) return { col: "quantita", unita: "pezzi" };
+  if (/q\.? ?ta|quantita|^qta|^q\.?$|ordinat|confermat|n\. ?colli/.test(s)) {
+    const u = /(cart|\bct\b|colli)/.test(s) ? "cartoni" : /(pz|pezz)/.test(s) ? "pezzi" : null;
+    return { col: "quantita", unita: u };
+  }
+  return null;
+}
+
+function trovaIntestazione(righe: Cella[][]): { indice: number; colonne: Intestazione[] } | null {
+  for (let i = 0; i < righe.length; i++) {
+    const colonne: Intestazione[] = [];
+    for (const c of righe[i]) {
+      const t = tipoColonna(c.testo);
+      if (t && !colonne.some((k) => k.col === t.col)) colonne.push({ ...t, x: c.x, fine: c.fine });
+    }
+    const ha = (k: Colonna) => colonne.some((c) => c.col === k);
+    if ((ha("descrizione") || ha("codice")) && ha("quantita") && colonne.length >= 3) return { indice: i, colonne };
+  }
+  return null;
+}
+
+/** Colonna di una cella: quella con sovrapposizione maggiore, altrimenti la più vicina. */
+function colonnaDi(c: Cella, colonne: Intestazione[]): Intestazione | null {
+  let migliore: Intestazione | null = null;
+  let punteggio = -Infinity;
+  for (const k of colonne) {
+    const sovrapposizione = Math.min(c.fine, k.fine) - Math.max(c.x, k.x);
+    const distanza = -Math.min(Math.abs(c.x - k.x), Math.abs(c.fine - k.fine));
+    const p = sovrapposizione > 0 ? 1000 + sovrapposizione : distanza;
+    if (p > punteggio) {
+      punteggio = p;
+      migliore = k;
+    }
+  }
+  return migliore;
+}
+
+const FINE_TABELLA = /^(totale|imponibile|iva\b|totale documento|totale merce|netto a pagare|condizioni|note\b|pagamento|scadenz)/i;
+
+function unitaDaTesto(s: string): Unita | null {
+  const t = senzaAccenti(s.toLowerCase());
+  if (/\b(ct|cart|cartoni|cartone|colli|collo|crt)\b/.test(t)) return "cartoni";
+  if (/\b(pz|pezzi|pezzo|bt|bott|bottiglie|lattine|nr)\b/.test(t)) return "pezzi";
+  return null;
+}
+
+export function ppcDaDescrizione(s: string): number | null {
+  const t = senzaAccenti(s.toLowerCase());
+  const m = /\b(?:ct|cartone|cart\.?|conf\.?|confezione)\s*(?:da)?\s*(\d{1,3})\b|\b(\d{1,3})\s*(?:pz|pezzi|bt|bott)\b|\bx\s?(\d{1,3})\b(?!\s*(?:cl|ml|lt|l|gr|g|kg)\b)/.exec(t);
+  const n = m ? Number(m[1] ?? m[2] ?? m[3]) : NaN;
+  return n >= 2 && n <= 200 ? n : null;
+}
+
+function rigaDaCelle(celle: Cella[], colonne: Intestazione[]): RigaDoc | null {
+  const v: Partial<Record<Colonna, string>> = {};
+  for (const c of celle) {
+    const k = colonnaDi(c, colonne);
+    if (!k) continue;
+    v[k.col] = v[k.col] ? `${v[k.col]} ${c.testo}` : c.testo;
+  }
+  const descrizione = (v.descrizione ?? "").trim();
+  const codice = v.codice?.trim() || null;
+  if (!descrizione && !codice) return null;
+  const qCol = colonne.find((k) => k.col === "quantita");
+  const pCol = colonne.find((k) => k.col === "prezzo");
+  const qTesto = v.quantita ?? "";
+  const quantita = numero(qTesto.replace(/[a-z.]+$/i, "").trim());
+  if (quantita == null && !v.importo) return null;
+  const um = unitaDaTesto(v.um ?? "") ?? unitaDaTesto(qTesto.replace(/[\d.,\s]/g, ""));
+  const unita = qCol?.unita ?? um;
+  const prezzo = numero(v.prezzo ?? null);
+  // Prezzo: unità dichiarata dall'intestazione, altrimenti quella della colonna U.M.
+  const unitaPrezzo = pCol?.unita ?? (v.um ? um : null);
+  const testoRiga = senzaAccenti(`${descrizione} ${v.omaggio ?? ""}`.toLowerCase());
+  const omaggio = /\bomaggi|sconto merce|\bgratuit|\bfree\b/.test(testoRiga) || /^(x|si|s|1|om)$/i.test((v.omaggio ?? "").trim());
+  return {
+    codice,
+    descrizione: descrizione || codice || "",
+    quantita,
+    unita,
+    prezzo: omaggio && prezzo == null ? 0 : prezzo,
+    unitaPrezzo,
+    sconti: sconti(v.sconto),
+    importo: numero(v.importo ?? null),
+    omaggio,
+    pezziPerCartone: numero(v.ppc ?? null) ?? ppcDaDescrizione(descrizione),
+  };
+}
+
+/** Unisce più linee di testo in una riga logica: celle sovrapposte in x diventano una cella (testo dall'alto in basso). */
+function unisci(linee: Cella[][]): Cella[] {
+  const celle = linee.flat().map((c) => ({ ...c }));
+  const gruppi: Cella[][] = [];
+  for (const c of celle) {
+    const g = gruppi.find((gg) => gg.some((k) => Math.min(k.fine, c.fine) - Math.max(k.x, c.x) > 0));
+    if (g) g.push(c);
+    else gruppi.push([c]);
+  }
+  return gruppi
+    .map((g) => {
+      g.sort((a, b) => (b.y ?? 0) - (a.y ?? 0) || a.x - b.x);
+      const testo = g.reduce((t, c) => (t ? (/[-/]$/.test(t) ? t + c.testo : `${t} ${c.testo}`) : c.testo), "");
+      return { x: Math.min(...g.map((c) => c.x)), fine: Math.max(...g.map((c) => c.fine)), testo, y: g[0].y };
+    })
+    .sort((a, b) => a.x - b.x);
+}
+
+function altezzaRiga(righe: Cella[][]): number {
+  const ys = righe.map((r) => r[0]?.y).filter((y): y is number => y != null);
+  const gap = ys.slice(1).map((y, i) => ys[i] - y).filter((g) => g > 0.5 && g < 60).sort((a, b) => a - b);
+  return gap.length ? gap[Math.floor(gap.length / 2)] : 12;
+}
+
+export function leggiRighe(righe: Cella[][]): RigaDoc[] {
+  const conY = righe.some((r) => r.some((c) => c.y != null));
+  const h = conY ? 1 : 0;
+  const alt = altezzaRiga(righe);
+  const vicine = (a: Cella[], b: Cella[]) => h > 0 && a[0]?.y != null && b[0]?.y != null && Math.abs(a[0].y! - b[0].y!) <= alt * 1.8;
+  // Intestazione: anche su 2-3 linee (titoli di colonna che vanno a capo).
+  let intest: { indice: number; fine: number; colonne: Intestazione[] } | null = null;
+  for (let i = 0; i < righe.length && !intest; i++) {
+    let migliore: { fine: number; colonne: Intestazione[] } | null = null;
+    for (let span = 1; span <= 3 && i + span <= righe.length; span++) {
+      if (span > 1 && !vicine(righe[i + span - 2], righe[i + span - 1])) break;
+      const t = trovaIntestazione([span === 1 ? righe[i] : unisci(righe.slice(i, i + span))]);
+      if (t && (!migliore || t.colonne.length > migliore.colonne.length)) migliore = { fine: i + span - 1, colonne: t.colonne };
+    }
+    if (migliore) intest = { indice: i, ...migliore };
+  }
+  if (!intest) return [];
+  const colonne = intest.colonne;
+  const qCol = colonne.find((k) => k.col === "quantita")!;
+  const zona: Cella[][] = [];
+  for (let i = intest.fine + 1; i < righe.length; i++) {
+    const celle = righe[i];
+    if (!celle.length) continue;
+    if (FINE_TABELLA.test(celle[0].testo)) break;
+    if (trovaIntestazione([celle])) continue;
+    zona.push(celle);
+  }
+  const haQuantita = (l: Cella[]) => l.some((c) => colonnaDi(c, colonne) === qCol && numero(c.testo.replace(/[a-z.]+$/i, "").trim()) != null);
+  const ancore = zona.filter(haQuantita);
+  if (!conY) return zona.map((l) => rigaDaCelle(l, colonne)).filter((r): r is RigaDoc => r != null);
+  // Ogni linea senza quantità (codice o descrizione andati a capo) va con la riga più vicina.
+  const gruppi = new Map<Cella[], Cella[][]>(ancore.map((a) => [a, [a]]));
+  for (const l of zona) {
+    if (gruppi.has(l)) continue;
+    let vicina: Cella[] | null = null;
+    let d = Infinity;
+    for (const a of ancore) {
+      const dd = Math.abs((a[0].y ?? 0) - (l[0].y ?? 0));
+      if (dd < d) {
+        d = dd;
+        vicina = a;
+      }
+    }
+    if (vicina && d <= alt * 1.8) gruppi.get(vicina)!.push(l);
+  }
+  return ancore.map((a) => rigaDaCelle(unisci(gruppi.get(a)!), colonne)).filter((r): r is RigaDoc => r != null);
+}
+
+const RE_NUMERO = /(conferma\s+d[' ]?ordine|conferma\s+ordine|order\s+confirmation|pro-?\s?forma|ordine(?:\s+d[' ]?acquisto)?|order)\s*(?:n\.?|nr\.?|num\.?|numero|n°|no\.?|#)\s*[:.]?\s*([A-Z0-9][A-Z0-9/\-.]{0,24})/i;
+
+export function leggiDocumento(testo: string, righe: Cella[][], riferimentoData?: string): DocCommerciale {
+  const t = senzaAccenti(testo);
+  const tl = t.toLowerCase();
+  let tipo: TipoDoc | null = null;
+  if (/conferma\s+d[' ]?ordine|conferma\s+ordine|order\s+confirmation|confermiamo (il |l[' ])?(vs\.? |vostro )?ordine/.test(tl)) tipo = "conferma";
+  else if (/pro-?\s?forma/.test(tl)) tipo = "proforma";
+  else if (/\bordine\b|\border\b|\bordinativo\b/.test(tl)) tipo = "ordine";
+  const mNum = RE_NUMERO.exec(t);
+  const mAmg = /\bORD-\d{4}-\d{3,6}\b/i.exec(t);
+  const mRif = /(?:vs\.?|vostro|v\/s|rif\.?|riferimento|rif\. vs\.?)\s*(?:ordine|ord\.?)\s*(?:n\.?|nr\.?|n°|del)?\s*[:.]?\s*([A-Z0-9][A-Z0-9/\-.]{0,24})/i.exec(t);
+  const mData = /data(?:\s+(?:ordine|documento|conferma|doc\.?|emissione))?\s*[:.]?\s*(\d{1,2}[/.-]\d{1,2}[/.-]\d{2,4})/i.exec(t);
+  const mCons = /consegna(?:\s+(?:prevista|richiesta|il|entro))?\s*[:.]?\s*(?:il\s+)?(\d{1,2}[/.-]\d{1,2}[/.-]\d{2,4}|\d{1,2}\s+\w+(?:\s+\d{4})?)/i.exec(t);
+  const mImp = /(?:totale imponibile|imponibile|totale merce|totale ordine|totale netto|totale documento)\s*[:€]?\s*(?:eur|€)?\s*([\d.,]+)/i.exec(t);
+  return {
+    tipo,
+    rettifica: /rettific|sostituisce|annulla e sostituisce|versione corretta|correzione|revisione\s*\d/.test(tl),
+    numero: mNum ? mNum[2].replace(/[.\-/]$/, "") : null,
+    data: mData ? leggiData(mData[1], riferimentoData) : null,
+    riferimentoAmg: mAmg ? mAmg[0].toUpperCase() : null,
+    riferimentoOrdine: mRif ? mRif[1].replace(/[.\-/]$/, "") : null,
+    consegna: mCons ? leggiData(mCons[1], riferimentoData) : null,
+    righe: leggiRighe(righe),
+    imponibile: mImp ? numero(mImp[1]) : null,
+  };
+}

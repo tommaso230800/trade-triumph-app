@@ -294,6 +294,11 @@ export async function getDocumentoSignedUrl(storage_path: string, _expiresIn = 6
     const result = await invokeOneDrive<{ url: string }>({ action: 'download', itemId });
     return result.url;
   }
+  // Documenti archiviati dall'agente email su Railway: il servizio verifica che l'utente veda quel documento.
+  if (storage_path.includes('/agente-email/')) {
+    const { eFileAgente, scaricaFileAgente } = await import('@/lib/agenteEmail');
+    if (eFileAgente(storage_path)) return URL.createObjectURL(await scaricaFileAgente(storage_path));
+  }
   // Authenticated download enforces live Storage RLS on every access and never mints long-lived bearer URLs.
   const { data, error } = await supabase.storage
     .from("documenti")

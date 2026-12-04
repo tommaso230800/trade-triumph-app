@@ -1,0 +1,26 @@
+{
+  "name": "amg-agente-email",
+  "private": true,
+  "version": "1.0.0",
+  "type": "module",
+  "description": "Agente email di Tommaso Salti: legge Gmail in sola lettura e crea ordini, conferme, promemoria e documenti nel CRM AMG.",
+  "engines": {
+    "node": ">=22.6"
+  },
+  "scripts": {
+    "start": "node --experimental-strip-types --disable-warning=ExperimentalWarning src/main.ts",
+    "typecheck": "tsc -p tsconfig.json --noEmit"
+  },
+  "dependencies": {
+    "imapflow": "1.7.8",
+    "mailparser": "3.15.2",
+    "pdfjs-dist": "4.10.38",
+    "postgres": "3.4.10",
+    "xlsx": "0.18.5"
+  },
+  "devDependencies": {
+    "@types/mailparser": "^3.4.6",
+    "@types/node": "^22.20.7",
+    "typescript": "^5.8.3"
+  }
+}

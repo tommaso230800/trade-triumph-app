@@ -1,6 +1,7 @@
 import { isAwaitingVerification } from "@/lib/orderVerification";
 import { useEffect, useMemo, useState } from "react";
 import { useSearchParams } from "react-router-dom";
+import { useOrderDrafts } from "@/hooks/useOrderDrafts";
 import { OrdineDettaglioNotifica } from "@/components/ordini/OrdineDettaglioNotifica";
 import { toast } from "sonner";
 import { MainLayout } from "@/components/layout/MainLayout";
@@ -152,6 +153,20 @@ const Ordini = () => {
       setSearchParams(next, { replace: true });
     }
   }, [searchParams, setSearchParams]);
+
+  // Dalla notifica dell'agente email: /ordini?bozza=… riapre la bozza da completare.
+  const bozze = useOrderDrafts();
+  const bozzaDaAprire = searchParams.get("bozza");
+  useEffect(() => {
+    if (!bozzaDaAprire || !bozze.data) return;
+    const d = bozze.data.find((x) => x.id === bozzaDaAprire);
+    if (d) { setResumeDraft(d); setIsDialogOpen(true); }
+    else toast.message("Bozza non più disponibile", { description: "Probabilmente è già stata completata o eliminata." });
+    const next = new URLSearchParams(searchParams);
+    next.delete("bozza");
+    setSearchParams(next, { replace: true });
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [bozzaDaAprire, bozze.data]);
 
   const { data: ordini, isLoading, isError, refetch } = useOrdini(searchTerm, statusFilter.length === 1 ? statusFilter[0] : "tutti");
   const { data: clienti } = useClienti();

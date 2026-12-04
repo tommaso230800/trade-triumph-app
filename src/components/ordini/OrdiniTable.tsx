@@ -14,6 +14,7 @@ import { it } from "date-fns/locale";
 import { parseLocalDate } from "@/lib/periodRange";
 import { formatCurrency, getIniziali, type OrdiniTableRow } from "./ordiniShared";
 import type { Ordine } from "@/hooks/useOrdini";
+import type { FonteEmail } from "@/hooks/useAgenteEmail";
 
 /** Stato in tabella: stessa pillola usata in card, dashboard e scheda cliente. */
 export function OrderStatusPill({ ordine }: { ordine: Ordine }) {
@@ -35,10 +36,12 @@ interface OrdiniTableProps {
   selectionMode?: boolean;
   selectedIds?: Set<string>;
   onToggleSelect?: (id: string) => void;
+  /** Ordini nati da una mail dell'agente email. */
+  origini?: Map<string, FonteEmail>;
 }
 
 /** Tabella desktop (≥ lg): colonne proporzionate, importi a destra, azioni ordinate. */
-export function OrdiniTable({ rows, groups, onToggleDay, selectionMode, selectedIds, onToggleSelect }: OrdiniTableProps) {
+export function OrdiniTable({ rows, groups, onToggleDay, selectionMode, selectedIds, onToggleSelect, origini }: OrdiniTableProps) {
   const sections: (OrdiniTableGroup & { showHeader: boolean })[] = groups
     ? groups.map((g) => ({ ...g, showHeader: true }))
     : [{ key: "tutte", label: "", rows, showHeader: false }];
@@ -112,6 +115,7 @@ export function OrdiniTable({ rows, groups, onToggleDay, selectionMode, selected
                     {ordine.clienti?.nome || "—"}
                   </p>
                   {ordine.clienti?.azienda && ordine.clienti.azienda !== ordine.clienti.nome && <p className="truncate text-xs text-scatto-muted">{ordine.clienti.azienda}</p>}
+                  {origini?.has(ordine.id) && <p className="truncate text-xs text-scatto-muted">Da email</p>}
                 </td>
                 <td className="px-4 py-3">
                   <div className="flex min-w-0 items-center gap-2">

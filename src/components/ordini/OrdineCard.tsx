@@ -22,6 +22,8 @@ import {
 } from "./ordiniShared";
 import { aziendaColorValue, readableTextColor, useAziendaColorMap } from "@/lib/aziendaColor";
 import { parseLocalDate } from "@/lib/periodRange";
+import type { FonteEmail } from "@/hooks/useAgenteEmail";
+import { OrigineEmailRighe } from "@/components/agente-email/OrigineEmail";
 
 export interface OrdineCardAction {
   label: string;
@@ -45,6 +47,8 @@ interface OrdineCardProps {
   selectionMode?: boolean;
   selected?: boolean;
   onToggleSelect?: () => void;
+  /** Origine dall'agente email (mail, mittente, documento), se l'ordine è nato da lì. */
+  origine?: FonteEmail | null;
 }
 
 export function OrdineCard({
@@ -56,6 +60,7 @@ export function OrdineCard({
   selectionMode,
   selected,
   onToggleSelect,
+  origine,
 }: OrdineCardProps) {
   const [open, setOpen] = useState(false);
   const verificato = Boolean(ordine.verificato_conferma);
@@ -130,6 +135,7 @@ export function OrdineCard({
                 <div className="flex items-center justify-between gap-2">
                   <p className="min-w-0 truncate text-xs text-scatto-muted">
                     {aziendaNome || "—"} · <span className="tabular-nums">{format(dataOrdine, "d MMM yyyy", { locale: it })}</span>
+                    {origine && " · Da email"}
                   </p>
                   {stato}
                 </div>
@@ -173,6 +179,7 @@ export function OrdineCard({
                   </span>
                 </>
               )}
+              {origine && <OrigineEmailRighe origine={origine} labelClass="text-scatto-muted" valueClass="text-scatto-ink" />}
             </div>
 
             <div className="flex items-center gap-2">
