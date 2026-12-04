@@ -761,7 +761,7 @@ export async function pianifica(msg: Messaggio, ctx: Contesto, crm: CrmLettura, 
       const daMandante = mandante && candMandanti[0]?.motivi.some((m) => /mittente|dominio/.test(m));
       const toccaA = /\b(vi|ti) (mandiamo|inviamo|faremo avere|spediamo)\b|\binvieremo\b|\bspediremo\b/.test(senzaAccenti(testoAnalisi.toLowerCase())) && !segnali.includes("richiesta") ? (daMandante ? "mandante" : "grossista") : "agente";
       const imp = sollecito ? /(?:importo|di|per)\s*(?:€|eur)?\s*([\d.]+,\d{2})\s*(?:€|eur)?/i.exec(testoAnalisi) : null;
-      const fatt = sollecito ? /fattur\w*\s*(?:n\.?|nr\.?|numero|n°)\s*([A-Z0-9/\-]+)/i.exec(testoAnalisi) : null;
+      const fatt = sollecito ? /fattur\w*\s*(?:n\.?|nr\.?|numero|n°)\s*([A-Z0-9/-]+)/i.exec(testoAnalisi) : null;
       const chi = analisi.mittenteEffettivo ?? mittente;
       const scadenzaCrm = fatt ? (await crm.scadenze(fatt[1]))[0] ?? null : null;
       const titolo = `${label}${nomeG ? ` · ${nomeG}` : ""}${toccaA === "agente" ? ` — rispondere a ${mandante ? nomeM : chi}` : ""}`;

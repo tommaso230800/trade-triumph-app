@@ -4,13 +4,14 @@ import { FunctionsHttpError } from "@supabase/supabase-js";
 import { supabase } from "@/integrations/supabase/client";
 import { useAuth } from "./useAuth";
 
-export type CategoriaNotifica = "nuovo_ordine" | "ordine_inviato" | "riordino" | "promemoria" | "posta" | "test";
+export type CategoriaNotifica = "nuovo_ordine" | "ordine_inviato" | "riordino" | "promemoria" | "posta" | "agente_email" | "test";
 export const CATEGORIE_PREFERENZE: Array<{ id: Exclude<CategoriaNotifica, "test">; label: string; help: string; /** Solo per chi ha la posta di lavoro. */ soloPosta?: boolean }> = [
   { id: "nuovo_ordine", label: "Nuovi ordini", help: "Quando un ordine viene salvato e confermato" },
   { id: "ordine_inviato", label: "Ordini inviati", help: "Quando l’invio all’azienda è accettato dal servizio email" },
   { id: "riordino", label: "Riordini in ritardo", help: "Al superamento della scadenza e un riepilogo ogni mattina dalle 8 finché il cliente non riordina" },
   { id: "promemoria", label: "Promemoria", help: "All’ora che hai scelto, e di nuovo se lo rinvii" },
   { id: "posta", label: "Posta di lavoro", help: "Email urgenti appena arrivano e un riepilogo ogni mattina dalle 8", soloPosta: true },
+  { id: "agente_email", label: "Agente email", help: "Ordini, conferme e promemoria creati dalle tue email, e ciò che resta da verificare", soloPosta: true },
 ];
 
 export interface Notifica {

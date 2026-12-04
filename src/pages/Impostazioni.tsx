@@ -37,6 +37,7 @@ import { cn } from "@/lib/utils";
 import { IntegrityCheckPanel } from "@/components/metrics/IntegrityCheckPanel";
 import { OneDrivePanel } from "@/components/impostazioni/OneDrivePanel";
 import { AccountSecurityCard } from "@/components/impostazioni/AccountSecurityCard";
+import { AgenteEmailCard } from "@/components/impostazioni/AgenteEmailCard";
 
 const Impostazioni = () => {
   const { user } = useAuth();
@@ -362,6 +363,9 @@ const Impostazioni = () => {
             </Button>
           </CardContent>
         </Card>
+
+        {/* Agente email: solo per il profilo di Tommaso */}
+        <AgenteEmailCard />
 
         {/* Account, password e utenti dell’agenzia */}
         <AccountSecurityCard />

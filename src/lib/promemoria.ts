@@ -14,14 +14,35 @@ export const GRUPPI_LABEL: Record<GruppoPromemoria, string> = {
 
 const startOfDay = (d: Date) => new Date(d.getFullYear(), d.getMonth(), d.getDate());
 
-export function gruppoDi(p: { stato: string; data_promemoria: string }, now = new Date()): GruppoPromemoria {
+type ScadenzaDichiarata = { senza_scadenza?: boolean | null; scadenza_dal?: string | null; scadenza_al?: string | null };
+const ymd = (d: Date) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
+
+export function gruppoDi(p: { stato: string; data_promemoria: string } & ScadenzaDichiarata, now = new Date()): GruppoPromemoria {
   if (p.stato === "fatto") return "fatti";
+  // Attività senza scadenza: mai "scadute", restano tra le prossime finché non le chiudi.
+  if (p.senza_scadenza) return "prossimi";
+  // Scadenza su una settimana: è "di oggi" per tutta la settimana, scaduta solo dopo la domenica.
+  if (p.scadenza_dal && p.scadenza_al && p.scadenza_al > p.scadenza_dal) {
+    const oggi = ymd(now);
+    if (oggi > p.scadenza_al) return "scaduti";
+    if (oggi >= p.scadenza_dal) return "oggi";
+  }
   const when = new Date(p.data_promemoria);
   if (when.getTime() < now.getTime()) return "scaduti";
   const days = Math.round((startOfDay(when).getTime() - startOfDay(now).getTime()) / 86_400_000);
   if (days <= 0) return "oggi";
   if (days === 1) return "domani";
   return "prossimi";
+}
+
+/** Scadenza dichiarata in un'email: settimana ("Da fare nella settimana del 7 dicembre") o nessuna. null = usa l'orario del promemoria. */
+export function etichettaScadenza(p: ScadenzaDichiarata): string | null {
+  if (p.senza_scadenza) return "Senza scadenza";
+  if (p.scadenza_dal && p.scadenza_al && p.scadenza_al > p.scadenza_dal) {
+    const d = new Date(`${p.scadenza_dal}T12:00:00`);
+    return `Da fare nella settimana del ${d.toLocaleDateString("it-IT", { day: "numeric", month: "long" })}`;
+  }
+  return null;
 }
 
 /** Opzioni rapide "ricordamelo": data/ora risultante a partire da `now`. */

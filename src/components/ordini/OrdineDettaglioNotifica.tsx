@@ -7,6 +7,8 @@ import { Badge } from "@/components/ui/badge";
 import { Skeleton } from "@/components/ui/skeleton";
 import type { Ordine } from "@/hooks/useOrdini";
 import { formatEuro } from "@/lib/format";
+import { useFontiEmail } from "@/hooks/useAgenteEmail";
+import { OrigineEmailRighe } from "@/components/agente-email/OrigineEmail";
 
 const euro = (n: number | null | undefined) => formatEuro(Number(n ?? 0));
 const dt = (iso: string | null) => iso ? new Date(iso).toLocaleString("it-IT", { day: "2-digit", month: "2-digit", year: "numeric", hour: "2-digit", minute: "2-digit", timeZone: "Europe/Rome" }) : "—";
@@ -29,6 +31,8 @@ export function OrdineDettaglioNotifica({ ordineId, onClose, onShowProforma, onE
       return { ordine: ordine.data, invii: invii.data ?? [] };
     },
   });
+  const fonti = useFontiEmail("ordine_id", ordineId ? [ordineId] : []);
+  const origine = fonti.data?.find((f) => f.tipo === "ordine") ?? fonti.data?.[0] ?? null;
   const o = q.data?.ordine as unknown as (Ordine & { clienti?: { nome: string } | null; aziende?: { nome: string } | null }) | null | undefined;
 
   return (
@@ -57,6 +61,11 @@ export function OrdineDettaglioNotifica({ ordineId, onClose, onShowProforma, onE
               <div><dt className="text-xs text-muted-foreground">Data ordine</dt><dd className="tabular-nums">{d(o.data_ordine)}</dd></div>
               <div className="text-right"><dt className="text-xs text-muted-foreground">Registrato</dt><dd className="tabular-nums">{dt(o.created_at)}</dd></div>
             </dl>
+            {origine && (
+              <div className="grid grid-cols-2 gap-2 text-sm">
+                <OrigineEmailRighe origine={origine} labelClass="text-xs text-muted-foreground" valueClass="" />
+              </div>
+            )}
             <section className="space-y-2">
               <h3 className="flex items-center gap-2 text-sm font-semibold"><Mail className="h-4 w-4" />Invio all’azienda</h3>
               {q.data!.invii.length === 0 ? (

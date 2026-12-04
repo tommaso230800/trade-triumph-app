@@ -20,6 +20,7 @@ import { defaultShouldDehydrateQuery } from "@tanstack/react-query";
 // Tutte le altre pagine sono caricate on-demand (code splitting per rotta):
 // riduce il bundle iniziale, soprattutto rilevante per l'avvio dell'app mobile.
 const Aziende = lazy(() => import("./pages/Aziende"));
+const AgenteEmail = lazy(() => import("./pages/AgenteEmail"));
 const AziendaDettaglio = lazy(() => import("./pages/AziendaDettaglio"));
 const Clienti = lazy(() => import("./pages/Clienti"));
 const ClienteDettaglio = lazy(() => import("./pages/ClienteDettaglio"));
@@ -105,6 +106,7 @@ const App = () => (
                 <Route path="/intelligenza-commerciale" element={<IntelligenzaCommerciale />} />
                 <Route path="/impostazioni" element={<Impostazioni />} />
                 <Route path="/impostazioni/problematiche" element={<Problematiche />} />
+                <Route path="/impostazioni/agente-email" element={<AgenteEmail />} />
                 <Route path="/diagnostica" element={<Diagnostica />} />
                 <Route path="/notifiche" element={<CentroNotifiche />} />
                 <Route path="/prepara-visita" element={<PreparaVisita />} />

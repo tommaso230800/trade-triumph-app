@@ -90,7 +90,7 @@ export function useFontiEmail(campo: "ordine_id" | "promemoria_id" | "conferma_i
     queryFn: async () => {
       const out: FonteEmail[] = [];
       for (let i = 0; i < unici.length; i += 150) {
-        const { data, error } = await (supabase as unknown as { from: (t: string) => { select: (s: string) => { in: (c: string, v: string[]) => Promise<{ data: FonteEmail[] | null; error: Error | null }> } } })
+        const { data, error } = await supabase
           .from("agente_email_fonti")
           .select("id, tipo, ordine_id, conferma_id, promemoria_id, documento_id, azienda_id, cliente_id, email_data, email_mittente, email_oggetto, documento_nome, da_verificare")
           .in(campo, unici.slice(i, i + 150));

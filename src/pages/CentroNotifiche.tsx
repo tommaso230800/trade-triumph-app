@@ -24,13 +24,14 @@ const FILTRI: Array<{ id: Filtro; label: string }> = [
   { id: "promemoria", label: "Promemoria" },
 ];
 
-const ICONS = { nuovo_ordine: PackagePlus, ordine_inviato: Send, riordino: Clock, promemoria: BellRing, posta: Mail, test: FlaskConical } as const;
+const ICONS = { nuovo_ordine: PackagePlus, ordine_inviato: Send, riordino: Clock, promemoria: BellRing, posta: Mail, agente_email: Mail, test: FlaskConical } as const;
 const TONE = {
   nuovo_ordine: "bg-success/10 text-success",
   ordine_inviato: "bg-info/10 text-info",
   riordino: "bg-warning/10 text-warning",
   promemoria: "bg-info/10 text-info",
   posta: "bg-info/10 text-info",
+  agente_email: "bg-info/10 text-info",
   test: "bg-muted text-muted-foreground",
 } as const;
 
