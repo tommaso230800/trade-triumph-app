@@ -6,7 +6,7 @@
 import { createHash, randomBytes } from "node:crypto";
 import { readdirSync, readFileSync } from "node:fs";
 import http from "node:http";
-import { config } from "./config.ts";
+import { config, formaPasswordApp } from "./config.ts";
 import { Crm, abbina, eTitolare, leggiComeUtente, utenteDaJwt } from "./crm.ts";
 import { impostazioni, leggiFile, sql } from "./db.ts";
 import { ambiente, analizzaGrezzo, giro, guasti, registra } from "./motore.ts";
@@ -110,7 +110,7 @@ async function stato() {
       const pw = !!conf?.password;
       // Lo stato salvato cambia solo al giro di lettura: qui si allinea subito alla password presente o tolta.
       const st = !pw ? "non_collegata" : c.stato === "non_collegata" ? "pronta" : c.stato;
-      return { ...c, stato: st, nome: conf?.nome ?? c.indirizzo, password_presente: pw };
+      return { ...c, stato: st, nome: conf?.nome ?? c.indirizzo, password_presente: pw, password_forma: formaPasswordApp(conf?.password ?? null) };
     }),
     conteggi,
   };
@@ -265,7 +265,8 @@ async function instrada(req: http.IncomingMessage, res: http.ServerResponse, h: 
       try {
         messaggi = await ultimi(conf, Math.min(20, Number(b.n ?? 10) || 10));
       } catch (e) {
-        throw new Errore(502, descriviErroreImap(e));
+        const forma = formaPasswordApp(conf.password);
+        throw new Errore(502, descriviErroreImap(e) + (forma === "sospetta" ? ". La variabile su Railway non ha la forma di una password per le app (16 lettere): forse è la password dell'account" : ""));
       }
       for (const m of messaggi) sorgenti.push({ nome: `${conf.indirizzo} · UID ${m.uid}`, raw: m.raw, ricevuta: m.ricevuta });
     }

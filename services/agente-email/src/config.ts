@@ -8,6 +8,19 @@ function env(n: string, def?: string): string | undefined {
   return v != null && v.trim() !== "" ? v.trim() : def;
 }
 
+/** Password per le app di Google: 16 lettere, spesso copiate a gruppi con spazi o tra virgolette. */
+function passwordApp(n: string): string | null {
+  const v = env(n);
+  if (!v) return null;
+  return v.replace(/^["'\u201c\u201d]+|["'\u201c\u201d]+$/g, "").replace(/[\s\u00a0-]+/g, "");
+}
+
+/** Forma attesa di una password per le app (senza mai mostrarne il valore). */
+export function formaPasswordApp(p: string | null): "ok" | "assente" | "sospetta" {
+  if (!p) return "assente";
+  return /^[a-z]{16}$/i.test(p) ? "ok" : "sospetta";
+}
+
 export const config = {
   porta: Number(env("PORT", "8080")),
   databaseUrl: env("DATABASE_URL") ?? "",
@@ -19,8 +32,8 @@ export const config = {
   intervalloMinuti: Number(env("INTERVALLO_MINUTI", "5")),
   cartella: env("GMAIL_CARTELLA", "INBOX")!,
   caselle: [
-    { indirizzo: "tommasosalti@gmail.com", password: env("GMAIL_APP_PASSWORD_TOMMASO") ?? null, nome: "Tommaso" },
-    { indirizzo: "agenziamazzigroup@gmail.com", password: env("GMAIL_APP_PASSWORD_AGENZIA") ?? null, nome: "Agenzia" },
+    { indirizzo: "tommasosalti@gmail.com", password: passwordApp("GMAIL_APP_PASSWORD_TOMMASO"), nome: "Tommaso" },
+    { indirizzo: "agenziamazzigroup@gmail.com", password: passwordApp("GMAIL_APP_PASSWORD_AGENZIA"), nome: "Agenzia" },
   ] satisfies ConfigCasella[],
   /** Ambiente dimostrativo: abilita campioni, prova e riavvio simulato. */
   demo: env("AGENTE_DEMO") === "1",
