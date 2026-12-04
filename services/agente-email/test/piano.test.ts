@@ -98,6 +98,27 @@ describe("casi di accettazione (pianificazione)", () => {
     expect(c.azioni[0].tipo).toBe("conferma");
   });
 
+  it("3-bis. conferma senza riferimento e righe quasi tutte diverse da un ordine vicino → Da verificare, mai collegata da sola", async () => {
+    // Ordine 4515 da Excel (stessi prodotti, quantità diverse): la conferma C-8902 è di un ordine telefonico.
+    const x = await analizza("23-ordine-excel");
+    const ox = x.azioni[0].crm!.ordine as { id: string; data_ordine: string; righe: OrdineCrm["righe"] };
+    const excel: OrdineCrm = { id: ox.id, codice: "ORD-2026-0902", azienda_id: POLARA, cliente_id: MICHELOZZI, data_ordine: ox.data_ordine, status: "in_attesa", totale: 87.6, note: null, data_consegna_prevista: null, fonti: [x.azioni[0].chiave], righe: ox.righe };
+    const a = await analizza("03-conferma-senza-ordine", [excel]);
+    expect(a.azioni).toHaveLength(1);
+    expect(a.azioni[0].crm).toBeNull();
+    expect(a.azioni[0].soloCoda).toBe(true);
+    expect(a.azioni[0].candidati?.[0].id).toBe(excel.id);
+    expect(a.azioni[0].daVerificare).toMatch(/Nessun riferimento/);
+    // Tommaso sceglie "nessun ordine": si crea l'ordine dalla conferma.
+    const msg = await leggiMessaggio(campione("03-conferma-senza-ordine"));
+    const b = await pianifica(msg, contesto, crmFinto([excel]), { caselle: CASELLE, preferenze: PREF, lotto: null, correzioni: { ordine_id: null } });
+    expect(b.azioni[0].tipo).toBe("ordine");
+    // Oppure sceglie l'ordine proposto: collegata, con le differenze.
+    const c = await pianifica(msg, contesto, crmFinto([excel]), { caselle: CASELLE, preferenze: PREF, lotto: null, correzioni: { ordine_id: excel.id } });
+    expect(c.azioni[0].tipo).toBe("conferma");
+    expect((c.azioni[0].crm!.conferma as { ordine_id: string }).ordine_id).toBe(excel.id);
+  });
+
   it("5. campionatura la settimana prossima → promemoria lun–dom collegato a Polara e Michelozzi", async () => {
     const a = await analizza("05-campionatura");
     expect(a.azioni).toHaveLength(1);

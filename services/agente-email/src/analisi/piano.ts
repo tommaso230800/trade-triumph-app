@@ -453,7 +453,8 @@ export async function pianifica(msg: Messaggio, ctx: Contesto, crm: CrmLettura, 
     } else if (doc.riferimentoAmg) {
       candidati = (await crm.ordini({ azienda: null, cliente: null, dal: null, al: null, codice: doc.riferimentoAmg })).map((o) => ({ o, punteggio: 100, motivi: [`riferimento ${doc.riferimentoAmg}`] }));
     }
-    if (!giaDaQuesta && !candidati.length && mandante) {
+    // ordine_id: null corretto a mano = "nessun ordine in AMG": si crea dalla conferma.
+    if (!giaDaQuesta && !candidati.length && mandante && cor.ordine_id !== null) {
       const lista = await crm.ordini({ azienda: mandante.voce.id, cliente: grossista?.voce.id ?? null, dal: aggiungiGiorni(dataDoc, -45), al: aggiungiGiorni(dataDoc, 5), codice: null });
       const prodottiDoc = new Set(esiti.filter((e) => e.riga).map((e) => e.riga!.prodotto_id));
       candidati = lista
@@ -491,6 +492,26 @@ export async function pianifica(msg: Messaggio, ctx: Contesto, crm: CrmLettura, 
     if (scelto) {
       const esito = confronta(crmRighe(scelto.o), pdfRighe(esiti));
       const diff = scostamenti(esito);
+      // Senza un riferimento esplicito l'abbinamento si basa solo su mandante, grossista,
+      // prodotti e date: se poi la maggior parte delle righe non coincide, potrebbe essere
+      // un altro ordine (es. telefonico). Lo decide Tommaso, non il bot.
+      const conRiferimento = scelto.motivi.some((m) => m.startsWith("riferimento") || m === "ordine scelto a mano");
+      const righeTot = esito.righe_ok + esito.righe_diff + esito.righe_mancanti + esito.righe_extra;
+      if (!conRiferimento && !giaDaQuesta && esito.righe_ok * 2 < righeTot) {
+        azioni.push({
+          chiave: `conferma-da-abbinare:${a.sha256}`,
+          tipo: "conferma",
+          titolo: `${tipoDoc} ${doc.numero ?? ""} ${nomeM}: forse ${scelto.o.codice ?? "un ordine esistente"}`.replace(/\s+/g, " "),
+          dove: "Impostazioni → Agente email → Da verificare",
+          daVerificare: `Nessun riferimento all'ordine e ${righeTot - esito.righe_ok} righe su ${righeTot} diverse da ${scelto.o.codice ?? "l'ordine trovato"}: scegli l'ordine giusto o correggi`,
+          correggibile: ["ordine", "mandante", "cliente"],
+          candidati: candidati.slice(0, 5).map((c) => ({ id: c.o.id, codice: c.o.codice, data: c.o.data_ordine, totale: Number(c.o.totale), punteggio: c.punteggio })),
+          soloCoda: true,
+          allegato: d.indice,
+          crm: null,
+        });
+        return;
+      }
       const chiave = `conferma:${scelto.o.id}:${a.sha256}`;
       const confId = idDa(chiave);
       azioni.push({

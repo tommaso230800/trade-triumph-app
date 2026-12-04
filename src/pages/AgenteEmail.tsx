@@ -147,13 +147,11 @@ function RigaVoce({ v, onCorreggi }: { v: VoceCoda; onCorreggi?: (v: VoceCoda) =
   const etichetta = v.stato === "errore" ? "Errore" : v.stato === "in_coda" ? "Da verificare" : v.stato === "simulata" ? "Simulato" : "Creato, da controllare";
   return (
     <div className="space-y-2 p-4">
-      <div className="flex items-start justify-between gap-3">
-        <div className="min-w-0">
-          <p className="text-xs text-muted-foreground">{TIPO_ELEMENTO[v.tipo] ?? v.tipo} · {quando(v.ricevuta)}</p>
-          <p className="break-words text-sm font-semibold">{v.titolo}</p>
-        </div>
+      <div className="flex items-center justify-between gap-3">
+        <p className="min-w-0 truncate text-xs text-muted-foreground">{TIPO_ELEMENTO[v.tipo] ?? v.tipo} · {quando(v.ricevuta)}</p>
         <StatusBadge tone={tone} label={etichetta} />
       </div>
+      <p className="break-words text-sm font-semibold">{v.titolo}</p>
       {v.da_verificare && <p className="break-words text-sm text-warning">{v.da_verificare}</p>}
       <p className="break-words text-xs text-muted-foreground">
         Da email · {v.mittente ?? "mittente sconosciuto"} · {v.oggetto ?? "(senza oggetto)"}
@@ -329,7 +327,7 @@ export default function AgenteEmail() {
             <p className="text-xs text-muted-foreground">Da verificare</p>
             <p className="text-3xl font-bold tracking-tight tabular-nums sm:text-4xl">{s.conteggi.da_verificare}</p>
           </div>
-          <div className="text-right text-xs text-muted-foreground tabular-nums">
+          <div className="text-xs text-muted-foreground tabular-nums sm:text-right">
             <p>{s.conteggi.create_24h} creati nelle ultime 24 ore</p>
             <p>{s.conteggi.in_attesa} email in lavorazione{s.conteggi.errori ? ` · ${s.conteggi.errori} con errore` : ""}</p>
             <p>{s.in_pausa ? "In pausa" : s.modalita_prova ? "Modalità prova" : "In funzione"}{s.demo ? " · ambiente dimostrativo" : ""}</p>

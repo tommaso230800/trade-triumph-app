@@ -10,6 +10,7 @@ import { useAzioneAgente } from "@/hooks/useAgenteEmail";
 import { CATEGORIA_EMAIL, quando, type VoceCoda } from "@/lib/agenteEmail";
 
 const euro = new Intl.NumberFormat("it-IT", { style: "currency", currency: "EUR" });
+const NESSUNO = "nessuno";
 
 /**
  * Correzione di un'email elaborata: classificazione, mandante, grossista,
@@ -32,7 +33,7 @@ export function CorreggiDialog({ voce, onClose }: { voce: VoceCoda | null; onClo
     if (categoria) corpo.categoria = categoria;
     if (mandante) corpo.mandante_id = mandante;
     if (cliente) corpo.cliente_id = cliente;
-    if (ordine) corpo.ordine_id = ordine;
+    if (ordine) corpo.ordine_id = ordine === NESSUNO ? null : ordine;
     correggi.mutate(corpo, { onSuccess: onClose });
   };
 
@@ -91,6 +92,13 @@ export function CorreggiDialog({ voce, onClose }: { voce: VoceCoda | null; onClo
                     <span className="tabular-nums">{euro.format(c.totale)}</span>
                   </button>
                 ))}
+                <button
+                  type="button"
+                  onClick={() => setOrdine(NESSUNO)}
+                  className={`flex min-h-11 w-full items-center rounded-lg border px-3 py-2 text-left text-sm transition-colors ${ordine === NESSUNO ? "border-primary bg-primary/5" : "bg-card"}`}
+                >
+                  Nessuno: crea l'ordine dalla conferma
+                </button>
               </div>
             </div>
           )}
