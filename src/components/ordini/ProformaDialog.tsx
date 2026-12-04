@@ -101,35 +101,31 @@ export function ProformaDialog({ open, onOpenChange, data: originalData }: Profo
 
     setIsExporting(true);
     const element = contentRef.current;
-    const originalStyle = {
-      position: element.style.position,
-      left: element.style.left,
-      top: element.style.top,
-      width: element.style.width,
-      zIndex: element.style.zIndex,
-    };
 
     try {
-      // Larghezza fissa fuori schermo: il PDF risulta identico da desktop e da mobile,
-      // indipendentemente dalla larghezza reale del dialog sul dispositivo.
-      element.style.position = "fixed";
-      element.style.top = "0";
-      element.style.left = "-9999px";
-      element.style.width = `${CAPTURE_WIDTH}px`;
-      element.style.zIndex = "-1";
-
       const canvas = await html2canvas(element, {
         scale: 2,
         useCORS: true,
         allowTaint: true,
         backgroundColor: "#ffffff",
         windowWidth: CAPTURE_WIDTH,
+        // Nella copia da fotografare la proforma esce dalla finestra e va in alto
+        // a sinistra della pagina, larga CAPTURE_WIDTH: così finestra centrata,
+        // bordi e scorrimento (iPhone/Safari tagliava il lato sinistro) non la
+        // toccano e il PDF è identico da ogni dispositivo. Lo schermo non cambia.
         // Il PDF usa sempre la tabella completa, anche se generato da iPhone
         // (dove a schermo si vedono le righe a scheda).
-        onclone: (doc) => {
+        onclone: (doc, clone) => {
           doc.querySelectorAll<HTMLElement>("[data-pdf-exclude]").forEach((el) => el.remove());
           doc.querySelectorAll<HTMLElement>("[data-pdf-table]").forEach((el) => { el.style.display = "block"; });
+          doc.body.prepend(clone);
+          Object.assign(clone.style, {
+            position: "absolute", left: "0", top: "0", margin: "0", transform: "none",
+            width: `${CAPTURE_WIDTH}px`, maxWidth: "none", maxHeight: "none", overflow: "visible", zIndex: "auto",
+          });
         },
+        scrollX: 0,
+        scrollY: 0,
       });
 
       // JPEG ad alta qualità invece di PNG: stesso aspetto, file molte volte più
@@ -156,11 +152,6 @@ export function ProformaDialog({ open, onOpenChange, data: originalData }: Profo
       console.error("Error exporting PDF:", error);
       throw error;
     } finally {
-      element.style.position = originalStyle.position;
-      element.style.top = originalStyle.top;
-      element.style.left = originalStyle.left;
-      element.style.width = originalStyle.width;
-      element.style.zIndex = originalStyle.zIndex;
       setIsExporting(false);
     }
   };
