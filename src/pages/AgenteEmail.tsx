@@ -147,8 +147,8 @@ function RigaVoce({ v, onCorreggi }: { v: VoceCoda; onCorreggi?: (v: VoceCoda) =
   const etichetta = v.stato === "errore" ? "Errore" : v.stato === "in_coda" ? "Da verificare" : v.stato === "simulata" ? "Simulato" : "Creato, da controllare";
   return (
     <div className="space-y-2 p-4">
-      <div className="flex items-center justify-between gap-3">
-        <p className="min-w-0 truncate text-xs text-muted-foreground">{TIPO_ELEMENTO[v.tipo] ?? v.tipo} · {quando(v.ricevuta)}</p>
+      <div className="flex flex-wrap items-center justify-between gap-x-3 gap-y-1">
+        <p className="min-w-0 text-xs text-muted-foreground">{TIPO_ELEMENTO[v.tipo] ?? v.tipo} · {quando(v.ricevuta)}</p>
         <StatusBadge tone={tone} label={etichetta} />
       </div>
       <p className="break-words text-sm font-semibold">{v.titolo}</p>
