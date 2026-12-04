@@ -39,6 +39,13 @@ async function prepara() {
   const admin = postgres(ADMIN_URL, { max: 1, onnotice: () => {} });
   const [esiste] = await admin`select 1 from pg_database where datname = ${DB}`;
   if (!esiste) { log('creo il database', DB); await admin.unsafe(`create database ${DB}`); }
+  // Database dell'agente email in modalità dimostrativa: separato da quello che userà
+  // l'agente reale, così la prova non lascia cursori o messaggi nelle tabelle vere.
+  const extra = process.env.DEMO_AGENTE_DB;
+  if (extra && /^[a-z_][a-z0-9_]*$/.test(extra)) {
+    const [c] = await admin`select 1 from pg_database where datname = ${extra}`;
+    if (!c) { log('creo il database', extra); await admin.unsafe(`create database ${extra}`); }
+  }
   await admin.end();
 
   const db = postgres(urlDb(ADMIN_URL, DB), { max: 1, onnotice: () => {} });
