@@ -7,8 +7,7 @@ import { format } from "date-fns";
 import { it } from "date-fns/locale";
 import { Printer, X, Download, Loader2, Gift, Send } from "lucide-react";
 import agencyLogo from "@/assets/agency-logo.jpg";
-import html2canvas from "html2canvas";
-import jsPDF from "jspdf";
+import { renderProformaPdf } from "@/lib/proformaPdf";
 import { parseLocalDate } from "@/lib/periodRange";
 import { OrderEmailComposer, OrderEmailHistory, type PreparedOrderEmail } from "./OrderEmailComposer";
 import { useOrderEmailHistory } from "@/hooks/useOrderEmail";
@@ -76,6 +75,10 @@ type ProformaDialogProps = {
 const formatCurrency = (value: number) =>
   formatEuro(value);
 
+const prezzoAlPezzo = new Intl.NumberFormat("it-IT", {
+  style: "currency", currency: "EUR", minimumFractionDigits: 2, maximumFractionDigits: 8,
+});
+
 export function ProformaDialog({ open, onOpenChange, data: originalData }: ProformaDialogProps) {
   const [freshData, setFreshData] = useState<ProformaData | null>(null);
   const [prepared, setPrepared] = useState<PreparedOrderEmail | null>(null);
@@ -94,7 +97,6 @@ export function ProformaDialog({ open, onOpenChange, data: originalData }: Profo
     window.print();
   };
 
-  const CAPTURE_WIDTH = 1000;
 
   const generatePDF = async () => {
     if (!contentRef.current) return;
@@ -103,51 +105,7 @@ export function ProformaDialog({ open, onOpenChange, data: originalData }: Profo
     const element = contentRef.current;
 
     try {
-      const canvas = await html2canvas(element, {
-        scale: 2,
-        useCORS: true,
-        allowTaint: true,
-        backgroundColor: "#ffffff",
-        windowWidth: CAPTURE_WIDTH,
-        // Nella copia da fotografare la proforma esce dalla finestra e va in alto
-        // a sinistra della pagina, larga CAPTURE_WIDTH: così finestra centrata,
-        // bordi e scorrimento (iPhone/Safari tagliava il lato sinistro) non la
-        // toccano e il PDF è identico da ogni dispositivo. Lo schermo non cambia.
-        // Il PDF usa sempre la tabella completa, anche se generato da iPhone
-        // (dove a schermo si vedono le righe a scheda).
-        onclone: (doc, clone) => {
-          doc.querySelectorAll<HTMLElement>("[data-pdf-exclude]").forEach((el) => el.remove());
-          doc.querySelectorAll<HTMLElement>("[data-pdf-table]").forEach((el) => { el.style.display = "block"; });
-          doc.body.prepend(clone);
-          Object.assign(clone.style, {
-            position: "absolute", left: "0", top: "0", margin: "0", transform: "none",
-            width: `${CAPTURE_WIDTH}px`, maxWidth: "none", maxHeight: "none", overflow: "visible", zIndex: "auto",
-          });
-        },
-        scrollX: 0,
-        scrollY: 0,
-      });
-
-      // JPEG ad alta qualità invece di PNG: stesso aspetto, file molte volte più
-      // leggero → PDF, caricamento e invio email molto più rapidi (anche in 4G).
-      const imgData = canvas.toDataURL("image/jpeg", 0.92);
-      const pdf = new jsPDF({
-        orientation: "portrait",
-        unit: "mm",
-        format: "a4",
-        compress: true,
-      });
-
-      const pdfWidth = pdf.internal.pageSize.getWidth();
-      const pdfHeight = pdf.internal.pageSize.getHeight();
-      const imgWidth = canvas.width;
-      const imgHeight = canvas.height;
-      const ratio = Math.min(pdfWidth / imgWidth, pdfHeight / imgHeight);
-      const imgX = (pdfWidth - imgWidth * ratio) / 2;
-      const imgY = 10;
-
-      pdf.addImage(imgData, "JPEG", imgX, imgY, imgWidth * ratio, imgHeight * ratio, undefined, "FAST");
-      return pdf;
+      return await renderProformaPdf(element);
     } catch (error) {
       console.error("Error exporting PDF:", error);
       throw error;
@@ -175,8 +133,8 @@ export function ProformaDialog({ open, onOpenChange, data: originalData }: Profo
   };
 
   // Calculate subtotals with cascading discounts - pieces auto-calculated from cartons
-  const subtotale = data.righe.reduce((sum, riga) => {
-    if (riga.is_omaggio) return sum;
+  const netti = data.righe.map((riga) => {
+    if (riga.is_omaggio) return 0;
     const pezziTotali = (Number(riga.quantita_pezzi) || 0) + riga.quantita_cartoni * riga.pezzi_per_cartone;
     const sc1 = riga.sc1 || 0;
     const sc2 = riga.sc2 || 0;
@@ -185,8 +143,10 @@ export function ProformaDialog({ open, onOpenChange, data: originalData }: Profo
     const prezzo1 = riga.prezzo_unitario * (1 - sc1 / 100);
     const prezzo2 = prezzo1 * (1 - sc2 / 100);
     const prezzoNetto = prezzo2 * (1 - sc3 / 100);
-    return sum + pezziTotali * prezzoNetto;
-  }, 0);
+    return pezziTotali * prezzoNetto;
+  });
+  const subtotale = netti.reduce((sum, netto) => sum + netto, 0);
+  const arrotondamento = (Math.round(subtotale * 100) - netti.reduce((sum, netto) => sum + Math.round(netto * 100), 0)) / 100;
 
   const scontoPercentuale = subtotale * (data.sconto / 100);
   const qty = orderTotals(data.righe);
@@ -265,8 +225,7 @@ export function ProformaDialog({ open, onOpenChange, data: originalData }: Profo
               const sc1 = riga.sc1 || 0;
               const sc2 = riga.sc2 || 0;
               const sc3 = riga.sc3 || 0;
-              const prezzoNetto = riga.prezzo_unitario * (1 - sc1 / 100) * (1 - sc2 / 100) * (1 - sc3 / 100);
-              const rigaSubtotale = riga.is_omaggio ? 0 : pezziTotali * prezzoNetto;
+              const rigaSubtotale = netti[idx];
               const sconti = [sc1, sc2, sc3].filter((v) => v > 0).map((v) => `${v}%`).join(" + ");
               const sfusi = Number(riga.quantita_pezzi) || 0;
               return (
@@ -288,7 +247,7 @@ export function ProformaDialog({ open, onOpenChange, data: originalData }: Profo
                     <span className="whitespace-nowrap">{riga.quantita_cartoni} ct × {riga.pezzi_per_cartone} pz</span>
                     {sfusi > 0 && <> <span className="whitespace-nowrap">+ {sfusi} sfusi</span></>}
                     {" "}<span className="whitespace-nowrap">= <span className="font-medium text-foreground">{pezziTotali} pz</span></span>
-                    {!riga.is_omaggio && <> <span className="whitespace-nowrap">· {formatCurrency(riga.prezzo_unitario)}/pz</span></>}
+                    {!riga.is_omaggio && <> <span className="whitespace-nowrap">· {prezzoAlPezzo.format(riga.prezzo_unitario)}/pz</span></>}
                     {!riga.is_omaggio && sconti && <> <span className="whitespace-nowrap">· sc. {sconti}</span></>}
                   </p>
                   {riga.promo_applicata && (
@@ -310,7 +269,7 @@ export function ProformaDialog({ open, onOpenChange, data: originalData }: Profo
                   <TableHead className="font-semibold text-foreground text-xs">C.P</TableHead>
                   <TableHead className="font-semibold text-foreground text-xs">Prodotto</TableHead>
                   <TableHead className="font-semibold text-foreground text-xs">Marchio</TableHead>
-                  <TableHead className="text-right font-semibold text-foreground text-xs">Prezzo</TableHead>
+                  <TableHead className="text-right font-semibold text-foreground text-xs">Prezzo/pz</TableHead>
                   <TableHead className="text-center font-semibold text-foreground text-xs">Sc.1</TableHead>
                   <TableHead className="text-center font-semibold text-foreground text-xs">Sc.2</TableHead>
                   <TableHead className="text-center font-semibold text-foreground text-xs">Sc.3</TableHead>
@@ -325,11 +284,7 @@ export function ProformaDialog({ open, onOpenChange, data: originalData }: Profo
                   const sc1 = riga.sc1 || 0;
                   const sc2 = riga.sc2 || 0;
                   const sc3 = riga.sc3 || 0;
-                  // Cascading discount
-                  const prezzo1 = riga.prezzo_unitario * (1 - sc1 / 100);
-                  const prezzo2 = prezzo1 * (1 - sc2 / 100);
-                  const prezzoNetto = prezzo2 * (1 - sc3 / 100);
-                  const rigaSubtotale = riga.is_omaggio ? 0 : pezziTotali * prezzoNetto;
+                  const rigaSubtotale = netti[idx];
                   return (
                     <TableRow key={idx} className={`border-b border-border ${riga.is_omaggio ? "bg-success/10" : ""}`}>
                       <TableCell className="py-2 text-xs text-muted-foreground">
@@ -357,7 +312,7 @@ export function ProformaDialog({ open, onOpenChange, data: originalData }: Profo
                       </TableCell>
                       <TableCell className="whitespace-nowrap text-right tabular-nums py-2">
                         <span className="text-foreground text-sm">
-                          {riga.is_omaggio ? "—" : formatCurrency(riga.prezzo_unitario)}
+                          {riga.is_omaggio ? "—" : prezzoAlPezzo.format(riga.prezzo_unitario)}
                         </span>
                       </TableCell>
                       <TableCell className="text-center text-foreground text-sm py-2">
@@ -403,6 +358,11 @@ export function ProformaDialog({ open, onOpenChange, data: originalData }: Profo
           {/* Totals */}
           <div className="flex justify-end">
             <div className="w-full space-y-2 sm:w-80">
+              {arrotondamento !== 0 && (
+                <div className="flex justify-between text-sm">
+                  <span>Arrotondamento righe</span><span>{formatCurrency(arrotondamento)}</span>
+                </div>
+              )}
               <div className="flex justify-between text-sm">
                 <span className="text-muted-foreground">Subtotale Netto:</span>
                 <span className="font-medium text-foreground">{formatCurrency(subtotale)}</span>

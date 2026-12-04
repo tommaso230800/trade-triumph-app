@@ -1,3 +1,4 @@
+import { isAwaitingVerification } from "@/lib/orderVerification";
 import { useEffect, useMemo, useState } from "react";
 import { useSearchParams } from "react-router-dom";
 import { useOrderDrafts } from "@/hooks/useOrderDrafts";
@@ -253,7 +254,7 @@ const Ordini = () => {
       (o) =>
         (!clienteFilter.length || clienteFilter.includes(o.cliente_id)) &&
         (!aziendaFilter.length || aziendaFilter.includes(o.azienda_id)) &&
-        (!statusFilter.length || statusFilter.includes(o.status)) &&
+        (!statusFilter.length || (statusFilter.includes(o.status) && (o.status !== "in_attesa" || isAwaitingVerification(o)))) &&
         (!searchParams.get('ordine') || o.id === searchParams.get('ordine')) &&
         (searchParams.get('storico')==='1' || (o.data_ordine || o.created_at || "").startsWith(prefix))
     );
@@ -269,7 +270,7 @@ const Ordini = () => {
 
   const stats = {
     totale: ordiniAttivi.length,
-    inAttesa: ordiniAttivi.filter((o) => o.status === "in_attesa").length,
+    inAttesa: ordiniAttivi.filter(isAwaitingVerification).length,
     completati: ordiniAttivi.filter((o) => o.status === "completato").length,
     daVerificare: ordiniAttivi.filter((o) => o.status === "completato" && !o.verificato_conferma).length,
     valoreTotale: ordiniAttivi.reduce((sum, o) => sum + Number(o.totale), 0),
