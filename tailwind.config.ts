@@ -176,34 +176,38 @@ export default {
           from: { height: "var(--radix-accordion-content-height)" },
           to: { height: "0" },
         },
+        // Le animazioni d'ingresso finiscono con transform "none" (non
+        // translateY(0)/scale(1)): con riempimento "both" il valore finale resta
+        // applicato e qualunque transform renderebbe gli elementi `fixed` interni
+        // relativi alla pagina invece che allo schermo (barre in fondo alla pagina).
         "fade-in": {
           from: { opacity: "0", transform: "translateY(10px)" },
-          to: { opacity: "1", transform: "translateY(0)" },
+          to: { opacity: "1", transform: "none" },
         },
         "fade-in-up": {
           from: { opacity: "0", transform: "translateY(20px)" },
-          to: { opacity: "1", transform: "translateY(0)" },
+          to: { opacity: "1", transform: "none" },
         },
         "fade-in-down": {
           from: { opacity: "0", transform: "translateY(-10px)" },
-          to: { opacity: "1", transform: "translateY(0)" },
+          to: { opacity: "1", transform: "none" },
         },
         "slide-in": {
           from: { transform: "translateX(-100%)" },
-          to: { transform: "translateX(0)" },
+          to: { transform: "none" },
         },
         "slide-in-right": {
           from: { transform: "translateX(100%)", opacity: "0" },
-          to: { transform: "translateX(0)", opacity: "1" },
+          to: { transform: "none", opacity: "1" },
         },
         "scale-in": {
           from: { opacity: "0", transform: "scale(0.95)" },
-          to: { opacity: "1", transform: "scale(1)" },
+          to: { opacity: "1", transform: "none" },
         },
         "scale-in-bounce": {
           "0%": { opacity: "0", transform: "scale(0.9)" },
           "50%": { transform: "scale(1.02)" },
-          "100%": { opacity: "1", transform: "scale(1)" },
+          "100%": { opacity: "1", transform: "none" },
         },
         "pulse-soft": {
           "0%, 100%": { opacity: "1" },

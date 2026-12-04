@@ -89,6 +89,8 @@ export function OrdineCard({
         selected ? "ring-2 ring-scatto-accent ring-offset-2 ring-offset-background" : ""
       }`}
     >
+      {/* Striscia col colore dell'azienda (Aziende → colore): si riconosce il fornitore a colpo d'occhio. */}
+      <span aria-hidden className="block h-1 w-full" style={{ backgroundColor: aziendaColor }} />
       {selectionMode ? (
         <button
           type="button"
