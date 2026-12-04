@@ -75,17 +75,31 @@ import { isDefaultPeriodo, periodoLabel } from "@/lib/periodFilter";
 import { OrderAudit } from "@/components/metrics/OrderAudit";
 import { usePersistentState, oneOf } from "@/hooks/usePersistentState";
 
+const STATI_ORDINE = ["in_attesa", "spedito", "completato", "annullato", "stand_by"] as const;
+const isStato = oneOf(...STATI_ORDINE);
+/** Il filtro stato prima era uno solo ("ordini:stato"): si riparte da quello. */
+function statiSalvatiPrima(): Ordine["status"][] {
+  try {
+    const v: unknown = JSON.parse(window.localStorage.getItem("filtri:ordini:stato") ?? "null");
+    return isStato(v) ? [v] : [];
+  } catch {
+    return [];
+  }
+}
+
 const Ordini = () => {
   const [searchTerm, setSearchTerm] = useState("");
-  const [statusFilter, setStatusFilter] = usePersistentState<Ordine["status"] | "tutti">(
-    "ordini:stato",
-    "tutti",
-    oneOf("tutti", "in_attesa", "spedito", "completato", "annullato", "stand_by"),
+  // Più stati insieme (vuoto = tutti), memorizzati sul dispositivo.
+  const [statusFilter, setStatusFilter] = usePersistentState<Ordine["status"][]>(
+    "ordini:stati",
+    statiSalvatiPrima(),
+    (v): v is Ordine["status"][] => Array.isArray(v) && v.every((x) => isStato(x)),
   );
   const { periodo, setPeriodo, resetPeriodo } = usePeriodoFiltro();
   const { data: primoAnno } = usePrimoAnnoOrdini();
-  const [clienteFilter, setClienteFilter] = useState("");
-  const [aziendaFilter, setAziendaFilter] = useState("");
+  // Più clienti e più fornitori insieme (vuoto = tutti).
+  const [clienteFilter, setClienteFilter] = useState<string[]>([]);
+  const [aziendaFilter, setAziendaFilter] = useState<string[]>([]);
 
   const [isDialogOpen, setIsDialogOpen] = useState(false);
   // Cliente già scelto quando il nuovo ordine parte dalla scheda cliente.
@@ -113,7 +127,7 @@ const Ordini = () => {
   // come /ordini?nuovo=1, apre la scheda e ripulisce l'URL.
   useEffect(() => {
     if (searchParams.get("cliente") || searchParams.get("azienda")) {
-      setClienteFilter(searchParams.get("cliente") || "");setAziendaFilter(searchParams.get("azienda") || "");setStatusFilter("tutti");
+      setClienteFilter(searchParams.get("cliente") ? [searchParams.get("cliente")!] : []);setAziendaFilter(searchParams.get("azienda") ? [searchParams.get("azienda")!] : []);setStatusFilter([]);
       if(searchParams.get("storico")==="1")setPeriodo({kind:"year",year:new Date().getFullYear()});
     }
     if (searchParams.get("ricerca")) {
@@ -121,9 +135,9 @@ const Ordini = () => {
       const year = Number(searchParams.get("anno"));
       if (Number.isInteger(year) && year > 1900) setPeriodo({ kind: "year", year });
       else resetPeriodo();
-      setStatusFilter("tutti");
-      setClienteFilter("");
-      setAziendaFilter("");
+      setStatusFilter([]);
+      setClienteFilter([]);
+      setAziendaFilter([]);
       const next = new URLSearchParams(searchParams);
       next.delete("ricerca");
       next.delete("anno");
@@ -138,7 +152,7 @@ const Ordini = () => {
     }
   }, [searchParams, setSearchParams]);
 
-  const { data: ordini, isLoading, isError, refetch } = useOrdini(searchTerm, statusFilter);
+  const { data: ordini, isLoading, isError, refetch } = useOrdini(searchTerm, statusFilter.length === 1 ? statusFilter[0] : "tutti");
   const { data: clienti } = useClienti();
   const { data: aziende } = useAziende();
   const { data: allProdotti, refetch: refetchProdotti } = useProdotti();
@@ -222,12 +236,13 @@ const Ordini = () => {
         : `${periodo.year}-${String(periodo.month).padStart(2, "0")}-`;
     return (ordini || []).filter(
       (o) =>
-        (!clienteFilter || o.cliente_id === clienteFilter) &&
-        (!aziendaFilter || o.azienda_id === aziendaFilter) &&
+        (!clienteFilter.length || clienteFilter.includes(o.cliente_id)) &&
+        (!aziendaFilter.length || aziendaFilter.includes(o.azienda_id)) &&
+        (!statusFilter.length || statusFilter.includes(o.status)) &&
         (!searchParams.get('ordine') || o.id === searchParams.get('ordine')) &&
         (searchParams.get('storico')==='1' || (o.data_ordine || o.created_at || "").startsWith(prefix))
     );
-  }, [ordini, clienteFilter, aziendaFilter, periodo, searchParams]);
+  }, [ordini, clienteFilter, aziendaFilter, statusFilter, periodo, searchParams]);
 
   // Sezioni per stato
   const ordiniAttivi = useMemo(
@@ -343,25 +358,25 @@ const Ordini = () => {
 
   const hasActiveFilters =
     searchTerm.trim().length > 0 ||
-    statusFilter !== "tutti" ||
+    statusFilter.length > 0 ||
     !isDefaultPeriodo(periodo) ||
-    clienteFilter !== "" ||
-    aziendaFilter !== "";
+    clienteFilter.length > 0 ||
+    aziendaFilter.length > 0;
   const resetFilters = () => {
     const next = new URLSearchParams(searchParams);
     next.delete('storico'); next.delete('ordine'); next.delete('cliente'); next.delete('azienda');
     setSearchParams(next, { replace: true });
     setSearchTerm("");
-    setStatusFilter("tutti");
+    setStatusFilter([]);
     resetPeriodo();
-    setClienteFilter("");
-    setAziendaFilter("");
+    setClienteFilter([]);
+    setAziendaFilter([]);
   };
 
   // Intestazione di contesto: rende evidente a quali ordini si riferiscono
   // elenco e riepiloghi ("Fatturato · Calonaci · Casoni Liquori").
-  const clienteNome = clienteFilter ? clienti?.find((c) => c.id === clienteFilter)?.nome : null;
-  const aziendaNome = aziendaFilter ? aziende?.find((a) => a.id === aziendaFilter)?.nome : null;
+  const clienteNome = clienteFilter.length === 1 ? clienti?.find((c) => c.id === clienteFilter[0])?.nome : clienteFilter.length > 1 ? `${clienteFilter.length} clienti` : null;
+  const aziendaNome = aziendaFilter.length === 1 ? aziende?.find((a) => a.id === aziendaFilter[0])?.nome : aziendaFilter.length > 1 ? `${aziendaFilter.length} fornitori` : null;
   const contestoLabel = hasActiveFilters
     ? ["Fatturato", clienteNome, aziendaNome, searchParams.get('storico') === '1' ? 'Storico completo' : periodoLabel(periodo)].filter(Boolean).join(" · ")
     : null;

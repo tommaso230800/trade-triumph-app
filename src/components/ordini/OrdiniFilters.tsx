@@ -1,12 +1,6 @@
 import { Input } from "@/components/ui/input";
-import {
-  Select,
-  SelectContent,
-  SelectItem,
-  SelectTrigger,
-  SelectValue,
-} from "@/components/ui/select";
-import { SearchableSelect, type SearchableSelectOption } from "@/components/ui/searchable-select";
+import { type SearchableSelectOption } from "@/components/ui/searchable-select";
+import { MultiSelect } from "@/components/ui/multi-select";
 import { PeriodFilter } from "@/components/filters/PeriodFilter";
 import { useState } from "react";
 import { Search, SlidersHorizontal, X } from "lucide-react";
@@ -17,28 +11,33 @@ import type { PeriodoFiltro } from "@/lib/periodFilter";
 interface OrdiniFiltersProps {
   searchTerm: string;
   onSearchTermChange: (value: string) => void;
-  statusFilter: Ordine["status"] | "tutti";
-  onStatusFilterChange: (value: Ordine["status"] | "tutti") => void;
+  /** Stati scelti (vuoto = tutti). Più scelte insieme si sommano. */
+  statusFilter: Ordine["status"][];
+  onStatusFilterChange: (value: Ordine["status"][]) => void;
   periodo: PeriodoFiltro;
   onPeriodoChange: (value: PeriodoFiltro) => void;
   minYear: number;
-  clienteFilter: string;
-  onClienteFilterChange: (value: string) => void;
-  aziendaFilter: string;
-  onAziendaFilterChange: (value: string) => void;
+  /** Clienti scelti (vuoto = tutti). */
+  clienteFilter: string[];
+  onClienteFilterChange: (value: string[]) => void;
+  /** Fornitori scelti (vuoto = tutti). */
+  aziendaFilter: string[];
+  onAziendaFilterChange: (value: string[]) => void;
   clienteOptions: SearchableSelectOption[];
   aziendaOptions: SearchableSelectOption[];
   onReset?: () => void;
 }
 
-const STATUS_LABELS: Record<Ordine["status"] | "tutti", string> = {
-  tutti: "Tutti gli stati",
+const STATUS_LABELS: Record<Ordine["status"], string> = {
   in_attesa: "In attesa",
   stand_by: "Stand-by",
   spedito: "Spedito",
   completato: "Completato",
   annullato: "Annullato",
 };
+
+/** Stati proposti nel filtro (spedito non si usa più nei nuovi ordini). */
+const STATI_FILTRO = ["in_attesa", "stand_by", "completato", "annullato"] as const;
 
 const fieldCls =
   "h-11 rounded-lg border-scatto-line bg-scatto-surface md:bg-scatto-bg/60 text-base text-scatto-ink placeholder:text-scatto-muted focus-visible:ring-scatto-accent sm:text-sm";
@@ -73,18 +72,18 @@ export function OrdiniFilters({
   aziendaOptions,
   onReset,
 }: OrdiniFiltersProps) {
-  const clienteLabel = clienteOptions.find((o) => o.value === clienteFilter)?.label;
-  const aziendaLabel = aziendaOptions.find((o) => o.value === aziendaFilter)?.label;
+  const nome = (opts: SearchableSelectOption[], id: string, fallback: string) => opts.find((o) => o.value === id)?.label || fallback;
+  // Un chip per ogni scelta: si toglie una voce alla volta.
   const chips = [
     searchTerm && { key: "q", label: `“${searchTerm}”`, onRemove: () => onSearchTermChange("") },
-    clienteFilter && { key: "c", label: clienteLabel || "Cliente", onRemove: () => onClienteFilterChange("") },
-    aziendaFilter && { key: "a", label: aziendaLabel || "Fornitore", onRemove: () => onAziendaFilterChange("") },
-    statusFilter !== "tutti" && { key: "s", label: STATUS_LABELS[statusFilter], onRemove: () => onStatusFilterChange("tutti") },
+    ...clienteFilter.map((id) => ({ key: `c:${id}`, label: nome(clienteOptions, id, "Cliente"), onRemove: () => onClienteFilterChange(clienteFilter.filter((x) => x !== id)) })),
+    ...aziendaFilter.map((id) => ({ key: `a:${id}`, label: nome(aziendaOptions, id, "Fornitore"), onRemove: () => onAziendaFilterChange(aziendaFilter.filter((x) => x !== id)) })),
+    ...statusFilter.map((st) => ({ key: `s:${st}`, label: STATUS_LABELS[st] ?? st, onRemove: () => onStatusFilterChange(statusFilter.filter((x) => x !== st)) })),
   ].filter(Boolean) as { key: string; label: string; onRemove: () => void }[];
   // Su iPhone i quattro selettori occupavano mezzo schermo prima del primo
   // ordine: restano dietro "Filtri" (con il numero di quelli attivi).
   const [mostraFiltri, setMostraFiltri] = useState(false);
-  const filtriAttivi = chips.filter((c) => c.key !== "q").length + (isDefaultPeriodo(periodo) ? 0 : 1);
+  const filtriAttivi = [clienteFilter.length, aziendaFilter.length, statusFilter.length].filter(Boolean).length + (isDefaultPeriodo(periodo) ? 0 : 1);
 
   return (
     <div className="min-w-0 space-y-3 md:rounded-xl md:border md:border-scatto-line md:bg-scatto-surface md:p-4 md:shadow-card">
@@ -134,36 +133,38 @@ export function OrdiniFilters({
         id="ordini-filtri"
         className={`${mostraFiltri ? "grid" : "hidden"} min-w-0 grid-cols-1 gap-2 min-[400px]:grid-cols-2 md:grid lg:grid-cols-4`}
       >
-        <SearchableSelect
+        <MultiSelect
+          compact
+          ariaLabel="Clienti"
           options={clienteOptions}
-          value={clienteFilter}
-          onValueChange={onClienteFilterChange}
+          values={clienteFilter}
+          onValuesChange={onClienteFilterChange}
           placeholder="Tutti i clienti"
           searchPlaceholder="Cerca cliente..."
           emptyMessage="Nessun cliente trovato"
           className={fieldCls}
         />
-        <SearchableSelect
+        <MultiSelect
+          compact
+          ariaLabel="Fornitori"
           options={aziendaOptions}
-          value={aziendaFilter}
-          onValueChange={onAziendaFilterChange}
+          values={aziendaFilter}
+          onValuesChange={onAziendaFilterChange}
           placeholder="Tutti i fornitori"
           searchPlaceholder="Cerca fornitore..."
           emptyMessage="Nessun fornitore trovato"
           className={fieldCls}
         />
-        <Select value={statusFilter} onValueChange={(v) => onStatusFilterChange(v as Ordine["status"] | "tutti")}>
-          <SelectTrigger className={`w-full min-w-0 ${fieldCls}`} aria-label="Stato">
-            <SelectValue />
-          </SelectTrigger>
-          <SelectContent className="border-scatto-line bg-scatto-surface text-scatto-ink">
-            {(["tutti", "in_attesa", "stand_by", "completato", "annullato"] as const).map((s) => (
-              <SelectItem key={s} value={s} className="min-h-11 focus:bg-scatto-bg focus:text-scatto-ink">
-                {STATUS_LABELS[s]}
-              </SelectItem>
-            ))}
-          </SelectContent>
-        </Select>
+        <MultiSelect
+          compact
+          searchable={false}
+          ariaLabel="Stati"
+          options={STATI_FILTRO.map((st) => ({ value: st, label: STATUS_LABELS[st] }))}
+          values={statusFilter}
+          onValuesChange={(v) => onStatusFilterChange(v as Ordine["status"][])}
+          placeholder="Tutti gli stati"
+          className={fieldCls}
+        />
         <PeriodFilter value={periodo} onChange={onPeriodoChange} minYear={minYear} className={`w-full min-w-0 ${fieldCls}`} />
       </div>
 
