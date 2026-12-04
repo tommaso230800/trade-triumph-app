@@ -94,7 +94,7 @@ export function YoYDynamicChart({ data, yearCurr, yearPrev }: Props) {
                   <td className="text-right p-3 text-warning">{fmt(r.prev)}</td>
                   <td className="text-right p-3 text-primary">{has ? fmt(r.curr) : "—"}</td>
                   <td className={`text-right p-3 ${c}`}>{has ? (r.delta > 0 ? "+" : "") + fmt(r.delta) : "—"}</td>
-                  <td className={`text-right p-3 ${c}`}>{has && r.prev > 0 ? (r.deltaPct > 0 ? "+" : "") + r.deltaPct.toFixed(1) + "%" : "—"}</td>
+                  <td className={`text-right p-3 ${c}`}>{has && r.prev > 0 ? (r.deltaPct > 0 ? "+" : "") + formatNumber(r.deltaPct, 1) + "%" : "—"}</td>
                 </tr>
               );
             })}

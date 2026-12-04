@@ -50,3 +50,6 @@ verify_jwt = false
 
 [functions.promemoria-alerts]
 verify_jwt = false
+
+[functions.posta-lavoro]
+verify_jwt = false

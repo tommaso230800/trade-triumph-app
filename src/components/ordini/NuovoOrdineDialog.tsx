@@ -51,7 +51,7 @@ import {
 } from "lucide-react";
 import { format } from "date-fns";
 import { toast } from "sonner";
-import { useClienti } from "@/hooks/useClienti";
+import { useClienti, useClienteOrdini } from "@/hooks/useClienti";
 import { useAziende } from "@/hooks/useAziende";
 import { useProdotti, type Prodotto } from "@/hooks/useProdotti";
 import { useBrands } from "@/hooks/useBrands";
@@ -156,9 +156,11 @@ interface NuovoOrdineDialogProps {
   prefill?: OrdinePrefill | null;
   /** Bozza da riprendere: ripristina dati, righe e sezione. */
   draft?: OrderDraftRow | null;
+  /** Cliente già scelto (nuovo ordine aperto dalla scheda cliente). */
+  clienteIniziale?: string | null;
 }
 
-export function NuovoOrdineDialog({ open, onOpenChange, onOrderCreated, prefill, draft }: NuovoOrdineDialogProps) {
+export function NuovoOrdineDialog({ open, onOpenChange, onOrderCreated, prefill, draft, clienteIniziale }: NuovoOrdineDialogProps) {
   const [formData, setFormData] = useState<FormState>(emptyFormData());
   const [righeOrdine, setRigheOrdine] = useState<RigaOrdine[]>([]);
   const [selectedProdotto, setSelectedProdotto] = useState("");
@@ -236,6 +238,28 @@ export function NuovoOrdineDialog({ open, onOpenChange, onOrderCreated, prefill,
     closeNow();
   };
 
+  // Nuovo ordine dalla scheda cliente: il cliente è già selezionato.
+  useEffect(() => {
+    if (!open || prefill || draft || !clienteIniziale) return;
+    setFormData((prev) => (prev.cliente_id ? prev : { ...prev, cliente_id: clienteIniziale }));
+  }, [open, prefill, draft, clienteIniziale]);
+
+  // Fornitori da cui il cliente ha già comprato (dal più recente): scelta con un tocco.
+  const { data: ordiniCliente } = useClienteOrdini(formData.cliente_id || undefined);
+  const fornitoriAbituali = useMemo(() => {
+    const seen = new Set<string>();
+    const out: { id: string; nome: string }[] = [];
+    const sorted = [...(ordiniCliente ?? [])].sort((a, b) => (b.data_ordine ?? b.created_at ?? "").localeCompare(a.data_ordine ?? a.created_at ?? ""));
+    for (const o of sorted) {
+      if (!o.azienda_id || seen.has(o.azienda_id)) continue;
+      const az = aziende?.find((a) => a.id === o.azienda_id);
+      if (!az) continue;
+      seen.add(o.azienda_id);
+      out.push({ id: az.id, nome: az.nome });
+    }
+    return out.slice(0, 4);
+  }, [ordiniCliente, aziende]);
+
   // ── Bozze ────────────────────────────────────────────────────────
   // Ripristino di una bozza esistente all'apertura.
   useEffect(() => {
@@ -256,6 +280,7 @@ export function NuovoOrdineDialog({ open, onOpenChange, onOrderCreated, prefill,
   // Salvataggio automatico (1,2 s dopo l'ultima modifica) in una tabella separata:
   // le bozze non entrano mai in KPI, statistiche, riordino o provvigioni.
   const saveSeq = useRef(0);
+  const pendingSaveRef = useRef(false);
   const draftIdRef = useRef<string | null>(null);
   draftIdRef.current = draftId;
   const persistDraft = async () => {
@@ -278,10 +303,27 @@ export function NuovoOrdineDialog({ open, onOpenChange, onOrderCreated, prefill,
     if (!hasContent) return;
     if (skipAutosave.current) { skipAutosave.current = false; return; }
     dirtyRef.current = true;
-    const t = setTimeout(() => { void persistDraft(); }, 1200);
+    pendingSaveRef.current = true;
+    const t = setTimeout(() => { pendingSaveRef.current = false; void persistDraft(); }, 1200);
     return () => clearTimeout(t);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [open, formData, righeOrdine, currentStep, appliedPromos]);
+
+  // iPhone: se si passa a un'altra app o si blocca lo schermo prima che scatti
+  // il salvataggio automatico, la bozza si salva subito (altrimenti l'ultima
+  // modifica, es. la quantità appena scritta, andava persa).
+  const persistRef = useRef(persistDraft);
+  persistRef.current = persistDraft;
+  useEffect(() => {
+    if (!open) return;
+    const flush = () => {
+      if (document.visibilityState !== "hidden" || !pendingSaveRef.current) return;
+      pendingSaveRef.current = false;
+      void persistRef.current();
+    };
+    document.addEventListener("visibilitychange", flush);
+    return () => document.removeEventListener("visibilitychange", flush);
+  }, [open]);
 
   // Avviso del browser se si chiude la scheda con salvataggio in corso o fallito.
   useEffect(() => {
@@ -944,19 +986,33 @@ export function NuovoOrdineDialog({ open, onOpenChange, onOrderCreated, prefill,
     </div>
   );
 
-  const TotalsStrip = ({ compact }: { compact?: boolean }) => (
-    <div className={`grid grid-cols-3 gap-2 ${compact ? "" : "gap-3"}`} aria-live="polite">
+  // Il totale è il dato protagonista: su iPhone ha una riga sua (prima era in
+  // un terzo di riga e veniva troncato, es. "93,24…"); da sm affianca i conteggi.
+  const TotalsStrip = ({ compact }: { compact?: boolean }) => compact ? (
+    // Barra sopra i pulsanti (telefono/tablet): una riga sola, il totale prende lo spazio che serve.
+    <div className="flex items-end justify-between gap-3" aria-live="polite">
+      <p className="min-w-0 text-xs text-order-muted">
+        <span className="block font-bold uppercase tracking-wide text-order-ink">Cartoni · pezzi</span>
+        <span className={`text-base font-bold tabular-nums ${qty.completo ? "text-order-ink" : "text-warning"}`}>{nf(qty.cartoni)} · {nf(qty.pezzi)}{!qty.completo && "*"}</span>
+      </p>
+      <p className="shrink-0 text-right text-xs">
+        <span className="block font-bold uppercase tracking-wide text-order-ink">Totale ordine</span>
+        <span className="whitespace-nowrap text-xl font-bold tracking-tight tabular-nums text-order-blue">{formatCurrency(totale)}</span>
+      </p>
+    </div>
+  ) : (
+    <div className="grid grid-cols-2 gap-3 sm:grid-cols-3" aria-live="polite">
+      <div className="col-span-2 min-w-0 sm:order-last sm:col-span-1 sm:text-right">
+        <p className="text-xs font-bold uppercase tracking-wide text-order-ink">Totale ordine</p>
+        <p className="whitespace-nowrap text-3xl font-bold leading-tight tracking-tight tabular-nums text-order-blue">{formatCurrency(totale)}</p>
+      </div>
       <div className="min-w-0">
         <p className="text-xs font-bold uppercase tracking-wide text-order-ink">Cartoni totali</p>
-        <p className={`${compact ? "text-xl" : "text-3xl"} font-bold leading-tight tracking-tight tabular-nums text-order-ink`}>{nf(qty.cartoni)}</p>
+        <p className="text-3xl font-bold leading-tight tracking-tight tabular-nums text-order-ink">{nf(qty.cartoni)}</p>
       </div>
       <div className="min-w-0">
         <p className="text-xs font-bold uppercase tracking-wide text-order-ink">Pezzi totali</p>
-        <p className={`${compact ? "text-xl" : "text-3xl"} font-bold leading-tight tracking-tight tabular-nums ${qty.completo ? "text-order-ink" : "text-warning"}`}>{nf(qty.pezzi)}{!qty.completo && "*"}</p>
-      </div>
-      <div className="min-w-0 text-right">
-        <p className="text-xs font-bold uppercase tracking-wide text-order-ink">Totale ordine</p>
-        <p className={`${compact ? "text-xl" : "text-3xl"} truncate font-bold leading-tight tracking-tight tabular-nums text-order-blue`}>{formatCurrency(totale)}</p>
+        <p className={`text-3xl font-bold leading-tight tracking-tight tabular-nums ${qty.completo ? "text-order-ink" : "text-warning"}`}>{nf(qty.pezzi)}{!qty.completo && "*"}</p>
       </div>
     </div>
   );
@@ -1018,7 +1074,6 @@ export function NuovoOrdineDialog({ open, onOpenChange, onOrderCreated, prefill,
               <DialogDescription className="mt-0.5 truncate text-xs text-order-muted sm:text-sm">
                 {selectedClienteName || "Nessun cliente"}{selectedAziendaName ? ` · ${selectedAziendaName}` : ""} · {format(new Date(`${formData.data_ordine}T12:00:00`), "dd/MM/yyyy")}
               </DialogDescription>
-              <p className="mt-0.5 text-xs text-order-muted">N. ordine assegnato al salvataggio</p>
             </div>
             {saveBadge && (
               <span className={`flex shrink-0 items-center gap-1 text-xs font-medium ${saveBadge.cls}`} role="status">
@@ -1040,7 +1095,7 @@ export function NuovoOrdineDialog({ open, onOpenChange, onOrderCreated, prefill,
               const complete = index < currentStep;
               const enabled = canGoTo(index);
               return (
-                <li key={step.label} className="flex min-w-0 flex-1 items-center gap-2">
+                <li key={step.label} className={`flex min-w-0 items-center gap-2 ${active ? "flex-[2]" : "flex-1"}`}>
                   <button
                     type="button"
                     disabled={!enabled}
@@ -1120,7 +1175,30 @@ export function NuovoOrdineDialog({ open, onOpenChange, onOrderCreated, prefill,
                       emptyMessage="Nessuna azienda trovata"
                       className={`${fieldCls} ${!formData.azienda_id ? "border-order-line" : ""}`}
                     />
-                    {!formData.azienda_id && <p className="text-xs text-order-muted">Necessaria per scegliere i prodotti.</p>}
+                    {!formData.azienda_id && fornitoriAbituali.length === 0 && <p className="text-xs text-order-muted">Necessaria per scegliere i prodotti.</p>}
+                    {fornitoriAbituali.length > 0 && (
+                      <div className="space-y-1">
+                        <p className="text-xs text-order-muted">Fornitori del cliente</p>
+                        <div className="flex flex-wrap gap-2">
+                          {fornitoriAbituali.map((f) => (
+                            <button
+                              key={f.id}
+                              type="button"
+                              aria-pressed={formData.azienda_id === f.id}
+                              onClick={() => {
+                                if (formData.azienda_id === f.id) return;
+                                setFormData({ ...formData, azienda_id: f.id });
+                                setRigheOrdine([]);
+                                setSelectedProdotto("");
+                              }}
+                              className="chip min-h-11 max-w-full"
+                            >
+                              <span className="truncate">{f.nome}</span>
+                            </button>
+                          ))}
+                        </div>
+                      </div>
+                    )}
                   </div>
                   <div className="min-w-0 space-y-2">
                     <Label htmlFor="nuovo-ordine-data" className="text-xs text-order-muted">Data ordine</Label>
@@ -1265,12 +1343,12 @@ export function NuovoOrdineDialog({ open, onOpenChange, onOrderCreated, prefill,
                       <div className="min-w-0">
                         <p className="break-words text-sm leading-snug">{r.prodotto_nome}</p>
                         <p className="mt-0.5 text-xs tabular-nums text-order-muted">
-                          {r.quantita_cartoni > 0 && `${r.quantita_cartoni} cart`}
+                          {r.quantita_cartoni > 0 && `${nf(r.quantita_cartoni)} ${r.quantita_cartoni === 1 ? "cartone" : "cartoni"}${r.pezzi_per_cartone > 0 ? ` × ${r.pezzi_per_cartone} pz` : ""}`}
                           {r.quantita_cartoni > 0 && r.quantita_pezzi > 0 && " + "}
-                          {r.quantita_pezzi > 0 && `${r.quantita_pezzi} pz`}
+                          {r.quantita_pezzi > 0 && `${nf(r.quantita_pezzi)} sfusi`}
                           {r.quantita_cartoni === 0 && r.quantita_pezzi === 0 && "Quantità 0"}
-                          {r.pezzi_per_cartone > 0 ? ` · ${nf(r.quantita_pezzi + r.quantita_cartoni * r.pezzi_per_cartone)} pz` : r.quantita_cartoni > 0 ? " · pezzi N/D" : ""}
-                          {!r.is_omaggio && ` · ${r.prezzo_unitario} €/pz`}
+                          {r.pezzi_per_cartone > 0 ? ` = ${nf(r.quantita_pezzi + r.quantita_cartoni * r.pezzi_per_cartone)} pz` : r.quantita_cartoni > 0 ? " · pezzi N/D" : ""}
+                          {!r.is_omaggio && ` · ${r.prezzo_unitario} € a pezzo`}
                         </p>
                       </div>
                       <span className={`shrink-0 text-sm font-semibold tabular-nums ${r.is_omaggio ? "text-success" : ""}`}>

@@ -15,11 +15,13 @@ import {
   Brain,
   Repeat,
   BellRing,
+  Mail,
   Gauge,
   Activity,
   FileText,
   PieChart,
   Bell,
+  Stethoscope,
 } from "lucide-react";
 
 import { cn } from "@/lib/utils";
@@ -27,13 +29,13 @@ import { Button } from "@/components/ui/button";
 import { useMemo, useState } from "react";
 import { supabase } from "@/integrations/supabase/client";
 import { useAziende } from "@/hooks/useAziende";
+import { usePostaLavoroAbilitata } from "@/hooks/usePostaLavoro";
 import agencyLogo from "@/assets/agency-logo.jpg";
 import {
   Collapsible,
   CollapsibleContent,
   CollapsibleTrigger,
 } from "@/components/ui/collapsible";
-import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
 import { esciDallAccount } from "@/lib/esci";
 
 type NavChild = {
@@ -43,6 +45,8 @@ type NavChild = {
 
 type NavItem = {
   name: string;
+  /** Etichetta breve per la barra compatta (iPad orizzontale). */
+  short?: string;
   href: string;
   icon: React.ComponentType<{ className?: string }>;
   children?: NavChild[];
@@ -52,12 +56,12 @@ const baseNavigation: NavItem[] = [
   { name: "Home", href: "/", icon: LayoutDashboard },
   { name: "Ordini", href: "/ordini", icon: ShoppingCart },
   { name: "Analytics", href: "/analytics", icon: BarChart3 },
-  { name: "Statistiche prodotti", href: "/statistiche", icon: PieChart },
+  { name: "Statistiche prodotti", short: "Statistiche", href: "/statistiche", icon: PieChart },
   { name: "Provvigioni", href: "/provvigioni", icon: Wallet },
-  { name: "Canvass/PFA", href: "/canvass", icon: Tag },
+  { name: "Canvass/PFA", short: "Canvass", href: "/canvass", icon: Tag },
   { name: "Promemoria", href: "/promemoria", icon: BellRing },
   { name: "Riordino", href: "/riordino", icon: Repeat },
-  { name: "Intelligenza", href: "/intelligenza-commerciale", icon: Gauge },
+  { name: "Intelligenza", short: "Intelligenza", href: "/intelligenza-commerciale", icon: Gauge },
   { name: "Aziende", href: "/aziende", icon: Building2 },
   {
     name: "Clienti",
@@ -74,8 +78,8 @@ const baseNavigation: NavItem[] = [
       { name: "INDIPENDENTE", href: "/clienti/consorzio/indipendente" },
     ]
   },
-  { name: "Prepara Visita", href: "/prepara-visita", icon: Brain },
-  { name: "AI Commerciale", href: "/ai-commerciale", icon: Bot },
+  { name: "Prepara Visita", short: "Visite", href: "/prepara-visita", icon: Brain },
+  { name: "AI Commerciale", short: "AI", href: "/ai-commerciale", icon: Bot },
 ];
 
 interface SidebarProps {
@@ -89,6 +93,7 @@ export function Sidebar({ mobileOpen, onMobileOpenChange }: SidebarProps) {
   const navigate = useNavigate();
   const [openMenus, setOpenMenus] = useState<string[]>([]);
   const { data: aziende } = useAziende();
+  const { abilitata: postaAbilitata } = usePostaLavoroAbilitata();
 
   // Analytics ha una sottopagina per ogni azienda: l'elenco è generato dal
   // database, quindi ogni nuova azienda compare qui automaticamente.
@@ -97,10 +102,13 @@ export function Sidebar({ mobileOpen, onMobileOpenChange }: SidebarProps) {
       .slice()
       .sort((a, b) => a.nome.localeCompare(b.nome))
       .map((a) => ({ name: a.nome, href: `/analytics/azienda/${a.id}` }));
-    return baseNavigation.map((item) =>
+    const items = baseNavigation.map((item) =>
       item.href === "/analytics" && children.length > 0 ? { ...item, children } : item
     );
-  }, [aziende]);
+    // Posta di lavoro: solo per il profilo con la casella collegata.
+    if (postaAbilitata) items.splice(items.findIndex((i) => i.href === "/promemoria") + 1, 0, { name: "Posta di lavoro", short: "Posta", href: "/posta", icon: Mail });
+    return items;
+  }, [aziende, postaAbilitata]);
 
 
   const closeMobile = () => onMobileOpenChange(false);
@@ -127,7 +135,8 @@ export function Sidebar({ mobileOpen, onMobileOpenChange }: SidebarProps) {
   };
 
   const NavItemComponent = ({ item }: { item: NavItem }) => {
-    const isActive = location.pathname === item.href;
+    // Attiva anche sulle sottopagine (es. scheda cliente /clienti/:id), così si capisce sempre dove si è.
+    const isActive = location.pathname === item.href || (item.href !== "/" && location.pathname.startsWith(item.href + "/") && !(item.children ?? []).some((c) => location.pathname === c.href));
     const hasChildren = item.children && item.children.length > 0;
     const isOpen = openMenus.includes(item.name) || isChildActive(item);
     const childActive = isChildActive(item);
@@ -214,27 +223,25 @@ export function Sidebar({ mobileOpen, onMobileOpenChange }: SidebarProps) {
     );
   };
 
-  /** Voce compatta del binario desktop: solo icona, nome in tooltip al passaggio del mouse. */
+  /** Voce della barra compatta: icona + nome breve sempre visibili (sul tocco i tooltip non esistono). */
   const NavRailItem = ({ item }: { item: NavItem }) => {
-    const isActive = location.pathname === item.href || isChildActive(item);
+    const isActive = item.href === "/" ? location.pathname === "/" : location.pathname === item.href || location.pathname.startsWith(item.href + "/") || isChildActive(item);
     return (
-      <Tooltip delayDuration={200}>
-        <TooltipTrigger asChild>
-          <Link
-            to={item.href}
-            aria-label={item.name}
-            className={cn(
-              "flex h-11 w-11 flex-shrink-0 items-center justify-center rounded-lg transition-colors duration-150",
-              isActive
-                ? "bg-sidebar-accent text-sidebar-primary"
-                : "text-sidebar-rail-foreground hover:bg-sidebar-accent hover:text-sidebar-accent-foreground"
-            )}
-          >
-            <item.icon className="h-5 w-5" />
-          </Link>
-        </TooltipTrigger>
-        <TooltipContent side="right">{item.name}</TooltipContent>
-      </Tooltip>
+      <Link
+        to={item.href}
+        aria-label={item.name}
+        aria-current={isActive ? "page" : undefined}
+        title={item.name}
+        className={cn(
+          "flex min-h-14 w-full flex-col items-center justify-center gap-1 rounded-lg px-1 text-center text-xs font-medium leading-tight transition-colors duration-150",
+          isActive
+            ? "bg-sidebar-accent text-sidebar-primary"
+            : "text-sidebar-item hover:bg-sidebar-accent hover:text-sidebar-accent-foreground"
+        )}
+      >
+        <item.icon className={cn("h-5 w-5 shrink-0", isActive ? "text-sidebar-primary" : "text-sidebar-item-icon")} />
+        <span className="w-full truncate">{item.short ?? item.name}</span>
+      </Link>
     );
   };
 
@@ -265,7 +272,7 @@ export function Sidebar({ mobileOpen, onMobileOpenChange }: SidebarProps) {
             : "text-sidebar-item hover:bg-sidebar-accent hover:text-sidebar-accent-foreground"
         )}
       >
-        <Activity className="h-5 w-5 flex-shrink-0" />
+        <Stethoscope className="h-5 w-5 flex-shrink-0" />
         <span className="truncate text-sm">Diagnostica</span>
       </Link>
       <Button
@@ -289,8 +296,38 @@ export function Sidebar({ mobileOpen, onMobileOpenChange }: SidebarProps) {
         />
       )}
 
-      {/* Desktop (entrambi i design): un'unica colonna staccata dai bordi come una card. */}
-      <aside className="fixed bottom-4 left-4 top-4 z-50 hidden w-64 flex-col overflow-hidden rounded-xl border border-sidebar-border bg-sidebar lg:flex">
+      {/* iPad orizzontale e finestre medie (1024-1279px): barra compatta con
+          icona + nome breve, così al contenuto resta quasi tutta la larghezza. */}
+      <aside aria-label="Navigazione principale" className="fixed bottom-4 left-4 top-4 z-50 hidden w-24 flex-col overflow-hidden rounded-xl border border-sidebar-border bg-sidebar lg:flex xl:hidden">
+        <div className="flex justify-center pb-2 pt-4">
+          <Link to="/" aria-label="AMG HO.RE.CA, Home" className="flex h-11 w-11 items-center justify-center overflow-hidden rounded-full bg-white">
+            <img src={agencyLogo} alt="" className="h-full w-full object-contain p-1" />
+          </Link>
+        </div>
+        {/* Un solo elenco scorrevole: su iPad orizzontale (768px di altezza) le
+            sezioni restano tutte raggiungibili senza un blocco fisso in basso. */}
+        <nav className="min-h-0 flex-1 space-y-1 overflow-y-auto px-1 py-2 safe-bottom">
+          {navigation.map((item) => (
+            <NavRailItem key={item.name} item={item} />
+          ))}
+          <div className="my-2 border-t border-sidebar-border" />
+          <NavRailItem item={{ name: "Impostazioni", short: "Impostazioni", href: "/impostazioni", icon: Settings }} />
+          <NavRailItem item={{ name: "Pannello dati", short: "Dati", href: "/pannello-dati", icon: Activity }} />
+          <NavRailItem item={{ name: "Centro notifiche", short: "Notifiche", href: "/notifiche", icon: Bell }} />
+          <NavRailItem item={{ name: "Diagnostica", short: "Diagnostica", href: "/diagnostica", icon: Stethoscope }} />
+          <button
+            type="button"
+            onClick={handleSignOut}
+            className="flex min-h-14 w-full flex-col items-center justify-center gap-1 rounded-lg px-1 text-xs font-medium text-destructive transition-colors duration-150 hover:bg-destructive/10"
+          >
+            <LogOut className="h-5 w-5" />
+            Esci
+          </button>
+        </nav>
+      </aside>
+
+      {/* Computer (da 1280px): colonna completa staccata dai bordi come una card. */}
+      <aside aria-label="Navigazione principale" className="fixed bottom-4 left-4 top-4 z-50 hidden w-64 flex-col overflow-hidden rounded-xl border border-sidebar-border bg-sidebar xl:flex">
         <div className="flex items-center gap-3 px-4 pb-2 pt-4">
           <div className="flex h-11 w-11 flex-shrink-0 items-center justify-center overflow-hidden rounded-full bg-white">
             <img src={agencyLogo} alt="AMG Logo" className="h-full w-full object-contain p-1" />

@@ -1,10 +1,10 @@
 import jsPDF from "jspdf";
 import { csvCell } from "@/lib/csvSafe";
+import { formatEuro, formatNumber } from "@/lib/format";
 
-const fmtEUR = (n: number) =>
-  new Intl.NumberFormat("it-IT", { style: "currency", currency: "EUR" }).format(n || 0);
-const fmtPct = (n: number) => `${(n || 0).toFixed(1)}%`;
-const fmtNum = (n: number) => (n || 0).toLocaleString("it-IT");
+const fmtEUR = (n: number) => formatEuro(n || 0);
+const fmtPct = (n: number) => `${formatNumber(n || 0, 1)}%`;
+const fmtNum = (n: number) => formatNumber(n || 0);
 
 export type KPIExportData = {
   periodoLabel: string;

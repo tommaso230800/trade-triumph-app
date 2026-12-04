@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import {
   Dialog,
   DialogContent,
@@ -19,13 +19,10 @@ import { toast } from "sonner";
 import { accisaValida } from "@/lib/accisa";
 import { formatEuro } from "@/lib/format";
 import { isRigaRiepilogo } from "@/lib/importGuards";
-import { isCodiceDuplicato, messaggioCodiceDuplicato, normCodiceProdotto } from "@/lib/codiceProdotto";
+import { isCodiceDuplicato, messaggioCodiceDuplicato } from "@/lib/codiceProdotto";
 
-/** Chiave anti-doppione: codice normalizzato (come l'indice unico), altrimenti nome + formato. */
-const chiaveProdotto = (codice: string | null | undefined, nome: string | null | undefined, formato: string | null | undefined) => {
-  const c = normCodiceProdotto(codice);
-  return c ? `c:${c}` : `n:${(nome ?? "").toLowerCase()}|${(formato ?? "").toLowerCase()}`;
-};
+import { chiaveProdotto } from "@/lib/confrontoListino";
+import { ConfrontoPrezziListino } from "./ConfrontoPrezziListino";
 
 type ParsedProduct = {
   rowId: string;
@@ -74,6 +71,8 @@ type ImportProductsPDFDialogProps = {
   aziendaId: string;
   aziendaNome: string;
   onImportComplete: () => void;
+  /** Listino già scelto (es. allegato di un'email): l'elaborazione parte all'apertura. */
+  initialFile?: File | null;
 };
 
 const num = (v: unknown): number | null => {
@@ -90,6 +89,7 @@ export function ImportProductsPDFDialog({
   aziendaId,
   aziendaNome,
   onImportComplete,
+  initialFile,
 }: ImportProductsPDFDialogProps) {
   const [phase, setPhase] = useState<"upload" | "processing" | "preview" | "importing" | "done">("upload");
   const [products, setProducts] = useState<ParsedProduct[]>([]);
@@ -217,7 +217,20 @@ export function ImportProductsPDFDialog({
   const handleFileChange = async (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
     if (!file) return;
-    if (file.type !== "application/pdf") {
+    await avviaDaFile(file);
+  };
+
+  // File già scelto altrove (posta di lavoro): parte da solo, una volta per apertura.
+  const avviatoDaIniziale = useRef<File | null>(null);
+  useEffect(() => {
+    if (!open || !initialFile || avviatoDaIniziale.current === initialFile || phase !== "upload") return;
+    avviatoDaIniziale.current = initialFile;
+    void avviaDaFile(initialFile);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [open, initialFile]);
+
+  const avviaDaFile = async (file: File) => {
+    if (file.type !== "application/pdf" && !/\.pdf$/i.test(file.name)) {
       toast.error("Seleziona un file PDF");
       return;
     }
@@ -367,6 +380,10 @@ export function ImportProductsPDFDialog({
   };
 
   const selectedCount = products.filter((p) => p.selected).length;
+  const righeListino = useMemo(
+    () => products.filter((p) => !p.ambigui.some((x) => x.includes("riepilogo"))).map((p) => ({ codice: p.codice, nome: p.nome, formato: p.formato, prezzo_listino: p.prezzo_listino })),
+    [products],
+  );
   const toVerify = products.filter((p) => p.ambigui.length > 0 || p.campi_mancanti.length > 0).length;
   const duplicates = products.filter((p) => p.duplicate).length;
   const progressPct = progress && progress.totalPages > 0 ? Math.round((progress.processedPages / progress.totalPages) * 100) : 0;
@@ -448,6 +465,8 @@ export function ImportProductsPDFDialog({
                   )}
                 </div>
               )}
+
+              <ConfrontoPrezziListino aziendaId={aziendaId} righe={righeListino} />
 
               <div className="flex items-center justify-between">
                 <span className="text-sm font-medium">

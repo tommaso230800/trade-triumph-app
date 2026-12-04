@@ -8,7 +8,9 @@ import {
 } from "@/components/ui/select";
 import { SearchableSelect, type SearchableSelectOption } from "@/components/ui/searchable-select";
 import { PeriodFilter } from "@/components/filters/PeriodFilter";
-import { Search, X } from "lucide-react";
+import { useState } from "react";
+import { Search, SlidersHorizontal, X } from "lucide-react";
+import { isDefaultPeriodo } from "@/lib/periodFilter";
 import type { Ordine } from "@/hooks/useOrdini";
 import type { PeriodoFiltro } from "@/lib/periodFilter";
 
@@ -39,7 +41,7 @@ const STATUS_LABELS: Record<Ordine["status"] | "tutti", string> = {
 };
 
 const fieldCls =
-  "h-11 rounded-lg border-scatto-line bg-scatto-bg/60 text-base text-scatto-ink placeholder:text-scatto-muted focus-visible:ring-scatto-accent sm:text-sm";
+  "h-11 rounded-lg border-scatto-line bg-scatto-surface md:bg-scatto-bg/60 text-base text-scatto-ink placeholder:text-scatto-muted focus-visible:ring-scatto-accent sm:text-sm";
 
 function Chip({ label, onRemove }: { label: string; onRemove: () => void }) {
   return (
@@ -79,10 +81,15 @@ export function OrdiniFilters({
     aziendaFilter && { key: "a", label: aziendaLabel || "Fornitore", onRemove: () => onAziendaFilterChange("") },
     statusFilter !== "tutti" && { key: "s", label: STATUS_LABELS[statusFilter], onRemove: () => onStatusFilterChange("tutti") },
   ].filter(Boolean) as { key: string; label: string; onRemove: () => void }[];
+  // Su iPhone i quattro selettori occupavano mezzo schermo prima del primo
+  // ordine: restano dietro "Filtri" (con il numero di quelli attivi).
+  const [mostraFiltri, setMostraFiltri] = useState(false);
+  const filtriAttivi = chips.filter((c) => c.key !== "q").length + (isDefaultPeriodo(periodo) ? 0 : 1);
 
   return (
-    <div className="min-w-0 space-y-3 rounded-xl border border-scatto-line bg-scatto-surface p-3 shadow-sm sm:p-4">
-      <div className="relative">
+    <div className="min-w-0 space-y-3 md:rounded-xl md:border md:border-scatto-line md:bg-scatto-surface md:p-4 md:shadow-card">
+      <div className="flex gap-2">
+      <div className="relative min-w-0 flex-1">
         <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-scatto-muted" />
         <Input
           type="search"
@@ -102,8 +109,31 @@ export function OrdiniFilters({
           </button>
         )}
       </div>
+        <button
+          type="button"
+          onClick={() => setMostraFiltri((v) => !v)}
+          aria-expanded={mostraFiltri}
+          aria-controls="ordini-filtri"
+          className={`relative flex h-11 shrink-0 items-center gap-2 rounded-lg border px-3 text-sm font-semibold md:hidden ${
+            mostraFiltri || filtriAttivi > 0
+              ? "border-scatto-accent/40 bg-scatto-accent/10 text-scatto-accent"
+              : "border-scatto-line bg-scatto-surface text-scatto-ink"
+          }`}
+        >
+          <SlidersHorizontal className="h-4 w-4" />
+          <span className="max-[359px]:sr-only">Filtri</span>
+          {filtriAttivi > 0 && (
+            <span className="flex h-5 min-w-5 items-center justify-center rounded-full bg-scatto-accent px-1 text-xs font-bold tabular-nums text-primary-foreground">
+              {filtriAttivi}
+            </span>
+          )}
+        </button>
+      </div>
 
-      <div className="grid min-w-0 grid-cols-1 gap-2 min-[400px]:grid-cols-2 lg:grid-cols-4">
+      <div
+        id="ordini-filtri"
+        className={`${mostraFiltri ? "grid" : "hidden"} min-w-0 grid-cols-1 gap-2 min-[400px]:grid-cols-2 md:grid lg:grid-cols-4`}
+      >
         <SearchableSelect
           options={clienteOptions}
           value={clienteFilter}

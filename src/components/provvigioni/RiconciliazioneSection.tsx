@@ -1,4 +1,4 @@
-import { Fragment, useMemo, useState } from "react";
+import { Fragment, useEffect, useMemo, useState } from "react";
 import { AllocationsEnginePanel } from "@/components/provvigioni/AllocationsEnginePanel";
 import { useAziende } from "@/hooks/useAziende";
 import { useOrdini } from "@/hooks/useOrdini";
@@ -37,6 +37,7 @@ import { Upload, FileText, Trash2, RefreshCw, MoreVertical, ExternalLink, Sparkl
 import { toast } from "sonner";
 import { ConfirmPagamentoDialog } from "./ConfirmPagamentoDialog";
 import { formatEuro as formatEuroShared } from "@/lib/format";
+import { formatEuro as formatEuroIT } from "@/lib/format";
 
 const TIPI_DOC = [
   { v: "principale", l: "Estratto principale" },
@@ -60,8 +61,8 @@ function formatEuro(n?: number | null) {
 }
 function signedEuro(n?: number | null) {
   if (n == null) return "—";
-  const s = new Intl.NumberFormat("it-IT", { style: "currency", currency: "EUR", signDisplay: "exceptZero" }).format(n);
-  return s;
+  const s = formatEuroIT(Math.abs(n));
+  return n > 0 ? `+${s}` : n < 0 ? `−${s}` : s;
 }
 
 const STATUS_CLS: Record<string, string> = {
@@ -95,7 +96,13 @@ function EsitoBadge({ esito }: { esito: string | null }) {
 
 // ---------- Upload dialog (invariato) ----------
 
-function UploadDialog({ open, onOpenChange }: { open: boolean; onOpenChange: (b: boolean) => void }) {
+export function UploadDialog({ open, onOpenChange, initialFile, initialAziendaId }: {
+  open: boolean;
+  onOpenChange: (b: boolean) => void;
+  /** Precompilazione (es. dalla posta di lavoro). */
+  initialFile?: File | null;
+  initialAziendaId?: string | null;
+}) {
   const { data: aziende } = useAziende();
   const upload = useUploadEstratto();
   const now = new Date();
@@ -106,6 +113,12 @@ function UploadDialog({ open, onOpenChange }: { open: boolean; onOpenChange: (b:
   const [dataDoc, setDataDoc] = useState<string>(now.toISOString().slice(0, 10));
   const [dataPag, setDataPag] = useState<string>("");
   const [file, setFile] = useState<File | null>(null);
+
+  useEffect(() => {
+    if (!open) return;
+    if (initialFile) setFile(initialFile);
+    if (initialAziendaId) setAziendaId(initialAziendaId);
+  }, [open, initialFile, initialAziendaId]);
 
   const submit = async (force = false) => {
     if (!file) return toast.error("Seleziona un PDF");

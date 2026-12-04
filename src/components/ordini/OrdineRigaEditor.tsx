@@ -72,10 +72,28 @@ export function OrdineRigaEditor({
   const qtyProblem = problems.includes("Quantità mancante");
   const priceProblem = problems.includes("Prezzo non valido");
   const scProblem = problems.includes("Sconto tra 0 e 99,99%");
+  const nf = (n: number) => n.toLocaleString("it-IT");
+  const prezzoNum = parseFloat(String(prezzoUnitario).replace(",", "."));
+  const prezzoCartone = !isOmaggio && prezzoNum > 0 && pezziPerCartone > 0 ? prezzoNum * pezziPerCartone : null;
+  // Su iPhone la tastiera copre la metà bassa: il campo su cui si scrive resta al centro dello schermo.
+  const keepVisible = (e: React.FocusEvent<HTMLInputElement>) => {
+    e.target.select();
+    const el = e.target;
+    window.setTimeout(() => el.scrollIntoView({ block: "center", behavior: "smooth" }), 250);
+  };
+  const stepBtn = "flex h-11 w-11 shrink-0 items-center justify-center rounded-lg border border-order-line bg-order-surface text-lg font-semibold text-order-ink transition-colors hover:bg-order-paper disabled:opacity-40";
+  const quantitaLabel =
+    pezziTot === null
+      ? `${nf(quantitaCartoni)} ${quantitaCartoni === 1 ? "cartone" : "cartoni"} · pezzi per cartone mancanti`
+      : [
+          quantitaCartoni > 0 ? `${nf(quantitaCartoni)} ${quantitaCartoni === 1 ? "cartone" : "cartoni"} × ${nf(pezziPerCartone)} pz` : null,
+          quantitaPezzi > 0 ? `${nf(quantitaPezzi)} ${quantitaPezzi === 1 ? "pezzo sfuso" : "pezzi sfusi"}` : null,
+        ].filter(Boolean).join(" + ") || "Nessuna quantità";
+
   return (
     <div className={`min-w-0 rounded-xl border p-4 shadow-sm ${isOmaggio ? "border-success/40 bg-success/5" : "border-order-line bg-order-surface"}`}>
-      {/* Prodotto */}
-      <div className="flex items-start gap-3">
+      {/* Prodotto + azioni secondarie */}
+      <div className="flex items-start gap-2">
         <div className="min-w-0 flex-1">
           <div className="flex flex-wrap items-center gap-2">
             <p className="min-w-0 break-words text-sm font-semibold leading-snug text-order-ink">{prodottoNome}</p>
@@ -91,59 +109,57 @@ export function OrdineRigaEditor({
             {confezioneMancante ? (
               <span className="inline-flex items-center gap-1 font-medium text-warning"><AlertTriangle className="h-3 w-3" /> Pezzi per cartone da completare</span>
             ) : (
-              <span className="font-medium text-order-ink">{pezziPerCartone} pz/cartone</span>
+              <span className="font-medium text-order-ink">{pezziPerCartone} pz per cartone</span>
             )}
             {strati !== undefined && cartoniPerStrato !== undefined && strati * cartoniPerStrato > 1 && (
               <span className="inline-flex items-center gap-1"> · <Boxes className="h-3 w-3" /> {strati * cartoniPerStrato} cart/pallet</span>
             )}
           </p>
         </div>
+        {!isOmaggio && onAddOmaggio && (
+          <button
+            type="button"
+            onClick={onAddOmaggio}
+            aria-label={`Aggiungi omaggio di ${prodottoNome}`}
+            title="Aggiungi riga omaggio"
+            className="flex h-11 shrink-0 items-center gap-1 rounded-lg px-2 text-xs font-semibold text-order-muted transition-colors hover:bg-success/10 hover:text-success"
+          >
+            <Gift className="h-4 w-4" />
+            <span className="hidden sm:inline">Omaggio</span>
+          </button>
+        )}
+        {onRemove && (
+          <button
+            type="button"
+            onClick={onRemove}
+            aria-label={`Elimina ${prodottoNome} dall'ordine`}
+            title="Elimina riga"
+            className="flex h-11 w-11 shrink-0 items-center justify-center rounded-lg text-order-muted transition-colors hover:bg-destructive/10 hover:text-destructive"
+          >
+            <Trash2 className="h-4 w-4" />
+          </button>
+        )}
       </div>
 
-      {/* Azioni riga: card con icona e scritta, grandi da toccare */}
-      {((!isOmaggio && onAddOmaggio) || onRemove) && (
-        <div className={`mt-3 grid gap-2 ${!isOmaggio && onAddOmaggio && onRemove ? "grid-cols-1 min-[360px]:grid-cols-2" : "grid-cols-1"}`}>
-          {!isOmaggio && onAddOmaggio && (
-            <button
-              type="button"
-              onClick={onAddOmaggio}
-              aria-label="Aggiungi riga omaggio"
-              className="flex min-h-11 items-center justify-center gap-2 whitespace-nowrap rounded-lg border border-success/40 bg-success/10 px-2 text-xs font-bold text-success transition-colors hover:bg-success/15"
-            >
-              <Gift className="h-4 w-4 shrink-0" />
-              OMAGGIO
-            </button>
-          )}
-          {onRemove && (
-            <button
-              type="button"
-              onClick={onRemove}
-              aria-label="Elimina prodotto dall'ordine"
-              className="flex min-h-11 items-center justify-center gap-2 whitespace-nowrap rounded-lg border border-destructive/40 bg-destructive/10 px-2 text-xs font-bold text-destructive transition-colors hover:bg-destructive/15"
-            >
-              <Trash2 className="h-4 w-4 shrink-0" />
-              ELIMINA PRODOTTO
-            </button>
-          )}
-        </div>
-      )}
-
-      {/* Quantità e prezzo */}
-      <div className="mt-4 grid min-w-0 grid-cols-2 gap-3 sm:grid-cols-[1fr_1fr_1.3fr]">
+      {/* Quantità (cartoni con +/−, pezzi sfusi) e prezzo a pezzo */}
+      <div className="mt-4 grid min-w-0 grid-cols-1 gap-3 min-[400px]:grid-cols-2 sm:grid-cols-[1.3fr_1fr_1.2fr]">
         <div className="min-w-0 space-y-1">
           <Label className="text-xs font-semibold text-order-ink">{isOmaggio ? "Cartoni omaggio" : "Cartoni"}</Label>
-          <Input type="text" inputMode="numeric" pattern="[0-9]*" aria-invalid={qtyProblem} className={`${numCls} ${qtyProblem ? "border-destructive" : ""}`} value={quantitaCartoni} onFocus={(e) => e.target.select()}
-            onChange={(e) => onChangeQuantitaCartoni(onlyDigits(e.target.value))} />
+          <div className="flex items-center gap-1">
+            <button type="button" className={stepBtn} aria-label="Un cartone in meno" disabled={quantitaCartoni <= 0} onClick={() => onChangeQuantitaCartoni(Math.max(0, quantitaCartoni - 1))}>−</button>
+            <Input type="text" inputMode="numeric" pattern="[0-9]*" aria-label={isOmaggio ? "Cartoni omaggio" : "Cartoni"} aria-invalid={qtyProblem} className={`${numCls} min-w-0 flex-1 text-center ${qtyProblem ? "border-destructive" : ""}`} value={quantitaCartoni} onFocus={keepVisible}
+              onChange={(e) => onChangeQuantitaCartoni(onlyDigits(e.target.value))} />
+            <button type="button" className={stepBtn} aria-label="Un cartone in più" onClick={() => onChangeQuantitaCartoni(quantitaCartoni + 1)}>+</button>
+          </div>
         </div>
         <div className="min-w-0 space-y-1">
           <Label className="text-xs font-semibold text-order-ink">{isOmaggio ? "Pezzi sfusi omaggio" : "Pezzi sfusi"}</Label>
-          <Input type="text" inputMode="numeric" pattern="[0-9]*" aria-invalid={qtyProblem} className={`${numCls} ${qtyProblem ? "border-destructive" : ""}`} value={quantitaPezzi} onFocus={(e) => e.target.select()}
+          <Input type="text" inputMode="numeric" pattern="[0-9]*" aria-label={isOmaggio ? "Pezzi sfusi omaggio" : "Pezzi sfusi"} aria-invalid={qtyProblem} className={`${numCls} ${qtyProblem ? "border-destructive" : ""}`} value={quantitaPezzi} onFocus={keepVisible}
             onChange={(e) => onChangeQuantitaPezzi(onlyDigits(e.target.value))} />
         </div>
-        <div className="col-span-2 min-w-0 space-y-1 sm:col-span-1">
+        <div className="min-w-0 space-y-1 min-[400px]:col-span-2 sm:col-span-1">
           <div className="flex min-w-0 items-center gap-1">
-            <Label className="text-xs font-semibold text-order-ink">Prezzo € / pezzo</Label>
-            {!isOmaggio && prezzoSourceLabel && <span className="truncate text-xs text-order-muted">· {prezzoSourceLabel}</span>}
+            <Label className="text-xs font-semibold text-order-ink">Prezzo € a pezzo</Label>
             {!isOmaggio && prezzoSourceInfo && (
               <Popover>
                 <PopoverTrigger asChild>
@@ -167,8 +183,15 @@ export function OrdineRigaEditor({
               </Popover>
             )}
           </div>
-          <Input type="text" inputMode="decimal" aria-invalid={priceProblem} className={`${numCls} ${priceProblem ? "border-destructive" : ""}`} value={isOmaggio ? "0" : prezzoUnitario} disabled={isOmaggio}
-            onChange={(e) => onChangePrezzo(e.target.value)} onBlur={onBlurPrezzo} placeholder="0,00" />
+          <Input type="text" inputMode="decimal" aria-label="Prezzo in euro a pezzo" aria-invalid={priceProblem} className={`${numCls} ${priceProblem ? "border-destructive" : ""}`} value={isOmaggio ? "0" : prezzoUnitario} disabled={isOmaggio}
+            onChange={(e) => onChangePrezzo(e.target.value)} onBlur={onBlurPrezzo} onFocus={keepVisible} placeholder="0,00" />
+          {(prezzoCartone !== null || (!isOmaggio && prezzoSourceLabel)) && (
+            <p className="text-xs tabular-nums text-order-muted">
+              {prezzoCartone !== null && `= ${formatCurrency(prezzoCartone)} a cartone`}
+              {prezzoCartone !== null && !isOmaggio && prezzoSourceLabel && " · "}
+              {!isOmaggio && prezzoSourceLabel}
+            </p>
+          )}
         </div>
       </div>
 
@@ -183,7 +206,7 @@ export function OrdineRigaEditor({
             ].map((x) => (
               <div key={x.l} className="relative min-w-0">
                 <span className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-xs text-order-muted">{x.l}</span>
-                <Input type="text" inputMode="decimal" aria-label={`Sconto ${x.l} %`} aria-invalid={scProblem} className={`${numCls} pl-8 ${scProblem ? "border-destructive" : ""}`} value={x.v} onFocus={(e) => e.target.select()}
+                <Input type="text" inputMode="decimal" aria-label={`Sconto ${x.l} %`} aria-invalid={scProblem} className={`${numCls} pl-8 ${scProblem ? "border-destructive" : ""}`} value={x.v} onFocus={keepVisible}
                   onChange={(e) => x.f(e.target.value)} placeholder="0" />
               </div>
             ))}
@@ -197,14 +220,20 @@ export function OrdineRigaEditor({
         </ul>
       )}
 
-      <div className="mt-4 flex items-baseline justify-between gap-3 border-t border-order-line pt-3">
-        <span className="text-xs tabular-nums text-order-muted">
-          <span className="font-semibold uppercase tracking-wide">{isOmaggio ? "Pezzi omaggio" : "Pezzi complessivi"}</span>{" "}
-          <span className="text-sm font-bold text-order-ink">{pezziTot === null ? "N/D" : pezziTot.toLocaleString("it-IT")}</span>
-        </span>
-        <p className="text-base font-semibold tabular-nums text-order-ink">
-          {isOmaggio ? <span className="text-success">Omaggio · 0,00 €</span> : formatCurrency(subtotale)}
-        </p>
+      {/* Lettura della riga: quantità in chiaro, pezzi totali, importo */}
+      <div className="mt-4 flex flex-wrap items-end justify-between gap-x-3 gap-y-1 border-t border-order-line pt-3" aria-live="polite">
+        <div className="min-w-0">
+          <p className="text-xs tabular-nums text-order-muted">{quantitaLabel}</p>
+          <p className="text-sm font-semibold tabular-nums text-order-ink">
+            {pezziTot === null ? "Pezzi totali N/D" : `${nf(pezziTot)} ${pezziTot === 1 ? "pezzo" : "pezzi"} ${isOmaggio ? "in omaggio" : "totali"}`}
+          </p>
+        </div>
+        <div className="text-right">
+          <p className="text-xs text-order-muted">{isOmaggio ? "Importo" : "Importo riga, sconti inclusi"}</p>
+          <p className="text-base font-bold tabular-nums text-order-ink">
+            {isOmaggio ? <span className="text-success">0,00 €</span> : formatCurrency(subtotale)}
+          </p>
+        </div>
       </div>
     </div>
   );

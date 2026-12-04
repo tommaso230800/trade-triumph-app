@@ -52,11 +52,14 @@ export function StatisticheImportDialog({
   onOpenChange,
   azienda,
   statistiche,
+  initialFile,
 }: {
   open: boolean;
   onOpenChange: (v: boolean) => void;
   azienda: { id: string; nome: string };
   statistiche: StatisticaEsterna[];
+  /** File già scelto (es. allegato di un'email): la lettura parte all'apertura. */
+  initialFile?: File | null;
 }) {
   const oggi = toLocalISODate(new Date());
   const { data: clienti } = useClienti();
@@ -112,6 +115,14 @@ export function StatisticheImportDialog({
     ],
     [clienti],
   );
+
+  const avviatoDaIniziale = useRef<File | null>(null);
+  useEffect(() => {
+    if (!open || !initialFile || avviatoDaIniziale.current === initialFile || fase !== "file") return;
+    avviatoDaIniziale.current = initialFile;
+    void leggiFile(initialFile);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [open, initialFile, fase]);
 
   const leggiFile = async (file: File) => {
     setErrore(null);

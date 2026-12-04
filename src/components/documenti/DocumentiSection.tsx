@@ -1,4 +1,5 @@
 import { useRef, useState } from "react";
+import { formatNumber } from "@/lib/format";
 import {
   Documento,
   DocumentoEntita,
@@ -42,8 +43,8 @@ interface Props {
 function humanSize(n: number | null) {
   if (!n) return "";
   if (n < 1024) return `${n} B`;
-  if (n < 1024 * 1024) return `${(n / 1024).toFixed(1)} KB`;
-  return `${(n / (1024 * 1024)).toFixed(1)} MB`;
+  if (n < 1024 * 1024) return `${formatNumber(n / 1024, 1)} KB`;
+  return `${formatNumber(n / (1024 * 1024), 1)} MB`;
 }
 
 const TIPO_ORDER: DocumentoTipo[] = [

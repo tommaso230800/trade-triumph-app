@@ -4107,6 +4107,210 @@ export type Database = {
           },
         ]
       }
+      posta_lavoro: {
+        Row: {
+          anteprima: string | null
+          azienda_id: string | null
+          casella: string
+          categoria: string
+          cliente_id: string | null
+          conferma_id: string | null
+          corpo: string | null
+          created_at: string
+          dati: Json
+          destinatari: string | null
+          errore: string | null
+          esito: string | null
+          gmail_id: string
+          id: string
+          letta: boolean
+          message_id: string | null
+          mittente_email: string | null
+          mittente_nome: string | null
+          motivo_urgenza: string | null
+          oggetto: string | null
+          ordine_id: string | null
+          ricevuta_at: string
+          riepilogo: string | null
+          stato: string
+          thread_id: string | null
+          updated_at: string
+          urgente: boolean
+          user_id: string
+        }
+        ComputedFields: never
+        Insert: {
+          anteprima?: string | null
+          azienda_id?: string | null
+          casella: string
+          categoria?: string
+          cliente_id?: string | null
+          conferma_id?: string | null
+          corpo?: string | null
+          created_at?: string
+          dati?: Json
+          destinatari?: string | null
+          errore?: string | null
+          esito?: string | null
+          gmail_id: string
+          id?: string
+          letta?: boolean
+          message_id?: string | null
+          mittente_email?: string | null
+          mittente_nome?: string | null
+          motivo_urgenza?: string | null
+          oggetto?: string | null
+          ordine_id?: string | null
+          ricevuta_at: string
+          riepilogo?: string | null
+          stato?: string
+          thread_id?: string | null
+          updated_at?: string
+          urgente?: boolean
+          user_id: string
+        }
+        Update: {
+          anteprima?: string | null
+          azienda_id?: string | null
+          casella?: string
+          categoria?: string
+          cliente_id?: string | null
+          conferma_id?: string | null
+          corpo?: string | null
+          created_at?: string
+          dati?: Json
+          destinatari?: string | null
+          errore?: string | null
+          esito?: string | null
+          gmail_id?: string
+          id?: string
+          letta?: boolean
+          message_id?: string | null
+          mittente_email?: string | null
+          mittente_nome?: string | null
+          motivo_urgenza?: string | null
+          oggetto?: string | null
+          ordine_id?: string | null
+          ricevuta_at?: string
+          riepilogo?: string | null
+          stato?: string
+          thread_id?: string | null
+          updated_at?: string
+          urgente?: boolean
+          user_id?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "posta_lavoro_azienda_id_fkey"
+            columns: ["azienda_id"]
+            isOneToOne: false
+            referencedRelation: "aziende"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "posta_lavoro_cliente_id_fkey"
+            columns: ["cliente_id"]
+            isOneToOne: false
+            referencedRelation: "clienti"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "posta_lavoro_conferma_id_fkey"
+            columns: ["conferma_id"]
+            isOneToOne: false
+            referencedRelation: "ordini_conferme"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "posta_lavoro_ordine_id_fkey"
+            columns: ["ordine_id"]
+            isOneToOne: false
+            referencedRelation: "ordini"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      posta_lavoro_allegati: {
+        Row: {
+          created_at: string
+          dimensione: number | null
+          id: string
+          mime_type: string | null
+          nome_file: string
+          posta_id: string
+          saltato_motivo: string | null
+          storage_path: string | null
+          user_id: string
+        }
+        ComputedFields: never
+        Insert: {
+          created_at?: string
+          dimensione?: number | null
+          id?: string
+          mime_type?: string | null
+          nome_file: string
+          posta_id: string
+          saltato_motivo?: string | null
+          storage_path?: string | null
+          user_id: string
+        }
+        Update: {
+          created_at?: string
+          dimensione?: number | null
+          id?: string
+          mime_type?: string | null
+          nome_file?: string
+          posta_id?: string
+          saltato_motivo?: string | null
+          storage_path?: string | null
+          user_id?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "posta_lavoro_allegati_posta_id_fkey"
+            columns: ["posta_id"]
+            isOneToOne: false
+            referencedRelation: "posta_lavoro"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      posta_lavoro_stato: {
+        Row: {
+          casella: string
+          riepilogo_inviato_il: string | null
+          ultima_ricevuta: string | null
+          ultimo_controllo: string | null
+          ultimo_errore: string | null
+          ultimo_esito: string | null
+          updated_at: string
+          user_id: string
+        }
+        ComputedFields: never
+        Insert: {
+          casella: string
+          riepilogo_inviato_il?: string | null
+          ultima_ricevuta?: string | null
+          ultimo_controllo?: string | null
+          ultimo_errore?: string | null
+          ultimo_esito?: string | null
+          updated_at?: string
+          user_id: string
+        }
+        Update: {
+          casella?: string
+          riepilogo_inviato_il?: string | null
+          ultima_ricevuta?: string | null
+          ultimo_controllo?: string | null
+          ultimo_errore?: string | null
+          ultimo_esito?: string | null
+          updated_at?: string
+          user_id?: string
+        }
+        Relationships: [
+
+        ]
+      }
       price_anomalies_resolved: {
         Row: {
           anomaly_key: string

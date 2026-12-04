@@ -1,4 +1,5 @@
 import { useMemo, useState } from "react";
+import { formatNumber } from "@/lib/format";
 import { useParams, Link } from "react-router-dom";
 import { MetricTile } from "@/components/ui/metric-tile";
 import { MainLayout } from "@/components/layout/MainLayout";
@@ -23,6 +24,7 @@ import {
 } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { PageSkeleton, ListSkeleton } from "@/components/ui/page-skeleton";
+import { formatEuroInt } from "@/lib/format";
 
 // Map URL slugs to consorzio names
 export const CONSORZI_MAP: Record<string, string> = {
@@ -128,12 +130,7 @@ const ConsorzioDettaglio = () => {
   const isLoading = loadingClienti || loadingOrdini || loadingAziende;
 
   const formatCurrency = (value: number) => {
-    return new Intl.NumberFormat('it-IT', { 
-      style: 'currency', 
-      currency: 'EUR',
-      minimumFractionDigits: 0,
-      maximumFractionDigits: 0
-    }).format(value);
+    return formatEuroInt(value);
   };
 
   if (!consorzioNome) {
@@ -171,7 +168,7 @@ const ConsorzioDettaglio = () => {
         </div>
 
         <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
-          <MetricTile label="Fatturato" value={formatCurrency(consorzioData?.totaleFatturato || 0)} className="col-span-2 lg:col-span-1" />
+          <MetricTile label="Fatturato · tutto lo storico" value={formatCurrency(consorzioData?.totaleFatturato || 0)} className="col-span-2 lg:col-span-1" />
           <MetricTile label="Clienti" value={consorzioData?.clientiCount || 0} />
           <MetricTile label="Aziende" value={consorzioData?.fatturatoPerAzienda.length || 0} />
           <MetricTile
@@ -224,14 +221,14 @@ const ConsorzioDettaglio = () => {
                                 </p>
                               </div>
                             </div>
-                            <div className="flex items-center gap-2">
+                            <div className="ml-3 flex shrink-0 items-center gap-2">
                               <div className="text-right flex-shrink-0">
-                                <p className="font-bold text-sm sm:text-base text-success">
+                                <p className="font-semibold text-sm sm:text-base tabular-nums">
                                   {formatCurrency(azienda.fatturato)}
                                 </p>
-                                <p className="text-xs text-muted-foreground">
+                                <p className="text-xs tabular-nums text-muted-foreground">
                                   {consorzioData.totaleFatturato > 0 
-                                    ? `${((azienda.fatturato / consorzioData.totaleFatturato) * 100).toFixed(1)}%`
+                                    ? `${formatNumber((azienda.fatturato / consorzioData.totaleFatturato) * 100, 1)}%`
                                     : '0%'
                                   }
                                 </p>
@@ -256,7 +253,7 @@ const ConsorzioDettaglio = () => {
                                   <span className="text-sm truncate">{cliente.nome}</span>
                                 </div>
                                 <div className="text-right shrink-0">
-                                  <p className="text-sm font-medium text-success">
+                                  <p className="text-sm font-medium tabular-nums">
                                     {formatCurrency(cliente.fatturato)}
                                   </p>
                                   <p className="text-xs text-muted-foreground">

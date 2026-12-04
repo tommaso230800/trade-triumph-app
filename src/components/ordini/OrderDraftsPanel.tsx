@@ -15,15 +15,19 @@ export function OrderDraftsPanel({ clientNames, companyNames, onResume }: { clie
   const remove = useDeleteOrderDraft();
   const members = useAgencyMembers();
   const [deleting, setDeleting] = useState<OrderDraftRow | null>(null);
+  const [tutte, setTutte] = useState(false);
   if (drafts.isLoading || drafts.isError || !drafts.data?.length) return null;
+  // Le bozze sono un promemoria, non il contenuto della pagina: le prime 2,
+  // le altre a richiesta.
+  const visibili = tutte ? drafts.data : drafts.data.slice(0, 2);
   return (
-    <section className="min-w-0 rounded-xl border border-border bg-card p-4 shadow-card">
+    <section className="min-w-0 rounded-xl border border-border bg-card p-4 shadow-card lg:p-6">
       <div className="mb-2 flex items-baseline justify-between gap-2">
-        <h2 className="flex items-center gap-2 text-base font-semibold"><FileClock className="h-4 w-4 text-warning" /> Bozze <span className="text-sm font-normal tabular-nums text-muted-foreground">{drafts.data.length}</span></h2>
+        <h2 className="flex items-center gap-2 text-base font-semibold"><FileClock className="h-4 w-4 text-muted-foreground" /> Bozze <span className="text-sm font-normal tabular-nums text-muted-foreground">{drafts.data.length}</span></h2>
         <span className="text-xs text-muted-foreground">Non conteggiate nei totali</span>
       </div>
       <ul className="divide-y divide-border">
-        {drafts.data.map((d) => {
+        {visibili.map((d) => {
           const autore = memberName(members.data ?? [], d.updated_by ?? d.created_by);
           return (
             <li key={d.id} className="flex items-center gap-2 py-2">
@@ -39,6 +43,11 @@ export function OrderDraftsPanel({ clientNames, companyNames, onResume }: { clie
           );
         })}
       </ul>
+      {drafts.data.length > visibili.length && (
+        <button type="button" onClick={() => setTutte(true)} className="mt-1 min-h-11 w-full rounded-lg text-sm font-semibold text-primary hover:bg-muted/50">
+          Mostra tutte ({drafts.data.length})
+        </button>
+      )}
       <AlertDialog open={!!deleting} onOpenChange={(v) => !v && setDeleting(null)}>
         <AlertDialogContent>
           <AlertDialogHeader>

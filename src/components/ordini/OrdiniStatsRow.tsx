@@ -1,6 +1,5 @@
 import { Skeleton } from "@/components/ui/skeleton";
-import { ArrowUp, ArrowDown, Euro, ShoppingCart } from "lucide-react";
-import { formatCurrency } from "./ordiniShared";
+import { formatCurrency, formatNumberIT } from "./ordiniShared";
 
 interface OrdiniStatsRowProps {
   stats: {
@@ -9,58 +8,51 @@ interface OrdiniStatsRowProps {
     daVerificare: number;
     valoreTotale: number;
   };
+  /** @deprecated Il confronto mese su mese confrontava un mese in corso con uno intero: non più mostrato. */
   mom?: { variazionePct: number | null };
+  /** Periodo e filtri a cui si riferiscono i numeri (es. "Dicembre 2026"). */
+  periodo?: string;
   isLoading: boolean;
 }
 
 /**
- * Striscia sintetica in stile Dashboard: celle piatte divise da una linea
- * sottile, etichetta piccola, numero protagonista, icona in riquadro.
+ * Riepilogo degli ordini visibili con i filtri attivi. Nessun confronto: la
+ * percentuale "vs mese prec." metteva a confronto pochi giorni del mese in corso
+ * con un mese intero, anche quando il filtro era un anno. Il confronto corretto
+ * (stesso periodo dell'anno prima) è in Dashboard.
  */
-export function OrdiniStatsRow({ stats, mom, isLoading }: OrdiniStatsRowProps) {
+export function OrdiniStatsRow({ stats, periodo, isLoading }: OrdiniStatsRowProps) {
   if (isLoading) {
-    return <Skeleton className="h-24 w-full rounded-xl bg-scatto-surface" />;
+    return <Skeleton className="h-24 w-full rounded-xl bg-muted" />;
   }
 
-  const variazione = mom?.variazionePct ?? null;
-  const hasDelta = variazione !== null && Math.abs(variazione) > 0.05;
-  const inCrescita = hasDelta && (variazione as number) > 0;
-
-  // Una sola striscia orizzontale, anche su iPhone: valore e numero degli
-  // ordini attivi affiancati, separati da una linea sottile.
   return (
-    <div className="grid grid-cols-2 divide-x divide-scatto-line overflow-hidden rounded-xl border border-scatto-line bg-scatto-surface shadow-card">
-      <div className="min-w-0 p-4 sm:p-6">
-        <p className="flex items-center gap-2 text-xs text-scatto-muted">
-          <Euro className="hidden h-4 w-4 sm:block" />
-          Valore ordini attivi
+    <div className="rounded-xl border border-scatto-line bg-scatto-surface p-4 shadow-card lg:p-6">
+      <p className="text-xs text-scatto-muted">
+        Valore ordini attivi{periodo ? ` · ${periodo}` : ""}
+      </p>
+      <p className="mt-1 font-display text-3xl font-bold tracking-tight tabular-nums text-scatto-ink">
+        {formatCurrency(stats.valoreTotale)}
+      </p>
+      <div className="mt-3 flex flex-wrap gap-x-6 gap-y-1 text-sm">
+        <p className="flex items-baseline gap-1">
+          <span className="font-semibold tabular-nums text-scatto-ink">{formatNumberIT(stats.totale)}</span>
+          <span className="text-scatto-muted">{stats.totale === 1 ? "ordine attivo" : "ordini attivi"}</span>
         </p>
-        <p className="mt-1 whitespace-nowrap font-display text-xl font-bold tracking-tight tabular-nums text-scatto-ink min-[400px]:text-2xl">
-          {formatCurrency(stats.valoreTotale)}
-        </p>
-        {hasDelta && (
-          <span
-            className={`mt-1 inline-flex items-center gap-1 text-xs font-semibold tabular-nums ${
-              inCrescita ? "text-scatto-success" : "text-scatto-danger"
-            }`}
-          >
-            {inCrescita ? <ArrowUp className="h-3 w-3" /> : <ArrowDown className="h-3 w-3" />}
-            {Math.abs(variazione as number).toLocaleString("it-IT", { minimumFractionDigits: 1, maximumFractionDigits: 1 })}%
-            <span className="hidden font-normal text-scatto-muted sm:inline">vs mese prec.</span>
-          </span>
+        {stats.inAttesa > 0 && (
+          <p className="flex items-baseline gap-1">
+            <span className="font-semibold tabular-nums text-warning">{formatNumberIT(stats.inAttesa)}</span>
+            <span className="text-scatto-muted">in attesa</span>
+          </p>
+        )}
+        {stats.daVerificare > 0 && (
+          <p className="flex items-baseline gap-1">
+            <span className="font-semibold tabular-nums text-scatto-ink">{formatNumberIT(stats.daVerificare)}</span>
+            <span className="text-scatto-muted">da verificare</span>
+          </p>
         )}
       </div>
-
-      <div className="min-w-0 p-4 sm:p-6">
-        <p className="flex items-center gap-2 text-xs text-scatto-muted">
-          <ShoppingCart className="hidden h-4 w-4 sm:block" />
-          Ordini attivi
-        </p>
-        <p className="mt-1 font-display text-2xl font-bold tracking-tight tabular-nums text-scatto-ink">
-          {stats.totale}
-        </p>
-        <p className="mt-1 hidden text-xs text-scatto-muted sm:block">Esclusi annullati e stand-by</p>
-      </div>
+      <p className="mt-2 text-xs text-scatto-muted">Esclusi annullati e stand-by</p>
     </div>
   );
 }

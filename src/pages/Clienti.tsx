@@ -1,6 +1,5 @@
 import { useEffect, useMemo, useState } from "react";
 import { Link, useSearchParams } from "react-router-dom";
-import { MetricTile } from "@/components/ui/metric-tile";
 import { MainLayout } from "@/components/layout/MainLayout";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -119,7 +118,9 @@ const defaultFormData: FormData = {
 };
 
 const Clienti = () => {
-  const [searchTerm, setSearchTerm] = useState("");
+  // Ricerca memorizzata sul dispositivo come gli altri filtri: tornando da una
+  // scheda cliente la lista resta quella di prima.
+  const [searchTerm, setSearchTerm] = usePersistentState<string>("clienti:ricerca", "");
   const [statusFilter, setStatusFilter] = usePersistentState<Cliente["status"] | "tutti">(
     "clienti:stato",
     "tutti",
@@ -301,9 +302,14 @@ const Clienti = () => {
         <div className="flex flex-col justify-between gap-4 sm:flex-row sm:items-center">
           <div>
             <h1 className="font-display text-2xl font-bold tracking-tight">Clienti</h1>
-            <p className="mt-1 text-sm text-muted-foreground">
-              Gestisci i tuoi clienti e monitora le performance
-            </p>
+            {!isLoading && !isError && (
+              <p className="mt-1 text-sm text-muted-foreground">
+                <span className="font-semibold tabular-nums text-foreground">{stats.totale}</span> {stats.totale === 1 ? "cliente" : "clienti"}
+                {stats.premium > 0 && <> · <span className="tabular-nums">{stats.premium}</span> premium</>}
+                {stats.nuovi > 0 && <> · <span className="tabular-nums">{stats.nuovi}</span> nuovi</>}
+                {filtersActive && " · filtrati"}
+              </p>
+            )}
           </div>
           <Dialog open={isDialogOpen} onOpenChange={(open) => {
             if (!open) handleCloseDialog();
@@ -532,26 +538,33 @@ const Clienti = () => {
           </Dialog>
         </div>
 
-        <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
-          <MetricTile label="Clienti" value={stats.totale} />
-          <MetricTile label="Premium" value={stats.premium} />
-          <MetricTile label="Nuovi" value={stats.nuovi} />
-          <MetricTile label="Fatturato medio" value={formatCurrency(stats.fatturatoMedio)} />
-        </div>
-
+        {/* Conteggi nel sottotitolo: le quattro tessere occupavano mezzo schermo
+            su iPhone prima del primo cliente. */}
         {/* Ricerca e filtri */}
         <div className="flex flex-col gap-3 sm:flex-row">
           <div className="relative flex-1">
             <Search className="absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" />
             <Input
+              type="search"
               placeholder="Cerca cliente, azienda, città..."
-              className="pl-10"
+              aria-label="Cerca cliente"
+              className="pl-10 pr-11"
               value={searchTerm}
               onChange={(e) => setSearchTerm(e.target.value)}
             />
+            {searchTerm && (
+              <button
+                type="button"
+                aria-label="Svuota ricerca"
+                onClick={() => setSearchTerm("")}
+                className="absolute right-0 top-0 flex h-11 w-11 items-center justify-center text-muted-foreground hover:text-foreground"
+              >
+                <X className="h-4 w-4" />
+              </button>
+            )}
           </div>
           <Select value={statusFilter} onValueChange={(v) => setStatusFilter(v as typeof statusFilter)}>
-            <SelectTrigger className="w-full sm:w-40">
+            <SelectTrigger className="h-11 w-full sm:w-44" aria-label="Stato cliente">
               <Filter className="h-4 w-4 mr-2" />
               <SelectValue placeholder="Status" />
             </SelectTrigger>

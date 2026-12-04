@@ -19,12 +19,13 @@ import {
   type MergedProductRow, type PeriodMode, type SortKey, type Variation,
 } from "@/lib/productStats";
 import { formatEuro } from "@/lib/format";
+import { formatNumber } from "@/lib/format";
 
 const STORAGE_KEY = "statistiche-prodotti-filtri-v1";
 const PAGE = 50;
 const MONTHS = ["Gennaio", "Febbraio", "Marzo", "Aprile", "Maggio", "Giugno", "Luglio", "Agosto", "Settembre", "Ottobre", "Novembre", "Dicembre"];
 const eur = (v: number) => formatEuro(v);
-const num = (v: number) => new Intl.NumberFormat("it-IT", { maximumFractionDigits: 0 }).format(v);
+const num = (v: number) => formatNumber(v);
 const fmtDate = (iso: string) => iso.split("-").reverse().join("/");
 // Oggi nel fuso dell'agenzia (Europe/Rome), indipendente dal fuso del dispositivo.
 const todayIso = () => new Intl.DateTimeFormat("en-CA", { timeZone: "Europe/Rome", year: "numeric", month: "2-digit", day: "2-digit" }).format(new Date());
@@ -117,7 +118,7 @@ export default function StatisticheProdotti() {
         <PageHeader
           title="Statistiche prodotti"
           description="Valore ordini, cartoni e pezzi venduti per ogni referenza"
-          actions={<Button variant="outline" className="h-11 gap-2" onClick={() => { setF(defaultFilters()); setSearch(""); }}><RotateCcw className="h-4 w-4" /> Azzera filtri</Button>}
+          actions={search || JSON.stringify(f) !== JSON.stringify(defaultFilters()) ? <Button variant="outline" className="h-11 gap-2" onClick={() => { setF(defaultFilters()); setSearch(""); }}><RotateCcw className="h-4 w-4" /> Azzera filtri</Button> : undefined}
         />
 
         {/* Filtri: richiudibili su telefono, sempre aperti da tablet in su */}
@@ -172,7 +173,7 @@ export default function StatisticheProdotti() {
               </Select>
             </div>
           </div>
-          <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
+          <div className={`${filtersOpen ? "grid" : "hidden"} gap-3 sm:grid sm:grid-cols-2 lg:grid-cols-4`}>
             <div className="space-y-2">
               <Label className="text-xs text-muted-foreground">Azienda</Label>
               <SearchableSelect value={f.azienda || "__all"} onValueChange={(v) => set({ azienda: v === "__all" ? "" : v, prodotto: "" })} placeholder="Tutte le aziende" searchPlaceholder="Cerca azienda…"
@@ -207,7 +208,7 @@ export default function StatisticheProdotti() {
               <Search className="absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" />
               <Input value={search} onChange={(e) => { setSearch(e.target.value); setVisible(PAGE); }} placeholder="Cerca per nome o codice" className="h-11 pl-9 text-base sm:text-sm" />
             </div>
-            <label className="flex min-h-11 items-center gap-3 text-sm">
+            <label className={`${filtersOpen ? "flex" : "hidden"} min-h-11 items-center gap-3 text-sm sm:flex`}>
               <Switch checked={f.includeUnsold} onCheckedChange={(v) => set({ includeUnsold: v })} />
               Includi prodotti senza vendite
             </label>

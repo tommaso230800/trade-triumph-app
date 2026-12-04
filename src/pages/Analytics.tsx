@@ -1,4 +1,5 @@
 import { useState, useMemo } from "react";
+import { useSearchParams } from "react-router-dom";
 import { MainLayout } from "@/components/layout/MainLayout";
 import { PageHeader } from "@/components/layout/PageHeader";
 import { useAdvancedKPIStats, AdvancedKPIFilters } from "@/hooks/useAdvancedKPIStats";
@@ -11,7 +12,6 @@ import { SectionKicker } from "@/components/dashboard/SectionKicker";
 import { InsightsPanel, type Insight } from "@/components/kpi/InsightsPanel";
 import { SalesOverviewPanel } from "@/components/kpi/SalesOverviewPanel";
 import { QuickStatTiles } from "@/components/kpi/QuickStatTiles";
-import { RevenueDistributionDial } from "@/components/kpi/RevenueDistributionDial";
 import { PeriodFilter } from "@/components/filters/PeriodFilter";
 import { usePeriodoFiltro, usePrimoAnnoOrdini } from "@/hooks/usePeriodoFiltro";
 import { isDefaultPeriodo, periodoLabel, periodoRange } from "@/lib/periodFilter";
@@ -43,7 +43,6 @@ import {
 import { Input } from "@/components/ui/input";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import {
-  Euro,
   TrendingUp,
   Search,
   Loader2,
@@ -73,7 +72,12 @@ const Analytics = ({ lockedAziendaId, title, description }: AnalyticsProps = {})
   // (stessa sorgente, stessa persistenza) cosi' i totali coincidono.
   const { periodo, setPeriodo, resetPeriodo } = usePeriodoFiltro();
   const { data: primoAnno } = usePrimoAnnoOrdini();
-  const [selectedClienti, setSelectedClienti] = useState<string[]>([]);
+  // Dalla scheda cliente si arriva con ?cliente=<id>: la pagina parte già filtrata.
+  const [searchParams] = useSearchParams();
+  const [selectedClienti, setSelectedClienti] = useState<string[]>(() => {
+    const c = searchParams.get("cliente");
+    return c ? [c] : [];
+  });
   const [selectedAziende, setSelectedAziende] = useState<string[]>([]);
   const [selectedBrands, setSelectedBrands] = useState<string[]>([]);
   const [clientSearch, setClientSearch] = useState("");
@@ -96,7 +100,21 @@ const Analytics = ({ lockedAziendaId, title, description }: AnalyticsProps = {})
   const { data: stats, isLoading } = useAdvancedKPIStats(filters);
   // Senza costi di acquisto (utile = fatturato) il margine non è calcolabile: N/D, non 100%.
   const costiMancanti = !!stats && stats.fatturatoTotale > 0 && Math.abs((stats.utileLordo ?? 0) - stats.fatturatoTotale) < 0.005;
-  const { data: yoy } = useKPIYoY(filters);
+  // Confronto con l'anno prima sugli STESSI giorni: se il periodo scelto
+  // comprende oggi (anno o mese in corso) si confronta fino a oggi. Prima "Anno
+  // 2026" veniva confrontato con tutto il 2025 (a marzo: 3 mesi contro 12),
+  // pur dichiarando "stesso periodo". Stessa regola di Dashboard e scheda cliente.
+  const oggi = new Date();
+  const oggiInizio = new Date(oggi.getFullYear(), oggi.getMonth(), oggi.getDate());
+  const confrontoFinoAOggi = dateRange.start <= oggiInizio && dateRange.end > oggiInizio;
+  const yoyFilters: AdvancedKPIFilters = confrontoFinoAOggi ? { ...filters, endDate: oggiInizio } : filters;
+  const { data: yoy } = useKPIYoY(yoyFilters);
+  const fmtGiorno = (d: Date) => format(d, "d MMM", { locale: it });
+  const confrontoLabel = (() => {
+    const s = new Date(dateRange.start); s.setFullYear(s.getFullYear() - 1);
+    const e = new Date(confrontoFinoAOggi ? oggiInizio : dateRange.end); e.setFullYear(e.getFullYear() - 1);
+    return `vs ${fmtGiorno(s)}–${fmtGiorno(e)} ${e.getFullYear()}`;
+  })();
 
   const aziendeNames = useMemo(() => {
     const m = new Map<string, string>();
@@ -272,7 +290,6 @@ const Analytics = ({ lockedAziendaId, title, description }: AnalyticsProps = {})
     );
   }
 
-  const momValue = stats?.mom || 0;
   // YoY unico per tutta la pagina: stessi filtri, periodo equivalente a/p.
   const yoyPrevFatturato = yoy?.prev.fatturato ?? 0;
   const hasYoyData = yoyPrevFatturato > 0;
@@ -390,7 +407,7 @@ const Analytics = ({ lockedAziendaId, title, description }: AnalyticsProps = {})
           <SalesOverviewPanel
             fatturatoTotale={stats?.fatturatoTotale || 0}
             deltaPct={hasYoyData ? yoyValue : null}
-            deltaLabel={hasYoyData ? "vs stesso periodo anno prec." : "Storico non disponibile per questa selezione"}
+            deltaLabel={hasYoyData ? confrontoLabel : "Storico non disponibile per questa selezione"}
             periodoLabel={getPeriodoLabel()}
             mensilePerAzienda={stats?.mensilePerAzienda || []}
             aziende={(stats?.aziendeKPI || []).map((a) => ({
@@ -431,66 +448,29 @@ const Analytics = ({ lockedAziendaId, title, description }: AnalyticsProps = {})
             ]}
           />
 
-          {/* Quadrante ripartizione fatturato (stile analytics dashboard) */}
-          <div className="grid gap-4 lg:grid-cols-2">
-            <RevenueDistributionDial
-              totale={stats?.fatturatoTotale || 0}
-              totaleLabel={`Fatturato · ${getPeriodoLabel()}`}
-              slices={(stats?.aziendeKPI || []).map((a) => {
-                const prev = yoy?.aziendeYoY?.get(a.id)?.prev ?? 0;
-                return {
-                  id: a.id,
-                  nome: a.nome,
-                  valore: a.fatturato_totale,
-                  deltaPct: prev > 0 ? ((a.fatturato_totale - prev) / prev) * 100 : null,
-                };
-              })}
-              colorMap={aziendaColorMap}
-            />
-            <RevenueDistributionDial
-              titolo="Ripartizione per marchio"
-              totaleLabel={`Fatturato · ${getPeriodoLabel()}`}
-              totale={stats?.fatturatoTotale || 0}
-              slices={(stats?.brandsKPI || []).map((b) => ({
-                id: b.id,
-                nome: b.name,
-                valore: b.fatturato_totale,
-                deltaPct: null,
-              }))}
-              colorMap={aziendaColorMap}
-            />
-          </div>
-
-
-          {/* Altri indicatori: confronti e sconti */}
-          <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
-            <StatCard
-              icon={Euro}
-              label="Utile lordo"
-              value={formatCurrency(stats?.utileLordo || 0)}
-              caption={`costo: ${formatCurrency(stats?.costoAcquistoTotale || 0)}`}
-              tone="success"
-            />
-            <StatCard
-              icon={RotateCcw}
-              label="MoM"
-              value={`${momValue >= 0 ? "+" : ""}${formatNumber(momValue, 1)}%`}
-              caption="rispetto al mese precedente"
-              tone={momValue >= 0 ? "success" : "danger"}
-            />
+          {/* Ripartizione fornitori: già nella Panoramica (barre con quota). Per
+              marchio: barre più sotto. I due quadranti circolari ripetevano gli
+              stessi numeri una terza e quarta volta e sono stati tolti. MoM
+              (pochi giorni del mese in corso contro un mese intero) e Utile lordo
+              (già nella tessera Margine) idem. */}
+          <div className="grid grid-cols-2 gap-3">
             <StatCard
               icon={CalendarIcon}
-              label="YoY"
-              value={hasYoyData ? `${yoyValue >= 0 ? "+" : ""}${formatNumber(yoyValue, 1)}%` : "N/D"}
-              caption={hasYoyData ? `vs ${formatCurrency(yoyPrevFatturato)}` : "Storico non disponibile per questa selezione"}
+              label={yoy ? `Stesso periodo ${yoy.yearPrev}` : "Anno precedente"}
+              value={hasYoyData ? formatCurrency(yoyPrevFatturato) : "N/D"}
+              caption={
+                hasYoyData
+                  ? `${yoyValue >= 0 ? "+" : "−"}${formatNumber(Math.abs(yoyValue), 1)}% quest'anno`
+                  : "Storico non disponibile per questa selezione"
+              }
               tone={!hasYoyData ? "info" : yoyValue >= 0 ? "success" : "danger"}
             />
             <StatCard
               icon={Tag}
               label="Sconto medio"
-              value={`${(stats?.scontoCascataMedio || 0).toFixed(1)}%`}
-              caption={`+ ${(stats?.scontoMedio || 0).toFixed(1)}% sconto globale`}
-              tone="warning"
+              value={`${formatNumber(stats?.scontoCascataMedio || 0, 1)}%`}
+              caption={`+ ${formatNumber(stats?.scontoMedio || 0, 1)}% sconto globale`}
+              tone="info"
             />
           </div>
 

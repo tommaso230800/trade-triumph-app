@@ -121,7 +121,7 @@ export function RevenueDistributionDial({
                   }`}
                 >
                   {hasDelta
-                    ? `${positive ? "+" : "−"}${Math.abs(s.deltaPct as number).toFixed(1)}%`
+                    ? `${positive ? "+" : "−"}${formatNumber(Math.abs(s.deltaPct as number), 1)}%`
                     : `${formatNumber(quota, 1)}%`}
                 </span>
               </div>

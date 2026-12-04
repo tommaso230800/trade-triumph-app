@@ -86,18 +86,18 @@ export function MultiSelect({
           variant="outline"
           role="combobox"
           aria-expanded={open}
-          className={cn("w-full justify-between min-h-[40px] h-auto", className)}
+          className={cn("w-full max-w-full justify-between min-h-[40px] h-auto", className)}
           disabled={disabled}
         >
-          <div className="flex flex-wrap gap-1 flex-1">
+          <div className="flex min-w-0 flex-1 flex-wrap gap-1">
             {selectedOptions.length === 0 ? (
               <span className="text-muted-foreground">{placeholder}</span>
             ) : selectedOptions.length <= maxDisplayItems ? (
               selectedOptions.map((option) => (
-                <Badge key={option.value} variant="secondary" className="mr-1">
-                  {option.label}
+                <Badge key={option.value} variant="secondary" className="mr-1 min-w-0 max-w-full">
+                  <span className="truncate">{option.label}</span>
                   <X
-                    className="ml-1 h-3 w-3 cursor-pointer"
+                    className="ml-1 h-3 w-3 shrink-0 cursor-pointer"
                     onClick={(e) => removeOption(option.value, e)}
                   />
                 </Badge>
