@@ -142,7 +142,9 @@ async function elementi(limite: number) {
 
 function cors(req: http.IncomingMessage): Record<string, string> {
   const o = String(req.headers.origin ?? "");
-  const ok = !config.origini.length || config.origini.includes(o) || /^https?:\/\/(localhost|127\.0\.0\.1)(:\d+)?$/.test(o);
+  // Voci "https://*.dominio" valgono per i sottodomini (es. app pubblicata su Lovable).
+  const ammessa = (v: string) => v === o || (v.includes("://*.") && o.startsWith(v.split("*.")[0]) && o.endsWith("." + v.split("*.")[1]) && !o.slice(v.split("*.")[0].length).includes("/"));
+  const ok = !config.origini.length || config.origini.some(ammessa) || /^https?:\/\/(localhost|127\.0\.0\.1)(:\d+)?$/.test(o);
   return ok && o
     ? { "Access-Control-Allow-Origin": o, Vary: "Origin", "Access-Control-Allow-Headers": "authorization, content-type", "Access-Control-Allow-Methods": "GET, POST, OPTIONS", "Access-Control-Max-Age": "600" }
     : {};
