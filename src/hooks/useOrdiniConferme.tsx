@@ -96,15 +96,18 @@ export function useSaveOrdineConferma() {
 
       // aggiorna flag su ordini se verifica manuale
       if (input.verificato_manualmente) {
-        await supabase
+        const { data: updated, error: updateError } = await supabase
           .from("ordini")
           .update({ verificato_conferma: true, verificato_conferma_at: new Date().toISOString() })
-          .eq("id", input.ordine_id);
+          .eq("id", input.ordine_id).select("id").maybeSingle();
+        if (updateError) throw updateError;
+        if (!updated) throw new Error("Confronto salvato, ma ordine non verificato.");
       }
       return data as OrdineConferma;
     },
     onSuccess: (_d, v) => {
       qc.invalidateQueries({ queryKey: ["ordini_conferme", v.ordine_id] });
+      qc.invalidateQueries({ queryKey: ["ordine_dettaglio_notifica", v.ordine_id] });
       qc.invalidateQueries({ queryKey: ["ordini"] });
       toast.success("Confronto conferma salvato");
     },
@@ -118,17 +121,19 @@ export function useSetOrdineVerificatoConferma() {
   const qc = useQueryClient();
   return useMutation({
     mutationFn: async ({ ordine_id, verificato }: { ordine_id: string; verificato: boolean }) => {
-      const { error } = await supabase
+      const { data, error } = await supabase
         .from("ordini")
         .update({
           verificato_conferma: verificato,
           verificato_conferma_at: verificato ? new Date().toISOString() : null,
         })
-        .eq("id", ordine_id);
+        .eq("id", ordine_id).select("id").maybeSingle();
       if (error) throw error;
+      if (!data) throw new Error("Verifica non salvata: ordine non disponibile.");
     },
     onSuccess: (_d, v) => {
       qc.invalidateQueries({ queryKey: ["ordini"] });
+      qc.invalidateQueries({ queryKey: ["ordine_dettaglio_notifica", v.ordine_id] });
       toast.success(v.verificato ? "Ordine segnato come verificato" : "Verifica rimossa");
     },
     onError: (e: any) => toast.error("Errore: " + e.message),

@@ -707,7 +707,7 @@ const ClienteDettaglio = () => {
                                       </TableCell>
                                       <TableCell>
                                         <Badge className={`text-xs ${statusConfig[ordine.status as keyof typeof statusConfig]?.className}`}>
-                                          {statusConfig[ordine.status as keyof typeof statusConfig]?.label || ordine.status}
+                                          {ordine.status === "in_attesa" && ordine.verificato_conferma ? "Verificato" : statusConfig[ordine.status as keyof typeof statusConfig]?.label || ordine.status}
                                         </Badge>
                                       </TableCell>
                                     </TableRow>

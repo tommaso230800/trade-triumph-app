@@ -333,6 +333,7 @@ export function useBulkSetVerificatoConferma() {
     },
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ["ordini"] });
+      queryClient.invalidateQueries({ queryKey: ["ordine_dettaglio_notifica"] });
       queryClient.invalidateQueries({ queryKey: ["reorder_forecast_v1"] });
       queryClient.invalidateQueries({ queryKey: ["reorder_tracking"] });
       queryClient.invalidateQueries({ queryKey: ["reorder_alerts"] });
@@ -350,7 +351,7 @@ export function useBulkUpdateOrdiniStatus() {
       if (ids.length === 0) return { updatedCount: 0, failedIds: [] as string[] };
       const { data, error } = await supabase
         .from("ordini")
-        .update({ status })
+        .update(status === "in_attesa" ? { status, verificato_conferma: false, verificato_conferma_at: null } : { status })
         .in("id", ids)
         .select("id");
       if (error) throw error;
