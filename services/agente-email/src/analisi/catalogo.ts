@@ -1,0 +1,190 @@
+// Dalle righe del documento alle righe d'ordine AMG: prodotto del catalogo
+// della mandante, cartoni/pezzi e prezzo A PEZZO (come il modulo d'ordine).
+// Se un prodotto corrisponde a due referenze, o non si capisce se il prezzo è
+// al pezzo o al cartone, la riga resta "da verificare" con il motivo preciso.
+
+import type { Prodotto } from "../tipi.ts";
+import type { RigaDoc } from "./documento.ts";
+import { normalizza } from "./testo.ts";
+
+export type RigaAmg = {
+  prodotto_id: string;
+  prodotto_nome: string;
+  prodotto_codice: string | null;
+  quantita_cartoni: number;
+  quantita_pezzi: number;
+  pezzi_per_cartone: number;
+  prezzo_unitario: number;
+  sc1: number;
+  sc2: number;
+  sc3: number;
+  is_omaggio: boolean;
+};
+
+export type EsitoRiga = {
+  doc: RigaDoc;
+  riga: RigaAmg | null;
+  /** Problemi concreti, uno per dato mancante/ambiguo. */
+  problemi: string[];
+  candidati: { id: string; nome: string; codice: string | null }[];
+};
+
+const STOP = new Set(["da", "di", "del", "della", "in", "con", "e", "x", "per", "il", "la", "lo", "le", "gli", "i", "ct", "pz", "cartone", "cartoni", "conf", "confezione", "bottiglia", "bt"]);
+
+function token(s: string): string[] {
+  // "27,5 cl" → "27p5cl": il formato resta un'unica parola anche dopo la normalizzazione.
+  return normalizza(s.replace(/(\d+)[,.](\d+)\s*(cl|ml|lt|l|kg|gr|g)\b/gi, "$1p$2$3").replace(/(\d+)\s+(cl|ml|lt|kg|gr)\b/gi, "$1$2"))
+    .split(" ")
+    .filter((w) => w && !STOP.has(w));
+}
+
+const FORMATO = /^\d+(p\d+)?(cl|ml|l|lt|g|gr|kg)$/;
+
+function codiceNorm(s: string | null | undefined) {
+  return (s ?? "").toUpperCase().replace(/[^A-Z0-9]/g, "").replace(/^0+/, "");
+}
+
+function similarita(a: string, b: string): number {
+  const ta = new Set(token(a));
+  const tb = new Set(token(b));
+  if (!ta.size || !tb.size) return 0;
+  let comuni = 0;
+  for (const w of ta) if (tb.has(w)) comuni++;
+  // Formati diversi (33cl vs 50cl, 1l vs 0.5l) separano due referenze della stessa linea.
+  const formati = (s: Set<string>) => [...s].filter((w) => FORMATO.test(w));
+  const fa = formati(ta);
+  const fb = formati(tb);
+  if (fa.length && fb.length && !fa.some((f) => fb.includes(f))) return 0.2 * (comuni / Math.max(ta.size, tb.size));
+  return comuni / Math.max(ta.size, tb.size);
+}
+
+const CONFEZIONE = new Set(["vetro", "pet", "lattina", "latta", "can", "vap", "var", "vuoto", "brick", "tetra", "fusto", "keg", "bag", "box", "plastica", "magnum"]);
+const distintivo = (w: string) => FORMATO.test(w) || CONFEZIONE.has(w);
+const base = (s: string) => token(s).filter((w) => !distintivo(w)).sort().join(" ");
+
+/**
+ * Stessa linea in più formati ("Aranciata Rossa 27,5cl vetro" e "… 1l PET"): se
+ * il documento non indica formato o confezione che ne isolino una sola, il
+ * prodotto è ambiguo anche quando la somiglianza testuale ne preferisce una.
+ */
+function stessaLinea(doc: RigaDoc, scelto: Prodotto, catalogo: Prodotto[]): Prodotto[] {
+  const b = base(`${scelto.nome} ${scelto.formato ?? ""}`);
+  const indizi = token(doc.descrizione).filter(distintivo);
+  return catalogo.filter((p) => {
+    const nome = `${p.nome} ${p.formato ?? ""}`;
+    if (base(nome) !== b) return false;
+    const t = new Set(token(nome));
+    return indizi.every((w) => t.has(w));
+  });
+}
+
+export function trovaProdotto(doc: RigaDoc, catalogo: Prodotto[]): { prodotto: Prodotto | null; candidati: Prodotto[]; motivo: string | null } {
+  const cod = codiceNorm(doc.codice);
+  if (cod) {
+    const perCodice = catalogo.filter((p) => codiceNorm(p.codice) === cod);
+    if (perCodice.length === 1) return { prodotto: perCodice[0], candidati: perCodice, motivo: null };
+    if (perCodice.length > 1) return { prodotto: null, candidati: perCodice, motivo: `Codice ${doc.codice} corrisponde a ${perCodice.length} referenze` };
+  }
+  const punteggi = catalogo
+    .map((p) => ({ p, s: Math.max(similarita(doc.descrizione, p.nome), similarita(doc.descrizione, `${p.nome} ${p.formato ?? ""}`)) }))
+    .filter((x) => x.s >= 0.5)
+    .sort((a, b) => b.s - a.s);
+  if (!punteggi.length) return { prodotto: null, candidati: [], motivo: `"${doc.descrizione}" non è nel catalogo della mandante` };
+  if (punteggi.length > 1 && punteggi[1].s >= punteggi[0].s - 0.12) {
+    return { prodotto: null, candidati: punteggi.slice(0, 4).map((x) => x.p), motivo: `"${doc.descrizione}" corrisponde a più referenze` };
+  }
+  const linea = stessaLinea(doc, punteggi[0].p, catalogo);
+  if (linea.length > 1) {
+    return { prodotto: null, candidati: linea.slice(0, 4), motivo: `"${doc.descrizione}" corrisponde a più referenze (formato non indicato)` };
+  }
+  return { prodotto: punteggi[0].p, candidati: [punteggi[0].p], motivo: null };
+}
+
+const vicino = (a: number, b: number, tol = 0.02) => Math.abs(a - b) <= Math.max(0.05, Math.abs(b) * tol);
+
+/** Prezzo al pezzo: dall'intestazione, dall'importo di riga o dal listino. null = ambiguo. */
+export function prezzoAlPezzo(doc: RigaDoc, ppc: number, listinoPezzo: number | null): { prezzo: number | null; motivo: string | null } {
+  if (doc.omaggio) return { prezzo: 0, motivo: null };
+  if (doc.prezzo == null) return { prezzo: null, motivo: "prezzo non indicato" };
+  if (doc.unitaPrezzo === "pezzi") return { prezzo: doc.prezzo, motivo: null };
+  if (doc.unitaPrezzo === "cartoni") return { prezzo: doc.prezzo / ppc, motivo: null };
+  const fattoreSconto = doc.sconti.reduce((f, s) => f * (1 - s / 100), 1);
+  if (doc.importo != null && doc.quantita != null && doc.unita) {
+    const pezzi = doc.unita === "cartoni" ? doc.quantita * ppc : doc.quantita;
+    const cartoni = doc.unita === "cartoni" ? doc.quantita : doc.quantita / ppc;
+    const alPezzo = vicino(pezzi * doc.prezzo * fattoreSconto, doc.importo);
+    const alCartone = vicino(cartoni * doc.prezzo * fattoreSconto, doc.importo);
+    if (alPezzo && !alCartone) return { prezzo: doc.prezzo, motivo: null };
+    if (alCartone && !alPezzo) return { prezzo: doc.prezzo / ppc, motivo: null };
+  }
+  if (listinoPezzo && listinoPezzo > 0) {
+    const r = doc.prezzo / listinoPezzo;
+    const comePezzo = r > 0.6 && r < 1.4;
+    const comeCartone = r / ppc > 0.6 && r / ppc < 1.4;
+    if (comePezzo && !comeCartone) return { prezzo: doc.prezzo, motivo: null };
+    if (comeCartone && !comePezzo) return { prezzo: doc.prezzo / ppc, motivo: null };
+  }
+  return { prezzo: null, motivo: `prezzo ${doc.prezzo.toLocaleString("it-IT")} €: al pezzo o al cartone?` };
+}
+
+export function rigaAmg(doc: RigaDoc, catalogo: Prodotto[]): EsitoRiga {
+  const problemi: string[] = [];
+  const t = trovaProdotto(doc, catalogo);
+  const candidati = t.candidati.map((p) => ({ id: p.id, nome: p.nome, codice: p.codice }));
+  if (!t.prodotto) return { doc, riga: null, problemi: [t.motivo ?? "prodotto non riconosciuto"], candidati };
+  const p = t.prodotto;
+  const ppc = p.pezzi_per_cartone > 0 ? p.pezzi_per_cartone : 1;
+  if (doc.pezziPerCartone && p.pezzi_per_cartone > 0 && doc.pezziPerCartone !== p.pezzi_per_cartone) {
+    problemi.push(`${p.nome}: cartone da ${doc.pezziPerCartone} nel documento, ${p.pezzi_per_cartone} in catalogo`);
+  }
+  if (doc.quantita == null || doc.quantita <= 0) problemi.push(`${p.nome}: quantità non leggibile`);
+  if (!doc.unita) problemi.push(`${p.nome}: quantità senza unità (cartoni o pezzi?)`);
+  const listino = p.prezzo_vendita ?? p.prezzo_listino ?? null;
+  const prezzo = prezzoAlPezzo(doc, ppc, listino);
+  if (prezzo.motivo) problemi.push(`${p.nome}: ${prezzo.motivo}`);
+  const q = doc.quantita ?? 0;
+  let cartoni = 0;
+  let pezzi = 0;
+  if (doc.unita === "cartoni") cartoni = Math.round(q);
+  else if (doc.unita === "pezzi") {
+    cartoni = Math.floor(q / ppc);
+    pezzi = Math.round(q - cartoni * ppc);
+  }
+  if (doc.unita === "cartoni" && !Number.isInteger(q)) problemi.push(`${p.nome}: ${q} cartoni non è un numero intero`);
+  const [sc1 = 0, sc2 = 0, sc3 = 0] = doc.sconti;
+  return {
+    doc,
+    riga: {
+      prodotto_id: p.id,
+      prodotto_nome: p.nome,
+      prodotto_codice: p.codice,
+      quantita_cartoni: cartoni,
+      quantita_pezzi: pezzi,
+      pezzi_per_cartone: ppc,
+      prezzo_unitario: prezzo.prezzo == null ? 0 : Math.round(prezzo.prezzo * 10000) / 10000,
+      sc1: doc.omaggio ? 0 : sc1,
+      sc2: doc.omaggio ? 0 : sc2,
+      sc3: doc.omaggio ? 0 : sc3,
+      is_omaggio: doc.omaggio,
+    },
+    problemi,
+    candidati,
+  };
+}
+
+/** Imponibile come nel modulo d'ordine: pezzi × prezzo × sconti a cascata. */
+export function totaleRighe(righe: RigaAmg[]): number {
+  return righe.reduce((s, r) => {
+    if (r.is_omaggio) return s;
+    const pezzi = r.quantita_pezzi + r.quantita_cartoni * r.pezzi_per_cartone;
+    return s + pezzi * r.prezzo_unitario * (1 - r.sc1 / 100) * (1 - r.sc2 / 100) * (1 - r.sc3 / 100);
+  }, 0);
+}
+
+/** Impronta delle righe (prodotto + quantità in pezzi): due ordini con lo stesso importo ma righe diverse restano distinti. */
+export function improntaRighe(righe: RigaAmg[]): string {
+  return righe
+    .map((r) => `${r.prodotto_id}:${r.quantita_cartoni * r.pezzi_per_cartone + r.quantita_pezzi}:${r.is_omaggio ? "o" : "v"}`)
+    .sort()
+    .join("|");
+}

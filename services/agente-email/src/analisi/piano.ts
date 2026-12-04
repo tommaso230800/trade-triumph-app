@@ -1,0 +1,815 @@
+// Dal contenuto di una mail alle azioni nel CRM. Funzione pura rispetto al
+// CRM: legge le anagrafiche (contesto) e gli ordini esistenti tramite
+// l'interfaccia `CrmLettura`, non scrive nulla. La stessa funzione serve
+// all'anteprima senza salvare e all'elaborazione vera.
+
+import { createHash } from "node:crypto";
+import type { Allegato, Contesto, Messaggio, OrdineCrm, Prodotto } from "../tipi.ts";
+import { confrontaOrdine, type CRMRiga, type PDFRiga, type ConfrontoEsito } from "../vendor/orderMatchEngine.ts";
+import { eAllegatoDiServizio } from "./allegati.ts";
+import { improntaRighe, rigaAmg, totaleRighe, type EsitoRiga, type RigaAmg } from "./catalogo.ts";
+import { classifica, type Categoria, type Segnale } from "./classifica.ts";
+import { aggiungiGiorni, etichettaScadenza, leggiData, leggiScadenza, momentoRichiamo, senzaAccenti, ymdRoma, type PreferenzeRichiamo, type Scadenza } from "./date.ts";
+import { leggiDocumento, leggiRighe, numero, type DocCommerciale } from "./documento.ts";
+import { eCollega, trovaGrossisti, trovaMandanti, unico, type Candidato } from "./ruoli.ts";
+import { dividiTesto, normalizza } from "./testo.ts";
+import type { Azienda, Cliente } from "../tipi.ts";
+
+export type TipoAzione = "ordine" | "bozza_ordine" | "conferma" | "promemoria" | "attivita" | "documento" | "canvass" | "proposta" | "sollecito";
+
+export type Azione = {
+  chiave: string;
+  tipo: TipoAzione;
+  /** Cosa farebbe/ha fatto, in una riga. */
+  titolo: string;
+  /** Dove lo trovi nell'app. */
+  dove: string;
+  daVerificare: string | null;
+  /** Correzioni possibili dalla coda "Da verificare". */
+  correggibile: ("mandante" | "cliente" | "ordine" | "categoria")[];
+  /** Ordini candidati (conferme ambigue). */
+  candidati?: { id: string; codice: string | null; data: string; totale: number; punteggio: number }[];
+  /** Se true l'azione resta solo nella coda: nessuna scrittura nel CRM finché non la correggi. */
+  soloCoda: boolean;
+  allegato: number | null;
+  /** Corpo per agente_email_applica (senza chiave del worker). */
+  crm: Record<string, unknown> | null;
+};
+
+export type Correzioni = { categoria?: Categoria; mandante_id?: string | null; cliente_id?: string | null; ordine_id?: string | null };
+
+export type Analisi = {
+  categoria: Categoria;
+  motivi: string[];
+  segnali: Segnale[];
+  mittente: string;
+  mittenteEffettivo: string | null;
+  inoltratoDa: string | null;
+  mandante: { id: string; nome: string; motivi: string[] } | null;
+  grossista: { id: string; nome: string; motivi: string[] } | null;
+  documenti: { indice: number; nome: string; tipo: string | null; numero: string | null; data: string | null; righe: number; leggibile: boolean; nota: string | null }[];
+  scadenza: { etichetta: string; dal: string | null; al: string | null } | null;
+  azioni: Azione[];
+};
+
+export interface CrmLettura {
+  ordini(f: { azienda: string | null; cliente: string | null; dal: string | null; al: string | null; codice: string | null; id?: string | null }): Promise<OrdineCrm[]>;
+  scadenze(numero: string): Promise<{ id: string; numero_fattura: string; cliente_id: string | null; importo: number; data_scadenza: string; stato: string }[]>;
+}
+
+export type Opzioni = { caselle: string[]; preferenze: PreferenzeRichiamo; lotto: string | null; correzioni?: Correzioni };
+
+export function idDa(chiave: string): string {
+  const h = createHash("sha256").update(chiave).digest("hex");
+  return `${h.slice(0, 8)}-${h.slice(8, 12)}-4${h.slice(13, 16)}-${((parseInt(h[16], 16) & 3) | 8).toString(16)}${h.slice(17, 20)}-${h.slice(20, 32)}`;
+}
+const breve = (s: string) => createHash("sha256").update(s).digest("hex").slice(0, 16);
+const euro = (n: number) => n.toLocaleString("it-IT", { minimumFractionDigits: 2, maximumFractionDigits: 2 }) + " €";
+const dec = (n: number) => String(Number(n.toFixed(4))).replace(".", ",");
+
+function frasiRichiesta(testo: string): string[] {
+  return testo
+    .split(/(?<=[.!?])\s+|\n+/)
+    .map((f) => f.trim())
+    .filter((f) => f.length > 8 && /\b(fammi|fatemi|sapere|riscontro|risposta|senti|chiama|contatta|rispond|manda|invia|conferm|aggiorn|ricorda|entro|organizz|campion|ritir|prezzo|disponibil|quotazion|preventiv|puoi|potresti|potete|devi|verific|passa|scadut|sollecit|pagament)/i.test(senzaAccenti(f)))
+    .slice(0, 3);
+}
+
+function tipoDaNome(nome: string): "ordine" | "conferma" | "proforma" | "listino" | "catalogo" | "canvass" | "proposta" | "fattura" | null {
+  const n = senzaAccenti(nome.toLowerCase());
+  if (/conferm/.test(n)) return "conferma";
+  if (/pro-?\s?forma/.test(n)) return "proforma";
+  if (/listino|price ?list/.test(n)) return "listino";
+  if (/catalog|brochure|portafoglio/.test(n)) return "catalogo";
+  if (/canvas|promo/.test(n)) return "canvass";
+  if (/propost|offerta/.test(n)) return "proposta";
+  if (/fattura|invoice|ft\s?\d/.test(n)) return "fattura";
+  if (/ordine|order|\bodv\b|\boda\b/.test(n)) return "ordine";
+  return null;
+}
+
+function pdfRighe(esiti: EsitoRiga[]): PDFRiga[] {
+  return esiti.map((e) => {
+    const ppc = e.riga?.pezzi_per_cartone ?? e.doc.pezziPerCartone ?? 1;
+    const q = e.doc.quantita ?? 0;
+    const cartoni = e.doc.unita === "pezzi" ? q / ppc : q;
+    const prezzoCartone = e.riga && !e.problemi.some((p) => /al pezzo o al cartone/.test(p)) ? e.riga.prezzo_unitario * ppc : (e.doc.prezzo ?? 0);
+    const [sc1 = 0, sc2 = 0, sc3 = 0] = e.doc.sconti;
+    return {
+      codice_prodotto: e.riga?.prodotto_codice ?? e.doc.codice,
+      nome_prodotto: e.riga?.prodotto_nome ?? e.doc.descrizione,
+      quantita_cartoni: cartoni,
+      pezzi_per_cartone: ppc,
+      prezzo_per_cartone: prezzoCartone,
+      sc1,
+      sc2,
+      sc3,
+      is_omaggio: e.doc.omaggio,
+      importo_riga: e.doc.importo ?? undefined,
+    };
+  });
+}
+
+function crmRighe(o: OrdineCrm): CRMRiga[] {
+  return o.righe.map((r) => ({
+    id: r.id,
+    prodotto_id: r.prodotto_id,
+    prodotto_nome: r.prodotto_nome,
+    prodotto_codice: r.prodotto_codice,
+    quantita_cartoni: Number(r.quantita_cartoni),
+    quantita_pezzi: Number(r.quantita_pezzi),
+    pezzi_per_cartone: Number(r.pezzi_per_cartone) || 1,
+    prezzo_unitario: Number(r.prezzo_unitario),
+    sc1: Number(r.sc1),
+    sc2: Number(r.sc2),
+    sc3: Number(r.sc3),
+    is_omaggio: !!r.is_omaggio,
+  }));
+}
+
+/**
+ * Il motore condiviso raggruppa per codice tutte le righe della conferma: una
+ * riga omaggio dello stesso articolo finirebbe sommata alla merce pagata.
+ * Merce e omaggi si confrontano quindi separatamente e gli esiti si uniscono.
+ */
+export function confronta(crm: CRMRiga[], pdf: PDFRiga[]): ConfrontoEsito {
+  const merce = confrontaOrdine(crm.filter((r) => !r.is_omaggio), pdf.filter((r) => !r.is_omaggio));
+  const crmOm = crm.filter((r) => r.is_omaggio);
+  const pdfOm = pdf.filter((r) => r.is_omaggio);
+  if (!crmOm.length && !pdfOm.length) return merce;
+  const om = confrontaOrdine(crmOm, pdfOm);
+  return {
+    ...merce,
+    righe: [...merce.righe, ...om.righe],
+    score: Math.min(merce.score, om.score),
+    righe_ok: merce.righe_ok + om.righe_ok,
+    righe_diff: merce.righe_diff + om.righe_diff,
+    righe_mancanti: merce.righe_mancanti + om.righe_mancanti,
+    righe_extra: merce.righe_extra + om.righe_extra,
+    righe_alias_suggerito: merce.righe_alias_suggerito + om.righe_alias_suggerito,
+    possibile_errore_matching: merce.possibile_errore_matching || om.possibile_errore_matching,
+  };
+}
+
+/** "Ordinati 12 cartoni, confermati 10, residuo da chiarire: 2" e le altre differenze, una riga per prodotto. */
+export function scostamenti(esito: ConfrontoEsito): string[] {
+  const out: string[] = [];
+  for (const r of esito.righe) {
+    if (r.stato === "ok") continue;
+    const nome = r.crm?.prodotto_nome ?? r.pdf?.nome_prodotto ?? "Riga";
+    if (r.stato === "mancante_in_conferma" && r.crm) {
+      out.push(`${nome}: ordinati ${r.crm.quantita_cartoni} cartoni, non presenti in conferma`);
+      continue;
+    }
+    if (r.stato === "extra_in_conferma" && r.pdf) {
+      out.push(`${nome}: in conferma ${r.pdf.quantita_cartoni} cartoni non ordinati`);
+      continue;
+    }
+    if (r.crm && r.stato === "qta_diff") {
+      const conf = (r.pdfRighe ?? (r.pdf ? [r.pdf] : [])).reduce((s, p) => s + Number(p.quantita_cartoni || 0), 0);
+      const ord = r.crm.quantita_cartoni + r.crm.quantita_pezzi / (r.crm.pezzi_per_cartone || 1);
+      const res = Math.round((ord - conf) * 100) / 100;
+      out.push(`${nome}: ordinati ${ord} cartoni, confermati ${conf}, ${res > 0 ? `residuo da chiarire: ${res}` : `in più: ${-res}`}`);
+      continue;
+    }
+    out.push(`${nome}: ${r.differenze.join(", ") || r.stato.replace(/_/g, " ")}`);
+  }
+  return out;
+}
+
+function payloadBozza(m: { mandante: string | null; cliente: string | null; data: string; consegna: string | null; note: string; righe: RigaAmg[] }) {
+  return {
+    v: 1,
+    formData: {
+      cliente_id: m.cliente ?? "",
+      azienda_id: m.mandante ?? "",
+      note: m.note,
+      sconto: "0",
+      sconto_merce: "0",
+      tipo_pagamento: "Come precedente ordine",
+      data_ordine: m.data,
+      condizioni_commerciali: "",
+      data_consegna_prevista: m.consegna ?? "",
+      destinazione_consegna: "",
+      note_consegna: "",
+    },
+    righe: m.righe.map((r) => ({
+      prodotto_id: r.prodotto_id,
+      prodotto_nome: r.prodotto_nome,
+      prodotto_codice: r.prodotto_codice ?? undefined,
+      prezzo_unitario: dec(r.prezzo_unitario),
+      quantita_pezzi: r.quantita_pezzi,
+      quantita_cartoni: r.quantita_cartoni,
+      pezzi_per_cartone: r.pezzi_per_cartone,
+      sc1: dec(r.sc1),
+      sc2: dec(r.sc2),
+      sc3: dec(r.sc3),
+      is_omaggio: r.is_omaggio,
+      strati: 0,
+      cartoni_per_strato: 0,
+      formato: null,
+      prezzo_source: "document",
+      prezzo_baseline: dec(r.prezzo_unitario),
+    })),
+    step: m.mandante && m.cliente ? 2 : 1,
+    appliedPromos: [],
+  };
+}
+
+function decorrenza(testo: string, rif: string): string | null {
+  const m = /(?:decorrenza|in vigore dal|valid[oi] dal|a partire dal|dal giorno)\s*[:]?\s*(\d{1,2}[/.-]\d{1,2}[/.-]\d{2,4}|\d{1,2}\s+[a-z]+(?:\s+\d{4})?)/i.exec(senzaAccenti(testo));
+  return m ? leggiData(m[1], rif) : null;
+}
+function validoFino(testo: string, rif: string): string | null {
+  const m = /(?:valid[oa] fino al|validita fino al|scadenza offerta|valida sino al|fino al)\s*[:]?\s*(\d{1,2}[/.-]\d{1,2}[/.-]\d{2,4}|\d{1,2}\s+[a-z]+(?:\s+\d{4})?)/i.exec(senzaAccenti(testo));
+  return m ? leggiData(m[1], rif) : null;
+}
+function periodo(testo: string, rif: string): { dal: string; al: string } | null {
+  const m = /dal\s+(\d{1,2}[/.-]\d{1,2}(?:[/.-]\d{2,4})?|\d{1,2}\s+[a-z]+(?:\s+\d{4})?)\s+al\s+(\d{1,2}[/.-]\d{1,2}[/.-]\d{2,4}|\d{1,2}\s+[a-z]+(?:\s+\d{4})?)/i.exec(senzaAccenti(testo));
+  if (!m) return null;
+  const al = leggiData(m[2], rif);
+  const dal = leggiData(/\d{4}/.test(m[1]) || /[a-z]/i.test(m[1]) ? m[1] : `${m[1]}/${al?.slice(0, 4)}`, al ?? rif);
+  return dal && al && al >= dal ? { dal, al } : null;
+}
+
+export async function pianifica(msg: Messaggio, ctx: Contesto, crm: CrmLettura, opz: Opzioni): Promise<Analisi> {
+  const cor = opz.correzioni ?? {};
+  const diviso = dividiTesto(msg.testo, msg.oggetto);
+  const mittente = msg.da.email.toLowerCase();
+  const daCollega = eCollega(ctx, mittente, opz.caselle);
+  const inoltro = diviso.inoltro;
+  const mittenteEffettivo = inoltro?.email && (daCollega || /^\s*(i|fw|fwd|inoltro|tr)\s*:/i.test(msg.oggetto)) ? inoltro.email : mittente;
+  const testoAnalisi = [diviso.nuovo, inoltro?.testo ?? ""].filter(Boolean).join("\n\n");
+  const oggi = ymdRoma(msg.ricevuta);
+  const riferimento = inoltro?.data ? (leggiData(inoltro.data, oggi) ?? oggi) : oggi;
+
+  // Allegati commerciali e documenti letti.
+  const commerciali = msg.allegati
+    .map((a, indice) => ({ a, indice }))
+    .filter(({ a }) => !eAllegatoDiServizio(a.nome, a.mime, a.dimensione));
+  const docs = commerciali.map(({ a, indice }) => ({ a, indice, doc: a.leggibile ? leggiDocumento(a.testo, a.righe, riferimento) : null, daNome: tipoDaNome(a.nome) }));
+  const docPrincipale = docs.find((d) => d.doc?.righe.length)?.a.testo ?? docs.find((d) => d.a.leggibile)?.a.testo ?? null;
+
+  // Ruoli.
+  const indizi = { mittenteEmail: mittenteEffettivo, testi: [msg.oggetto, testoAnalisi, ...docs.map((d) => d.a.testo)], documento: docPrincipale };
+  const candMandanti = trovaMandanti(ctx, indizi);
+  let mandante: Candidato<Azienda> | null = unico(candMandanti);
+  if (cor.mandante_id !== undefined) {
+    const a = ctx.aziende.find((x) => x.id === cor.mandante_id);
+    mandante = a ? { voce: a, punteggio: 100, motivi: ["corretto a mano"] } : null;
+  }
+  const candGrossisti = trovaGrossisti(ctx, indizi, mandante?.voce.id ?? null);
+  let grossista: Candidato<Cliente> | null = unico(candGrossisti);
+  if (cor.cliente_id !== undefined) {
+    const c = ctx.clienti.find((x) => x.id === cor.cliente_id);
+    grossista = c ? { voce: c, punteggio: 100, motivi: ["corretto a mano"] } : null;
+  }
+  const mittenteNoto =
+    daCollega ||
+    candMandanti.some((c) => c.motivi.some((m) => /mittente|dominio/.test(m))) ||
+    candGrossisti.some((c) => c.motivi.includes("mittente è il cliente"));
+
+  const cls = classifica({
+    oggetto: msg.oggetto,
+    testo: testoAnalisi,
+    allegati: docs.map((d) => ({ nome: d.a.nome, testo: d.a.testo, commerciale: true })),
+    intestazioni: msg.intestazioni,
+    mittenteNoto,
+    entitaNote: candMandanti.length > 0 || candGrossisti.length > 0,
+  });
+  const categoria = cor.categoria ?? cls.categoria;
+  const segnali = categoria === "lavoro" ? (cls.segnali.length ? cls.segnali : cor.categoria === "lavoro" ? (["richiesta"] as Segnale[]) : []) : [];
+
+  const analisi: Analisi = {
+    categoria,
+    motivi: cor.categoria ? ["classificazione corretta a mano"] : cls.motivi,
+    segnali,
+    mittente,
+    mittenteEffettivo: mittenteEffettivo !== mittente ? mittenteEffettivo : null,
+    inoltratoDa: mittenteEffettivo !== mittente ? mittente : null,
+    mandante: mandante ? { id: mandante.voce.id, nome: mandante.voce.nome, motivi: mandante.motivi } : null,
+    grossista: grossista ? { id: grossista.voce.id, nome: grossista.voce.nome, motivi: grossista.motivi } : null,
+    documenti: docs.map((d) => ({
+      indice: d.indice,
+      nome: d.a.nome,
+      tipo: d.doc?.tipo ?? d.daNome,
+      numero: d.doc?.numero ?? null,
+      data: d.doc?.data ?? null,
+      righe: d.doc?.righe.length ?? 0,
+      leggibile: d.a.leggibile,
+      nota: d.a.motivoIlleggibile,
+    })),
+    scadenza: null,
+    azioni: [],
+  };
+  if (categoria !== "lavoro") return analisi;
+
+  const base = {
+    messaggio_rif: msg.messageId,
+    email_data: msg.ricevuta.toISOString(),
+    email_mittente: mittenteEffettivo,
+    email_oggetto: msg.oggetto,
+    lotto: opz.lotto,
+    azienda_id: mandante?.voce.id ?? null,
+    cliente_id: grossista?.voce.id ?? null,
+    motivo: {
+      mandante: mandante?.motivi ?? null,
+      grossista: grossista?.motivi ?? null,
+      candidati_mandante: candMandanti.slice(0, 3).map((c) => ({ id: c.voce.id, nome: c.voce.nome, punteggio: c.punteggio })),
+      candidati_grossista: candGrossisti.slice(0, 3).map((c) => ({ id: c.voce.id, nome: c.voce.nome, punteggio: c.punteggio })),
+      inoltrata_da: analisi.inoltratoDa,
+    } as Record<string, unknown>,
+  };
+  const nomeM = mandante?.voce.nome ?? "mandante da identificare";
+  const nomeG = grossista?.voce.nome ?? null;
+  const catalogo: Prodotto[] = mandante ? ctx.prodotti.filter((p) => p.azienda_id === mandante!.voce.id) : [];
+  const documentoCrm = (a: Allegato, extra: Record<string, unknown>) => ({
+    id: idDa(`doc:${mandante?.voce.id ?? "-"}:${a.sha256}`),
+    file_ref: a.sha256,
+    nome_file: a.nome,
+    mime: a.mime,
+    dimensione: a.dimensione,
+    sha256: a.sha256,
+    ...extra,
+  });
+  const azioni: Azione[] = [];
+  const usati = new Set<number>();
+
+  // ── Ordini, conferme e proforma ───────────────────────────────────────────
+  const trattaOrdine = async (d: (typeof docs)[number] | null, doc: DocCommerciale, a: Allegato | null) => {
+    const esiti = doc.righe.map((r) => rigaAmg(r, catalogo));
+    const righeOk = esiti.filter((e) => e.riga && e.problemi.length === 0).map((e) => e.riga!) ;
+    const problemi: string[] = [];
+    if (!mandante) problemi.push("Mandante non identificata");
+    if (!grossista) problemi.push(candGrossisti.length > 1 ? `Grossista ambiguo: ${candGrossisti.slice(0, 2).map((c) => c.voce.nome).join(" o ")}` : "Grossista non identificato");
+    if (!doc.righe.length) problemi.push("Righe d'ordine non leggibili nel documento");
+    for (const e of esiti) problemi.push(...e.problemi);
+    const totale = totaleRighe(righeOk);
+    if (doc.imponibile != null && righeOk.length === doc.righe.length && Math.abs(totale - doc.imponibile) > Math.max(0.05, doc.imponibile * 0.005)) {
+      problemi.push(`Totale documento ${euro(doc.imponibile)} diverso dalle righe (${euro(totale)})`);
+    }
+    const data = doc.data ?? riferimento;
+    const numeroDoc = doc.numero ? normalizza(doc.numero).replace(/ /g, "") : null;
+    const chiave = numeroDoc && mandante
+      ? `ordine:${mandante.voce.id}:${numeroDoc}`
+      : `ordine:${mandante?.voce.id ?? "-"}:${grossista?.voce.id ?? "-"}:${data}:${breve(a?.sha256 ?? improntaRighe(righeOk) + testoAnalisi)}`;
+    const ordineId = idDa(chiave);
+
+    // Anti-doppione commerciale: stesso ordine già in AMG (stesse righe, stesse parti, date vicine).
+    if (mandante && grossista && righeOk.length) {
+      const vicini = await crm.ordini({ azienda: mandante.voce.id, cliente: grossista.voce.id, dal: aggiungiGiorni(data, -10), al: aggiungiGiorni(data, 10), codice: null });
+      const impronta = improntaRighe(righeOk);
+      // L'ordine nato da QUESTA stessa email (rielaborazione, riavvio) non è un doppione:
+      // si ripropone la stessa azione, che il CRM riconosce come già applicata.
+      const uguale = vicini.find((o) => o.id !== ordineId && !o.fonti.includes(chiave) && improntaRighe(o.righe.map((r) => ({ ...r, prodotto_nome: "", prodotto_codice: null, pezzi_per_cartone: Number(r.pezzi_per_cartone) || 1 }))) === impronta);
+      if (uguale) {
+        azioni.push({
+          chiave: `gia-presente:${chiave}`,
+          tipo: "ordine",
+          titolo: `Ordine già presente in AMG (${uguale.codice ?? uguale.id.slice(0, 8)}): nessun doppione`,
+          dove: "Ordini",
+          daVerificare: null,
+          correggibile: [],
+          soloCoda: true,
+          allegato: d?.indice ?? null,
+          crm: null,
+        });
+        return;
+      }
+    }
+    const doc_ = a ? documentoCrm(a, { tipo: "ordine_originale", categoria: "Ordini e proforme", entita: "ordine", entita_id: ordineId, numero_documento: doc.numero, data_documento: doc.data, titolo: `Ordine ${doc.numero ?? ""} ${nomeM}`.trim() }) : null;
+    if (!problemi.length && mandante && grossista) {
+      azioni.push({
+        chiave,
+        tipo: "ordine",
+        titolo: `Nuovo ordine ${nomeM} → ${nomeG}: ${righeOk.length} righe, ${euro(totale)}`,
+        dove: "Ordini",
+        daVerificare: null,
+        correggibile: [],
+        soloCoda: false,
+        allegato: d?.indice ?? null,
+        crm: {
+          ...base,
+          chiave,
+          tipo: "ordine",
+          motivo: { ...base.motivo, numero_documento: doc.numero },
+          documento: doc_,
+          ordine: {
+            id: ordineId,
+            data_ordine: data,
+            data_consegna_prevista: doc.consegna,
+            note: `Da email${doc.numero ? ` · ordine ${nomeM} n. ${doc.numero}` : ""}`,
+            righe: righeOk.map((r, i) => ({ ...r, id: idDa(`${chiave}:riga:${i}`) })),
+          },
+          notifica: { titolo: `Ordine da email · ${nomeG} · ${nomeM}`, testo: `${righeOk.length} righe, ${euro(totale)}. Aperto in Ordini.` },
+        },
+      });
+    } else {
+      const bozzaChiave = `bozza:${chiave}`;
+      const bozzaId = idDa(bozzaChiave);
+      const motivo = problemi.join(" · ");
+      azioni.push({
+        chiave: bozzaChiave,
+        tipo: "bozza_ordine",
+        titolo: `Bozza d'ordine da verificare: ${nomeM}${nomeG ? ` → ${nomeG}` : ""}`,
+        dove: "Ordini → Bozze",
+        daVerificare: motivo,
+        correggibile: ["mandante", "cliente", "categoria"],
+        soloCoda: false,
+        allegato: d?.indice ?? null,
+        crm: {
+          ...base,
+          chiave: bozzaChiave,
+          tipo: "bozza_ordine",
+          da_verificare: motivo,
+          motivo: { ...base.motivo, problemi, righe_documento: doc.righe.map((r) => `${r.codice ?? ""} ${r.descrizione} · ${r.quantita ?? "?"} ${r.unita ?? ""} · ${r.prezzo ?? "?"} €`.trim()) },
+          documento: doc_ ? { ...doc_, entita: mandante ? "azienda" : "generico", entita_id: mandante?.voce.id ?? null, da_verificare: true } : null,
+          bozza: {
+            id: bozzaId,
+            payload: payloadBozza({ mandante: mandante?.voce.id ?? null, cliente: grossista?.voce.id ?? null, data, consegna: doc.consegna, note: `Da email: ${msg.oggetto}`.slice(0, 200), righe: esiti.filter((e) => e.riga).map((e) => e.riga!) }),
+            righe_count: esiti.filter((e) => e.riga).length,
+            totale: Math.round(totaleRighe(esiti.filter((e) => e.riga).map((e) => e.riga!)) * 100) / 100,
+          },
+          notifica: { evento: `agente_email:verifica:${bozzaChiave}`, titolo: `Ordine da verificare · ${nomeM}`, testo: motivo.slice(0, 180), link: `/ordini?bozza=${bozzaId}` },
+        },
+      });
+    }
+  };
+
+  const trattaConferma = async (d: (typeof docs)[number], doc: DocCommerciale, a: Allegato) => {
+    const esiti = doc.righe.map((r) => rigaAmg(r, catalogo));
+    const dataDoc = doc.data ?? riferimento;
+    let candidati: { o: OrdineCrm; punteggio: number; motivi: string[] }[] = [];
+    // Ordine già creato da QUESTA conferma (rielaborazione): niente seconda conferma sullo stesso ordine.
+    const chiaveDaConferma = mandante ? `ordine-da-conferma:${mandante.voce.id}:${doc.numero ? normalizza(doc.numero).replace(/ /g, "") : a.sha256}` : null;
+    const giaDaQuesta = chiaveDaConferma && !cor.ordine_id
+      ? (await crm.ordini({ azienda: null, cliente: null, dal: null, al: null, codice: null, id: idDa(chiaveDaConferma) })).length > 0
+      : false;
+    if (giaDaQuesta) {
+      // prosegue sotto come "ordine dalla conferma": stessa chiave, il CRM risponde "già applicata"
+    } else if (cor.ordine_id) {
+      const o = (await crm.ordini({ azienda: null, cliente: null, dal: null, al: null, codice: null, id: cor.ordine_id })).find((x) => x.id === cor.ordine_id);
+      if (o) candidati = [{ o, punteggio: 100, motivi: ["ordine scelto a mano"] }];
+    } else if (doc.riferimentoAmg) {
+      candidati = (await crm.ordini({ azienda: null, cliente: null, dal: null, al: null, codice: doc.riferimentoAmg })).map((o) => ({ o, punteggio: 100, motivi: [`riferimento ${doc.riferimentoAmg}`] }));
+    }
+    if (!giaDaQuesta && !candidati.length && mandante) {
+      const lista = await crm.ordini({ azienda: mandante.voce.id, cliente: grossista?.voce.id ?? null, dal: aggiungiGiorni(dataDoc, -45), al: aggiungiGiorni(dataDoc, 5), codice: null });
+      const prodottiDoc = new Set(esiti.filter((e) => e.riga).map((e) => e.riga!.prodotto_id));
+      candidati = lista
+        .map((o) => {
+          const motivi: string[] = [];
+          const prodottiOrd = new Set(o.righe.map((r) => r.prodotto_id));
+          const comuni = [...prodottiDoc].filter((p) => prodottiOrd.has(p)).length;
+          const copertura = prodottiDoc.size && prodottiOrd.size ? comuni / Math.max(prodottiDoc.size, prodottiOrd.size) : 0;
+          let p = copertura * 60;
+          if (copertura) motivi.push(`${comuni} prodotti su ${Math.max(prodottiDoc.size, prodottiOrd.size)} in comune`);
+          if (grossista && o.cliente_id === grossista.voce.id) {
+            p += 20;
+            motivi.push("stesso grossista");
+          }
+          const giorni = Math.abs((Date.parse(dataDoc) - Date.parse(o.data_ordine)) / 86_400_000);
+          p += Math.max(0, 15 - giorni);
+          if (giorni <= 15) motivi.push(`data ordine a ${Math.round(giorni)} giorni`);
+          if (doc.riferimentoOrdine && (o.note ?? "").toLowerCase().includes(doc.riferimentoOrdine.toLowerCase())) {
+            p += 40;
+            motivi.push(`riferimento ${doc.riferimentoOrdine}`);
+          }
+          // Il solo totale uguale non basta: conta solo insieme ai prodotti.
+          if (copertura >= 0.5 && doc.imponibile != null && Math.abs(Number(o.totale) - doc.imponibile) < 0.05) {
+            p += 5;
+            motivi.push("stesso imponibile");
+          }
+          return { o, punteggio: Math.round(p), motivi, copertura };
+        })
+        .filter((c) => c.copertura >= 0.5 || c.motivi.some((m) => m.startsWith("riferimento")))
+        .sort((x, y) => y.punteggio - x.punteggio);
+    }
+    const scelto = candidati.length && (candidati.length === 1 || candidati[0].punteggio - candidati[1].punteggio >= 15) ? candidati[0] : null;
+    const tipoDoc = doc.tipo === "proforma" ? "Proforma" : "Conferma";
+
+    if (scelto) {
+      const esito = confronta(crmRighe(scelto.o), pdfRighe(esiti));
+      const diff = scostamenti(esito);
+      const chiave = `conferma:${scelto.o.id}:${a.sha256}`;
+      const confId = idDa(chiave);
+      azioni.push({
+        chiave,
+        tipo: "conferma",
+        titolo: `${tipoDoc} collegata a ${scelto.o.codice ?? "ordine"}${diff.length ? ` · ${diff.length} differenz${diff.length === 1 ? "a" : "e"}` : " · righe coincidenti"}`,
+        dove: `Ordini → ${scelto.o.codice ?? "ordine"} → Conferme`,
+        daVerificare: diff.length ? diff.join(" · ") : null,
+        correggibile: ["ordine"],
+        soloCoda: false,
+        allegato: d.indice,
+        crm: {
+          ...base,
+          chiave,
+          tipo: "conferma",
+          azienda_id: scelto.o.azienda_id,
+          cliente_id: scelto.o.cliente_id,
+          da_verificare: diff.length ? diff.join("\n") : null,
+          motivo: { ...base.motivo, ordine: { id: scelto.o.id, codice: scelto.o.codice, punteggio: scelto.punteggio, motivi: scelto.motivi } },
+          documento: documentoCrm(a, { tipo: "conferma_ordine", categoria: "Ordini e proforme", entita: "ordine", entita_id: scelto.o.id, numero_documento: doc.numero, data_documento: doc.data, titolo: `${tipoDoc} ${doc.numero ?? ""} ${nomeM}`.trim(), riepilogo: diff.join("\n") || "Righe coincidenti con l'ordine" }),
+          conferma: {
+            id: confId,
+            ordine_id: scelto.o.id,
+            nome_sorgente: a.nome,
+            esito,
+            score: esito.score,
+            righe_ok: esito.righe_ok,
+            righe_diff: esito.righe_diff,
+            righe_mancanti: esito.righe_mancanti,
+            righe_extra: esito.righe_extra,
+            note: diff.length ? diff.join("\n") : "Ricevuta da email: righe coincidenti.",
+          },
+          notifica: {
+            evento: `agente_email:conferma:${scelto.o.id}:${a.sha256}`,
+            titolo: `${tipoDoc} ricevuta · ${scelto.o.codice ?? nomeM}`,
+            testo: diff.length ? diff.slice(0, 2).join(" · ") : "Righe, quantità e prezzi coincidono.",
+            link: `/ordini?ordine=${scelto.o.id}&conferma=${confId}`,
+          },
+        },
+      });
+      return;
+    }
+    if (candidati.length > 1) {
+      azioni.push({
+        chiave: `conferma-ambigua:${a.sha256}`,
+        tipo: "conferma",
+        titolo: `${tipoDoc} ${nomeM}: ${candidati.length} ordini possibili`,
+        dove: "Impostazioni → Agente email → Da verificare",
+        daVerificare: "Più ordini compatibili: scegli quello giusto",
+        correggibile: ["ordine", "mandante", "cliente"],
+        candidati: candidati.slice(0, 5).map((c) => ({ id: c.o.id, codice: c.o.codice, data: c.o.data_ordine, totale: Number(c.o.totale), punteggio: c.punteggio })),
+        soloCoda: true,
+        allegato: d.indice,
+        crm: null,
+      });
+      return;
+    }
+    // Nessun ordine in AMG.
+    const righeOk = esiti.filter((e) => e.riga && e.problemi.length === 0).map((e) => e.riga!);
+    const completa = mandante && grossista && doc.righe.length > 0 && righeOk.length === doc.righe.length;
+    if (doc.tipo === "conferma" && completa) {
+      const chiave = `ordine-da-conferma:${mandante!.voce.id}:${doc.numero ? normalizza(doc.numero).replace(/ /g, "") : a.sha256}`;
+      const ordineId = idDa(chiave);
+      const totale = totaleRighe(righeOk);
+      const righeOrdine = righeOk.map((r, i) => ({ ...r, id: idDa(`${chiave}:riga:${i}`) }));
+      const esito = confronta(
+        righeOrdine.map((r) => ({ ...r, id: r.id, prodotto_codice: r.prodotto_codice })),
+        pdfRighe(esiti),
+      );
+      azioni.push({
+        chiave,
+        tipo: "ordine",
+        titolo: `Nuovo ordine dalla conferma ${doc.numero ?? ""}: ${nomeM} → ${nomeG}, ${righeOk.length} righe, ${euro(totale)}`.replace(/\s+/g, " "),
+        dove: "Ordini",
+        daVerificare: null,
+        correggibile: [],
+        soloCoda: false,
+        allegato: d.indice,
+        crm: {
+          ...base,
+          chiave,
+          tipo: "ordine",
+          motivo: { ...base.motivo, origine: "conferma senza ordine precedente in AMG", numero_documento: doc.numero },
+          documento: documentoCrm(a, { tipo: "conferma_ordine", categoria: "Ordini e proforme", entita: "ordine", entita_id: ordineId, numero_documento: doc.numero, data_documento: doc.data, titolo: `Conferma ${doc.numero ?? ""} ${nomeM}`.trim() }),
+          ordine: { id: ordineId, data_ordine: dataDoc, data_consegna_prevista: doc.consegna, note: `Da conferma email${doc.numero ? ` ${nomeM} n. ${doc.numero}` : ""}`, righe: righeOrdine },
+          conferma: { id: idDa(`${chiave}:conferma`), nome_sorgente: a.nome, esito, score: esito.score, righe_ok: esito.righe_ok, righe_diff: esito.righe_diff, righe_mancanti: esito.righe_mancanti, righe_extra: esito.righe_extra, note: "Ordine creato dalla conferma ricevuta per email." },
+          notifica: { titolo: `Ordine da conferma email · ${nomeG} · ${nomeM}`, testo: `${righeOk.length} righe, ${euro(totale)}. Conferma allegata.` },
+        },
+      });
+      return;
+    }
+    // Proforma senza ordine effettivo (o conferma incompleta): bozza collegata al documento.
+    await trattaOrdine(d, { ...doc, numero: doc.numero ? `${doc.tipo ?? "doc"}-${doc.numero}` : null }, a);
+    const ultima = azioni[azioni.length - 1];
+    if (ultima && ultima.tipo === "ordine" && ultima.crm) {
+      // trattaOrdine ha trovato tutto completo: per una proforma resta comunque una bozza.
+      azioni.pop();
+      const chiave = `bozza:proforma:${a.sha256}`;
+      const o = ultima.crm.ordine as { righe: RigaAmg[]; data_ordine: string; data_consegna_prevista: string | null };
+      azioni.push({
+        chiave,
+        tipo: "bozza_ordine",
+        titolo: `Bozza dalla proforma ${doc.numero ?? ""}: ${nomeM} → ${nomeG}`.replace(/\s+/g, " "),
+        dove: "Ordini → Bozze",
+        daVerificare: "Proforma senza ordine effettivo in AMG: conferma tu l'ordine",
+        correggibile: ["ordine", "mandante", "cliente"],
+        soloCoda: false,
+        allegato: d.indice,
+        crm: {
+          ...base,
+          chiave,
+          tipo: "bozza_ordine",
+          da_verificare: "Proforma senza ordine effettivo in AMG",
+          documento: documentoCrm(a, { tipo: "conferma_ordine", categoria: "Ordini e proforme", entita: "azienda", entita_id: mandante?.voce.id ?? null, numero_documento: doc.numero, data_documento: doc.data, titolo: `Proforma ${doc.numero ?? ""} ${nomeM}`.trim() }),
+          bozza: { id: idDa(chiave), payload: payloadBozza({ mandante: mandante?.voce.id ?? null, cliente: grossista?.voce.id ?? null, data: o.data_ordine, consegna: o.data_consegna_prevista, note: `Da proforma ${doc.numero ?? ""}`.trim(), righe: o.righe }), righe_count: o.righe.length, totale: Math.round(totaleRighe(o.righe) * 100) / 100 },
+          notifica: { evento: `agente_email:verifica:${chiave}`, titolo: `Proforma da verificare · ${nomeM}`, testo: "Nessun ordine in AMG: bozza pronta da confermare.", link: `/ordini?bozza=${idDa(chiave)}` },
+        },
+      });
+    }
+  };
+
+  for (const d of docs) {
+    const tipo = d.doc?.tipo && d.doc.righe.length ? d.doc.tipo : (d.daNome ?? (d.doc?.righe.length ? d.doc.tipo : null));
+    if (!d.a.leggibile) {
+      if (tipo && ["ordine", "conferma", "proforma"].includes(tipo) || segnali.some((s) => ["ordine", "conferma", "proforma"].includes(s))) {
+        usati.add(d.indice);
+        azioni.push({
+          chiave: `illeggibile:${d.a.sha256}`,
+          tipo: tipo === "ordine" ? "bozza_ordine" : "conferma",
+          titolo: `Allegato da leggere a mano: ${d.a.nome}`,
+          dove: "Impostazioni → Agente email → Da verificare",
+          daVerificare: `${d.a.motivoIlleggibile ?? "Allegato illeggibile"}: apri il documento e inserisci i dati`,
+          correggibile: ["mandante", "cliente", "ordine", "categoria"],
+          soloCoda: true,
+          allegato: d.indice,
+          crm: null,
+        });
+      }
+      continue;
+    }
+    if (tipo === "ordine" && d.doc) {
+      usati.add(d.indice);
+      await trattaOrdine(d, d.doc, d.a);
+    } else if ((tipo === "conferma" || tipo === "proforma") && d.doc) {
+      usati.add(d.indice);
+      await trattaConferma(d, { ...d.doc, tipo: d.doc.tipo ?? tipo }, d.a);
+    }
+  }
+
+  // Ordine scritto nel corpo della mail (senza allegato).
+  if (segnali.includes("ordine") && !docs.some((d) => usati.has(d.indice))) {
+    const righe = leggiRighe(testoAnalisi.split("\n").map((l) => l.split(/\t|\s{2,}|;|\|/).map((t, i) => ({ x: i, fine: i + 1, testo: t.trim() })).filter((c) => c.testo)));
+    if (righe.length) await trattaOrdine(null, { ...leggiDocumento(testoAnalisi, [], riferimento), righe }, null);
+  }
+
+  // ── Documenti della mandante ──────────────────────────────────────────────
+  const senzaMandante = (a: Allegato, indice: number, cosa: string) =>
+    azioni.push({
+      chiave: `senza-mandante:${a.sha256}`,
+      tipo: "documento",
+      titolo: `${cosa}: ${a.nome}`,
+      dove: "Impostazioni → Agente email → Da verificare",
+      daVerificare: "Mandante non identificata: scegli l'azienda",
+      correggibile: ["mandante", "categoria"],
+      soloCoda: true,
+      allegato: indice,
+      crm: null,
+    });
+  const anno = (/\b(20\d{2})\b/.exec(`${msg.oggetto} ${commerciali.map((c) => c.a.nome).join(" ")}`) ?? [])[1];
+  for (const d of docs) {
+    if (usati.has(d.indice)) continue;
+    const a = d.a;
+    let tipo = d.daNome;
+    if (!tipo || tipo === "ordine" || tipo === "conferma" || tipo === "proforma") {
+      tipo = segnali.includes("listino") ? "listino" : segnali.includes("catalogo") ? "catalogo" : segnali.includes("canvass") ? "canvass" : segnali.includes("proposta") ? "proposta" : segnali.includes("sollecito") ? "fattura" : tipo;
+    }
+    if (!tipo || tipo === "ordine" || tipo === "conferma" || tipo === "proforma") continue;
+    usati.add(d.indice);
+    if (!mandante && tipo !== "fattura") {
+      senzaMandante(a, d.indice, tipo === "listino" ? "Listino" : tipo === "catalogo" ? "Catalogo" : "Documento");
+      continue;
+    }
+    const chiave = `documento:${mandante?.voce.id ?? grossista?.voce.id ?? "-"}:${a.sha256}`;
+    if (tipo === "listino") {
+      const dal = decorrenza(`${testoAnalisi}\n${a.testo}`, riferimento);
+      azioni.push({
+        chiave,
+        tipo: "documento",
+        titolo: `Listino ${nomeM}${dal ? ` in vigore dal ${dal.split("-").reverse().join("/")}` : ""}`,
+        dove: `Aziende → ${nomeM} → File e documenti → Listini`,
+        daVerificare: null,
+        correggibile: ["mandante", "categoria"],
+        soloCoda: false,
+        allegato: d.indice,
+        crm: {
+          ...base,
+          chiave,
+          tipo: "documento",
+          documento: documentoCrm(a, { tipo: "listino", categoria: "Listini", entita: "azienda", entita_id: mandante!.voce.id, valid_from: dal, reference_year: anno ? Number(anno) : null, numero_documento: (/\b(?:rev\.?|revisione|versione|v\.)\s*(\d+)/i.exec(`${msg.oggetto} ${a.nome}`) ?? [])[1] ?? null, titolo: `Listino ${nomeM}${anno ? ` ${anno}` : ""}`, riepilogo: dal ? `Decorrenza ${dal.split("-").reverse().join("/")}. I prezzi si aggiornano solo con approvazione in AMG.` : "I prezzi si aggiornano solo con approvazione in AMG." }),
+        },
+      });
+    } else if (tipo === "catalogo") {
+      azioni.push({
+        chiave,
+        tipo: "documento",
+        titolo: `Catalogo ${nomeM}${anno ? ` ${anno}` : ""}`,
+        dove: `Aziende → ${nomeM} → File e documenti → Cataloghi`,
+        daVerificare: null,
+        correggibile: ["mandante", "categoria"],
+        soloCoda: false,
+        allegato: d.indice,
+        crm: { ...base, chiave, tipo: "documento", documento: documentoCrm(a, { tipo: "altro", categoria: "Cataloghi e schede prodotto", entita: "azienda", entita_id: mandante!.voce.id, reference_year: anno ? Number(anno) : null, titolo: msg.oggetto.replace(/^\s*(r|re|i|fw|fwd)\s*:\s*/i, "").slice(0, 120) || `Catalogo ${nomeM}` }) },
+      });
+    } else if (tipo === "canvass") {
+      const per = periodo(`${testoAnalisi}\n${a.testo}`, riferimento);
+      const sc = /sconto\s*(?:in fattura\s*)?(?:del\s*)?(\d{1,2}(?:[.,]\d+)?)\s*%/i.exec(`${testoAnalisi}\n${a.testo}`);
+      const omaggio = /(\d+)\s*\+\s*(\d+)/.exec(`${testoAnalisi}\n${a.testo}`);
+      const crmCanvass = per && sc ? { id: idDa(`${chiave}:canvass`), nome: `${msg.oggetto}`.replace(/^\s*(r|re|i|fw|fwd)\s*:\s*/i, "").slice(0, 80) || `Promo ${nomeM}`, descrizione: frasiRichiesta(testoAnalisi).join(" ") || null, tipo: "sconto_percentuale", valore: numero(sc[1]), data_inizio: per.dal, data_fine: per.al, tutti_clienti: !grossista, cartoni_acquisto: omaggio ? Number(omaggio[1]) : null, cartoni_omaggio: omaggio ? Number(omaggio[2]) : null } : null;
+      azioni.push({
+        chiave,
+        tipo: "canvass",
+        titolo: `Canvass ${nomeM}${per ? ` dal ${per.dal.split("-").reverse().join("/")} al ${per.al.split("-").reverse().join("/")}` : ""}${crmCanvass ? " (non attivo finché non lo attivi)" : ""}`,
+        dove: crmCanvass ? "Canvass" : `Aziende → ${nomeM} → File e documenti → Promozioni e canvass`,
+        daVerificare: crmCanvass ? null : "Periodo o condizioni non leggibili: canvass solo come documento",
+        correggibile: ["mandante", "categoria"],
+        soloCoda: false,
+        allegato: d.indice,
+        crm: { ...base, chiave, tipo: "canvass", documento: documentoCrm(a, { tipo: "promo", categoria: "Promozioni e canvass", entita: "azienda", entita_id: mandante!.voce.id, valid_from: per?.dal ?? null, valid_until: per?.al ?? null, titolo: `Canvass ${nomeM}`, riepilogo: frasiRichiesta(`${testoAnalisi}`).join(" ").slice(0, 400) || null }), canvass: crmCanvass },
+      });
+    } else if (tipo === "proposta") {
+      const fino = validoFino(`${testoAnalisi}\n${a.testo}`, riferimento);
+      azioni.push({
+        chiave,
+        tipo: "proposta",
+        titolo: `Proposta commerciale ${nomeM}${nomeG ? ` per ${nomeG}` : ""}${fino ? ` valida fino al ${fino.split("-").reverse().join("/")}` : ""}`,
+        dove: `Aziende → ${nomeM} → File e documenti → Proposte commerciali`,
+        daVerificare: null,
+        correggibile: ["mandante", "cliente", "categoria"],
+        soloCoda: false,
+        allegato: d.indice,
+        crm: { ...base, chiave, tipo: "proposta", documento: documentoCrm(a, { tipo: "altro", categoria: "Proposte commerciali", entita: "azienda", entita_id: mandante!.voce.id, customer_id: grossista?.voce.id ?? null, valid_until: fino, titolo: `Proposta ${nomeM}${nomeG ? ` · ${nomeG}` : ""}`, riepilogo: frasiRichiesta(testoAnalisi).join(" ").slice(0, 400) || null }) },
+      });
+    } else if (tipo === "fattura") {
+      azioni.push({
+        chiave,
+        tipo: "sollecito",
+        titolo: `Fattura${nomeG ? ` ${nomeG}` : ""} allegata al sollecito`,
+        dove: nomeG ? `Clienti → ${nomeG} → Documenti` : "Documenti",
+        daVerificare: grossista ? null : "Cliente non identificato",
+        correggibile: ["cliente", "mandante", "categoria"],
+        soloCoda: !grossista,
+        allegato: d.indice,
+        crm: grossista ? { ...base, chiave, tipo: "sollecito", documento: documentoCrm(a, { tipo: "fattura", categoria: "Fatture e note di credito", entita: "cliente", entita_id: grossista.voce.id, customer_id: grossista.voce.id, titolo: `Fattura sollecitata · ${nomeG}` }) } : null,
+      });
+    }
+  }
+
+  // ── Promemoria, richieste e attività ──────────────────────────────────────
+  const attivita = segnali.find((s) => s === "campionatura" || s === "ritiro" || s === "prezzo_disponibilita");
+  const sollecito = segnali.includes("sollecito");
+  if (segnali.includes("richiesta") || attivita || sollecito) {
+    const frasi = frasiRichiesta(testoAnalisi);
+    const scad: Scadenza = leggiScadenza(frasi.join("\n") || testoAnalisi, msg.ricevuta);
+    // Sul canvass/listino senza richiesta esplicita non serve un promemoria.
+    if (frasi.length || attivita || sollecito) {
+      const { istante, senzaScadenza } = momentoRichiamo(scad, msg.ricevuta, opz.preferenze);
+      const label = attivita === "campionatura" ? "Campionatura" : attivita === "ritiro" ? "Ritiro merce" : attivita === "prezzo_disponibilita" ? "Richiesta prezzo/disponibilità" : sollecito ? "Sollecito di pagamento" : segnali.includes("listino") ? "Riscontro sul listino" : "Richiesta";
+      const daMandante = mandante && candMandanti[0]?.motivi.some((m) => /mittente|dominio/.test(m));
+      const toccaA = /\b(vi|ti) (mandiamo|inviamo|faremo avere|spediamo)\b|\binvieremo\b|\bspediremo\b/.test(senzaAccenti(testoAnalisi.toLowerCase())) && !segnali.includes("richiesta") ? (daMandante ? "mandante" : "grossista") : "agente";
+      const imp = sollecito ? /(?:importo|di|per)\s*(?:€|eur)?\s*([\d.]+,\d{2})\s*(?:€|eur)?/i.exec(testoAnalisi) : null;
+      const fatt = sollecito ? /fattur\w*\s*(?:n\.?|nr\.?|numero|n°)\s*([A-Z0-9/\-]+)/i.exec(testoAnalisi) : null;
+      const chi = analisi.mittenteEffettivo ?? mittente;
+      const scadenzaCrm = fatt ? (await crm.scadenze(fatt[1]))[0] ?? null : null;
+      const titolo = `${label}${nomeG ? ` · ${nomeG}` : ""}${toccaA === "agente" ? ` — rispondere a ${mandante ? nomeM : chi}` : ""}`;
+      const descr = [
+        frasi.length ? frasi.map((f) => `«${f.slice(0, 220)}»`).join("\n") : null,
+        fatt ? `Fattura n. ${fatt[1]}${imp ? ` · ${imp[1]} €` : ""}` : null,
+        `Da: ${chi}${analisi.inoltratoDa ? ` (inoltrata da ${analisi.inoltratoDa})` : ""} · ${msg.oggetto}`.slice(0, 300),
+        scad.tipo !== "nessuna" ? etichettaScadenza(scad) : null,
+        toccaA === "mandante" ? "Tocca alla mandante: segui l'esito." : toccaA === "grossista" ? "Tocca al grossista rispondere." : null,
+      ].filter(Boolean).join("\n");
+      const chiave = `promemoria:${mandante?.voce.id ?? chi}:${breve(normalizza(frasi.join(" ") || testoAnalisi.slice(0, 500)) + "|" + (inoltro?.data ? (leggiData(inoltro.data, oggi) ?? inoltro.data) : oggi))}`;
+      const promId = idDa(chiave);
+      analisi.scadenza = { etichetta: etichettaScadenza(scad), dal: scad.tipo === "nessuna" ? null : scad.dal, al: scad.tipo === "nessuna" ? null : scad.al };
+      azioni.push({
+        chiave,
+        tipo: attivita ? "attivita" : "promemoria",
+        titolo: `${titolo} · ${etichettaScadenza(scad)}`,
+        dove: "Promemoria",
+        daVerificare: null,
+        correggibile: ["mandante", "cliente", "categoria"],
+        soloCoda: false,
+        allegato: null,
+        crm: {
+          ...base,
+          chiave,
+          tipo: attivita ? "attivita" : sollecito ? "sollecito" : "promemoria",
+          motivo: { ...base.motivo, frasi, scadenza: scad.tipo === "nessuna" ? null : { tipo: scad.tipo, frase: scad.frase }, fattura: fatt?.[1] ?? null, importo: imp?.[1] ?? null, scadenziario: scadenzaCrm ? `fattura ${scadenzaCrm.numero_fattura} trovata nello scadenziario (${scadenzaCrm.stato})` : fatt ? "fattura non presente nello scadenziario" : null },
+          scadenza_id: scadenzaCrm?.id ?? null,
+          cliente_id: base.cliente_id ?? scadenzaCrm?.cliente_id ?? null,
+          promemoria: {
+            id: promId,
+            titolo: titolo.slice(0, 160),
+            descrizione: descr,
+            data_promemoria: istante.toISOString(),
+            scadenza_dal: scad.tipo === "nessuna" ? null : scad.dal,
+            scadenza_al: scad.tipo === "nessuna" ? null : scad.al,
+            senza_scadenza: senzaScadenza,
+            tocca_a: toccaA,
+            priorita: sollecito || (scad.tipo === "giorno" && scad.dal <= aggiungiGiorni(oggi, 1)) ? "alta" : "media",
+          },
+          notifica: { evento: `agente_email:promemoria:${promId}`, titolo: `Promemoria da email · ${label}`, testo: `${titolo.slice(0, 120)} · ${etichettaScadenza(scad)}`, link: `/promemoria?id=${promId}` },
+        },
+      });
+    }
+  }
+
+  // Lavoro ma niente da fare: comunicazione informativa, nessun elemento.
+  analisi.azioni = azioni;
+  if (!azioni.length) analisi.categoria = "informativa";
+  return analisi;
+}

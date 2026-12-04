@@ -1,0 +1,108 @@
+// Separa la parte nuova di una mail dalla cronologia citata e riconosce gli
+// inoltri. Solo la parte nuova (o, per un inoltro, il messaggio inoltrato)
+// produce elementi nel CRM: una frase ripetuta nella cronologia non crea un
+// secondo ordine o promemoria.
+
+export type Inoltro = { mittente: string | null; email: string | null; data: string | null; oggetto: string | null; testo: string };
+export type TestoDiviso = { nuovo: string; citato: string; inoltro: Inoltro | null };
+
+const INIZIO_CITAZIONE = [
+  /^\s*il giorno .{3,160}ha scritto:?\s*$/i,
+  /^\s*on .{3,160}wrote:?\s*$/i,
+  /^\s*-{2,}\s*(messaggio originale|original message)\s*-{2,}\s*$/i,
+  /^\s*_{10,}\s*$/,
+];
+const INIZIO_INOLTRO = [
+  /^\s*-{3,}\s*(forwarded message|messaggio inoltrato|inoltrato|messaggio inoltrato originale)\s*-{3,}\s*$/i,
+  /^\s*inizio messaggio inoltrato:?\s*$/i,
+  /^\s*begin forwarded message:?\s*$/i,
+];
+const INTESTAZIONE = /^\s*(da|from|data|date|inviato|sent|a|to|cc|oggetto|subject)\s*:\s*(.*)$/i;
+
+function emailIn(s: string): string | null {
+  const m = /[\w.+-]+@[\w-]+(?:\.[\w-]+)+/.exec(s);
+  return m ? m[0].toLowerCase() : null;
+}
+
+function leggiIntestazione(righe: string[]): { campi: Record<string, string>; resto: string[] } {
+  const campi: Record<string, string> = {};
+  let i = 0;
+  while (i < righe.length && righe[i].trim() === "") i++;
+  for (; i < righe.length; i++) {
+    const m = INTESTAZIONE.exec(righe[i]);
+    if (!m) break;
+    const k = m[1].toLowerCase();
+    const chiave = k === "from" || k === "da" ? "da" : k === "date" || k === "data" || k === "inviato" || k === "sent" ? "data" : k === "subject" || k === "oggetto" ? "oggetto" : k;
+    campi[chiave] = m[2].trim();
+  }
+  return { campi, resto: righe.slice(i) };
+}
+
+/** Outlook: blocco "Da: … / Inviato: … / A: … / Oggetto: …" senza riga di separazione. */
+function inizioOutlook(righe: string[], i: number): boolean {
+  if (!/^\s*(da|from)\s*:/i.test(righe[i])) return false;
+  const blocco = righe.slice(i, i + 6).join("\n");
+  return /^\s*(inviato|sent|data|date)\s*:/im.test(blocco) && /^\s*(oggetto|subject)\s*:/im.test(blocco);
+}
+
+export function dividiTesto(testo: string, oggetto = ""): TestoDiviso {
+  const righe = testo.replace(/\r\n?/g, "\n").split("\n");
+  const inoltroOggetto = /^\s*(i|fw|fwd|inoltro|tr)\s*:/i.test(oggetto);
+  for (let i = 0; i < righe.length; i++) {
+    const r = righe[i];
+    const eInoltro = INIZIO_INOLTRO.some((re) => re.test(r)) || (inoltroOggetto && inizioOutlook(righe, i));
+    if (eInoltro) {
+      const nuovo = righe.slice(0, i).join("\n").trim();
+      const { campi, resto } = leggiIntestazione(INIZIO_INOLTRO.some((re) => re.test(r)) ? righe.slice(i + 1) : righe.slice(i));
+      // Nel messaggio inoltrato la cronologia più vecchia resta citata.
+      const interno = dividiTesto(resto.join("\n"), "");
+      return {
+        nuovo,
+        citato: interno.citato,
+        inoltro: {
+          mittente: campi.da ?? null,
+          email: campi.da ? emailIn(campi.da) : null,
+          data: campi.data ?? null,
+          oggetto: campi.oggetto ?? null,
+          testo: interno.nuovo,
+        },
+      };
+    }
+    if (INIZIO_CITAZIONE.some((re) => re.test(r)) || inizioOutlook(righe, i)) {
+      return { nuovo: righe.slice(0, i).join("\n").trim(), citato: righe.slice(i).join("\n").trim(), inoltro: null };
+    }
+  }
+  const nuove: string[] = [];
+  const citate: string[] = [];
+  for (const r of righe) (/^\s*>/.test(r) ? citate : nuove).push(r);
+  return { nuovo: nuove.join("\n").trim(), citato: citate.join("\n").trim(), inoltro: null };
+}
+
+/** Testo da HTML, senza dipendenze: abbastanza per mail commerciali. */
+export function testoDaHtml(html: string): string {
+  return html
+    .replace(/<(script|style|head)[\s\S]*?<\/\1>/gi, " ")
+    .replace(/<blockquote[\s\S]*?<\/blockquote>/gi, (m) => "\n" + m.replace(/<[^>]+>/g, " ").split("\n").map((l) => "> " + l).join("\n") + "\n")
+    .replace(/<br\s*\/?>/gi, "\n")
+    .replace(/<\/(p|div|tr|li|h\d)>/gi, "\n")
+    .replace(/<[^>]+>/g, " ")
+    .replace(/&nbsp;/g, " ")
+    .replace(/&amp;/g, "&")
+    .replace(/&lt;/g, "<")
+    .replace(/&gt;/g, ">")
+    .replace(/&quot;/g, '"')
+    .replace(/&#39;|&apos;/g, "'")
+    .replace(/[ \t]+/g, " ")
+    .replace(/\n\s*\n+/g, "\n\n")
+    .trim();
+}
+
+export function normalizza(s: string): string {
+  return s
+    .normalize("NFD")
+    .replace(/[̀-ͯ]/g, "")
+    .toLowerCase()
+    .replace(/[’']/g, " ")
+    .replace(/[^a-z0-9]+/g, " ")
+    .trim();
+}

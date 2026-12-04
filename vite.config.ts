@@ -18,6 +18,6 @@ export default defineConfig(({ mode }) => ({
   test: {
     environment: "node",
     globals: true,
-    include: ["src/**/*.test.ts"],
+    include: ["src/**/*.test.ts", "services/agente-email/test/**/*.test.ts"],
   },
 }));
