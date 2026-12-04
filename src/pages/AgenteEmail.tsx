@@ -73,6 +73,11 @@ function Caselle({ stato }: { stato: StatoAgente }) {
                   <div><dt className="inline">Prossimo </dt><dd className="inline text-foreground">{c.attiva && !stato.in_pausa ? quando(c.prossima_esecuzione) : "—"}</dd></div>
                 </dl>
               )}
+              {c.password_forma === "sospetta" && (
+                <p className="rounded-lg bg-warning/10 p-3 text-xs text-warning">
+                  La variabile {variabile} su Railway non ha la forma di una password per le app (16 lettere generate da Google): sembra la password dell'account, che Gmail rifiuta. {PROCEDURA(c.indirizzo, variabile)}
+                </p>
+              )}
               {c.ultimo_errore && (
                 <p className="text-xs text-destructive">Ultimo errore ({quando(c.ultimo_errore_at)}): {c.ultimo_errore}</p>
               )}

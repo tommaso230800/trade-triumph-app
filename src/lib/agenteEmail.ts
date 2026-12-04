@@ -12,6 +12,8 @@ export type StatoCasella = {
   attiva: boolean;
   stato: "non_collegata" | "pronta" | "attiva" | "errore";
   password_presente: boolean;
+  /** Forma del valore salvato su Railway (il valore non lascia mai il server). */
+  password_forma?: "ok" | "assente" | "sospetta";
   lettura_dal: string | null;
   ultimo_ok: string | null;
   ultimo_errore: string | null;
