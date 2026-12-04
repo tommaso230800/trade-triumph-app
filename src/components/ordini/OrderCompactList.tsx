@@ -14,6 +14,7 @@ export interface OrderCompactItem {
   created_at: string;
   totale: number | string | null;
   status: string;
+  verificato_conferma?: boolean | null;
   aziende?: { nome?: string | null } | null;
   ordini_righe?: unknown[] | null;
 }
@@ -44,7 +45,9 @@ export function OrderCompactList({
     <ul className={cn("divide-y rounded-lg border", className)}>
       {orders.map((o) => {
         const raw = dateField === "data_ordine" ? o.data_ordine || o.created_at : o.created_at;
-        const status = statusConfig[o.status];
+        const status = o.status === "in_attesa" && o.verificato_conferma
+          ? { label: "Verificato", className: "bg-success/10 text-success" }
+          : statusConfig[o.status];
         const righe = o.ordini_righe?.length ?? 0;
         const meta = [
           format(new Date(raw), "d MMM yyyy", { locale: it }),

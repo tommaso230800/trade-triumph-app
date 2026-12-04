@@ -706,7 +706,7 @@ const Index = () => {
               >
                 <span className="truncate">{selectedOrder.aziende?.nome || "N/D"}</span>
                 <span className="ml-auto flex-shrink-0 rounded-full bg-white/25 px-2 py-0.5 text-xs font-semibold">
-                  {statusLabels[selectedOrder.status]}
+                  {selectedOrder.status === "in_attesa" && selectedOrder.verificato_conferma ? "Verificato" : statusLabels[selectedOrder.status]}
                 </span>
               </div>
               <div className="flex-1 overflow-y-auto px-4 pt-4">

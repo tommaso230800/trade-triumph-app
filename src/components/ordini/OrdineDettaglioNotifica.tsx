@@ -51,7 +51,7 @@ export function OrdineDettaglioNotifica({ ordineId, onClose, onShowProforma, onE
                 <p className="text-xs text-muted-foreground">Totale ordine</p>
                 <p className="text-3xl font-bold tracking-tight tabular-nums">{euro(o.totale)}</p>
               </div>
-              <Badge variant="outline">{STATUS[o.status] ?? o.status}</Badge>
+              <Badge variant="outline">{o.status === "in_attesa" && o.verificato_conferma ? "Verificato" : STATUS[o.status] ?? o.status}</Badge>
             </div>
             <dl className="grid grid-cols-2 gap-3 text-sm">
               <div><dt className="text-xs text-muted-foreground">Data ordine</dt><dd className="tabular-nums">{d(o.data_ordine)}</dd></div>
