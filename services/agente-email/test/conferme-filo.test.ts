@@ -150,3 +150,35 @@ describe("conferma dopo un ordine mandato per email", () => {
     expect(b.azioni.filter((x) => x.tipo === "ordine").map((x) => x.chiave)).toEqual([o.chiave]);
   });
 });
+
+describe("conferma scritta nel testo, senza allegato", () => {
+  const aParole = (): Messaggio => ({
+    messageId: "<conf-testo@esempio.it>", ricevuta: new Date("2026-12-06T09:00:00Z"),
+    da: { nome: "Ordini", email: "ordini@esempio.it" }, a: ["tommasosalti@gmail.com"], cc: [],
+    oggetto: "R: ORDINE I TRE ARTIGIANI 05/12/2026", testo: "Buongiorno, confermiamo l'ordine. Consegna prevista giovedì 10/12.\n\nCordiali saluti",
+    inReplyTo: null, references: [], intestazioni: {}, allegati: [],
+  });
+
+  it("ordine già salvato dalla bozza → avviso collegato a quell'ordine, nessuna conferma con righe", async () => {
+    const o = ordine("f0000000-0000-4000-8000-000000000004", [filoBozza.chiave], [[P.med, 5, 0.59]]);
+    const a = await piano(aParole(), [o], [filoBozza]);
+    const c = a.azioni.find((x) => x.tipo === "conferma");
+    expect(c?.crm?.conferma).toBeUndefined();
+    expect((c?.crm?.notifica as { link: string }).link).toBe(`/ordini?ordine=${o.id}`);
+    expect((c?.crm?.notifica as { testo: string }).testo).toContain("confermiamo l'ordine");
+    expect(c?.daVerificare).toBeNull();
+  });
+
+  it("solo bozza → avviso: salva la bozza come ordine", async () => {
+    const a = await piano(aParole(), [], [filoBozza]);
+    const c = a.azioni.find((x) => x.tipo === "conferma");
+    expect((c?.crm?.notifica as { link: string }).link).toBe(`/ordini?bozza=${BOZZA}`);
+    expect(c?.daVerificare).toMatch(/salva la bozza/);
+    expect(a.azioni.some((x) => x.tipo === "ordine" || x.tipo === "bozza_ordine")).toBe(false);
+  });
+
+  it("nessuna conversazione nota → nessun avviso di conferma", async () => {
+    const a = await piano(aParole(), [], []);
+    expect(a.azioni.some((x) => x.tipo === "conferma")).toBe(false);
+  });
+});

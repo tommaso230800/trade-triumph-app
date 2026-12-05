@@ -855,6 +855,54 @@ export async function pianifica(msg: Messaggio, ctx: Contesto, crm: CrmLettura, 
     }
   }
 
+  // ── Conferma a parole nella conversazione dell'ordine (nessun documento) ──
+  // Non ci sono righe da confrontare: nessuna conferma salvata sull'ordine, solo un avviso
+  // collegato all'ordine (o alla bozza) giusto, con la frase della mandante.
+  if (segnali.includes("conferma") && fili.length && !azioni.some((x) => ["ordine", "bozza_ordine", "conferma"].includes(x.tipo)) && !docs.some((d) => usati.has(d.indice))) {
+    let ordine: OrdineCrm | null = null;
+    let bozza: Filo | null = null;
+    for (const f of fili) {
+      const id = f.ordine_id
+        ?? (await crm.ordini({ azienda: f.azienda_id, cliente: f.cliente_id, dal: aggiungiGiorni(f.data, -60), al: aggiungiGiorni(f.data, 60), codice: null })).find((o) => o.fonti.includes(f.chiave))?.id
+        ?? null;
+      ordine = id ? (await crm.ordini({ azienda: null, cliente: null, dal: null, al: null, codice: null, id })).find((x) => x.id === id) ?? null : null;
+      if (ordine) break;
+      if (f.tipo === "bozza_ordine" && f.bozza_id && !bozza) bozza = f;
+    }
+    if (ordine || bozza) {
+      const frasiConf = testoAnalisi.split(/(?<=[.!?])\s+|\n+/).map((s) => s.trim()).filter((s) => /conferm|consegn|spedi|evas/i.test(s) && s.length < 300).slice(0, 2);
+      const citazione = frasiConf.map((s) => `«${s}»`).join(" ");
+      const dataBozza = bozza ? bozza.data.split("-").reverse().join("/") : null;
+      const chiave = `conferma-testo:${ordine?.id ?? bozza!.bozza_id}:${breve(msg.messageId || msg.oggetto + msg.ricevuta.toISOString())}`;
+      const titolo = ordine
+        ? `Conferma per email dell'ordine ${ordine.codice ?? ""}: ${nomeM} → ${nomeG ?? "cliente"}`
+        : `Conferma per email della bozza del ${dataBozza}: ${nomeM} → ${nomeG ?? "cliente"}`;
+      azioni.push({
+        chiave,
+        tipo: "conferma",
+        titolo: titolo.replace(/\s+/g, " "),
+        dove: ordine ? "Ordini" : "Ordini → Bozze",
+        daVerificare: ordine ? null : "La mandante ha confermato: salva la bozza come ordine",
+        correggibile: ["ordine", "mandante", "cliente", "categoria"],
+        soloCoda: false,
+        allegato: null,
+        crm: {
+          ...base,
+          chiave,
+          tipo: "conferma",
+          da_verificare: ordine ? null : "Conferma a parole: bozza ancora da salvare come ordine",
+          motivo: { ...base.motivo, origine: "conferma scritta nel testo della mail, stessa conversazione dell'ordine", ordine: ordine?.id ?? null, bozza: bozza?.bozza_id ?? null, frasi: frasiConf },
+          notifica: {
+            evento: `agente_email:${chiave}`,
+            titolo: `${nomeM} ha confermato · ${ordine?.codice ?? nomeG ?? "ordine"}`,
+            testo: (citazione || "Conferma ricevuta per email, senza documento allegato.").slice(0, 180),
+            link: ordine ? `/ordini?ordine=${ordine.id}` : `/ordini?bozza=${bozza!.bozza_id}`,
+          },
+        },
+      });
+    }
+  }
+
   // ── Promemoria, richieste e attività ──────────────────────────────────────
   const attivita = segnali.find((s) => s === "campionatura" || s === "ritiro" || s === "prezzo_disponibilita");
   const sollecito = segnali.includes("sollecito");
