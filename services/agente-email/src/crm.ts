@@ -123,6 +123,18 @@ export class Crm implements CrmLettura {
       throw e;
     }
   }
+  /**
+   * Conferma della mandante abbinata a un ordine: l'ordine si segna verificato (migrazione 0047).
+   * "verificato" | "gia_verificato" | "annullato" | "assente" | "non_disponibile" (0047 mancante).
+   */
+  async verificaOrdine(ordine: string): Promise<string> {
+    try {
+      return String(await rpc("agente_email_verifica_ordine", { p_token: this.token, p_ordine: ordine }));
+    } catch (e) {
+      if (e instanceof ErroreCrm && e.stato === 503) return "non_disponibile";
+      throw e;
+    }
+  }
   async annullaLotto(lotto: string): Promise<Record<string, unknown>> {
     return (await rpc("agente_email_annulla_lotto", { p_token: this.token, p_lotto: lotto })) as Record<string, unknown>;
   }

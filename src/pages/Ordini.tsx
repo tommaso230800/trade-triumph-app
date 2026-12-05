@@ -284,6 +284,7 @@ const Ordini = () => {
   // Menu "tre puntini" volutamente corto: solo le azioni di tutti i giorni.
   const buildAttiviActions = (ordine: Ordine): OrdineCardAction[] => [
     { label: "Visualizza proforma", icon: FileText, onClick: () => handleShowProforma(ordine) },
+    { label: "Documenti azienda", icon: FileCheck2, onClick: () => setConfermaTarget({ id: ordine.id, codice: ordine.codice }) },
     { label: "Modifica ordine", icon: Edit, onClick: () => openEditDialog(ordine) },
     ...(ordine.verificato_conferma
       ? []
@@ -321,7 +322,7 @@ const Ordini = () => {
     { label: "Visualizza Proforma", icon: FileText, onClick: () => handleShowProforma(ordine) },
     { label: "Modifica", icon: Edit, onClick: () => openEditDialog(ordine) },
     {
-      label: "Conferma Ordine",
+      label: "Documenti azienda",
       icon: FileCheck2,
       onClick: () => setConfermaTarget({ id: ordine.id, codice: ordine.codice }),
     },
@@ -336,7 +337,7 @@ const Ordini = () => {
   const buildAnnullatiActions = (ordine: Ordine): OrdineCardAction[] => [
     { label: "Visualizza Proforma", icon: FileText, onClick: () => handleShowProforma(ordine) },
     {
-      label: "Conferma Ordine",
+      label: "Documenti azienda",
       icon: FileCheck2,
       onClick: () => setConfermaTarget({ id: ordine.id, codice: ordine.codice }),
     },

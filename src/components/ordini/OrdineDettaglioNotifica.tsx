@@ -1,5 +1,5 @@
 import { useQuery } from "@tanstack/react-query";
-import { CheckCircle2, AlertTriangle, Loader2, FileText, Pencil, Mail } from "lucide-react";
+import { CheckCircle2, AlertTriangle, Loader2, FileText, Pencil, Mail, FileCheck2 } from "lucide-react";
 import { supabase } from "@/integrations/supabase/client";
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { Button } from "@/components/ui/button";
@@ -9,6 +9,7 @@ import type { Ordine } from "@/hooks/useOrdini";
 import { formatEuro } from "@/lib/format";
 import { useFontiEmail } from "@/hooks/useAgenteEmail";
 import { OrigineEmailRighe } from "@/components/agente-email/OrigineEmail";
+import { DocumentiOrdine } from "@/components/ordini/DocumentiOrdine";
 
 const euro = (n: number | null | undefined) => formatEuro(Number(n ?? 0));
 const dt = (iso: string | null) => iso ? new Date(iso).toLocaleString("it-IT", { day: "2-digit", month: "2-digit", year: "numeric", hour: "2-digit", minute: "2-digit", timeZone: "Europe/Rome" }) : "—";
@@ -66,6 +67,10 @@ export function OrdineDettaglioNotifica({ ordineId, onClose, onShowProforma, onE
                 <OrigineEmailRighe origine={origine} labelClass="text-xs text-muted-foreground" valueClass="" />
               </div>
             )}
+            <section className="space-y-2">
+              <h3 className="flex items-center gap-2 text-sm font-semibold"><FileCheck2 className="h-4 w-4" />Documenti azienda</h3>
+              <DocumentiOrdine ordineId={o.id} />
+            </section>
             <section className="space-y-2">
               <h3 className="flex items-center gap-2 text-sm font-semibold"><Mail className="h-4 w-4" />Invio all’azienda</h3>
               {q.data!.invii.length === 0 ? (
