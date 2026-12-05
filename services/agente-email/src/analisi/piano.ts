@@ -284,6 +284,10 @@ export async function pianifica(msg: Messaggio, ctx: Contesto, crm: CrmLettura, 
   }
   // Risposta della mandante a un ordine mandato per email (conferma, proforma): la conversazione
   // porta all'ordine o alla bozza che il bot ha già creato. Prima di tutto: mandante e cliente.
+  // Documento con righe valide ma titolo illeggibile (modulo prestampato, font non estraibile):
+  // se lo manda un contatto della mandante è la sua conferma d'ordine.
+  const daMandanteMitt = !!mandante && !scrittoDaAgente && mandante.motivi.some((m) => /mittente|dominio/.test(m));
+  for (const d of docs) if (d.doc && !d.doc.tipo && !d.daNome && d.doc.righe.length && daMandanteMitt) d.doc.tipo = "conferma";
   const forseConferma =
     docs.some((d) => ["conferma", "proforma"].includes(d.doc?.tipo ?? d.daNome ?? "")) ||
     /conferm|pro-?\s?forma/i.test(`${msg.oggetto}\n${testoAnalisi}`);
@@ -773,6 +777,30 @@ export async function pianifica(msg: Messaggio, ctx: Contesto, crm: CrmLettura, 
     let tipo = d.daNome;
     if (!tipo || tipo === "ordine" || tipo === "conferma" || tipo === "proforma") {
       tipo = segnali.includes("listino") ? "listino" : segnali.includes("catalogo") ? "catalogo" : segnali.includes("canvass") ? "canvass" : segnali.includes("proposta") ? "proposta" : segnali.includes("sollecito") ? "fattura" : tipo;
+    }
+    if (!tipo && mandante && daMandanteMitt) {
+      // Documento della mandante non riconosciuto: non si perde, va nel suo archivio (e del cliente) da guardare.
+      usati.add(d.indice);
+      const chiave = `documento:${mandante.voce.id}:${a.sha256}`;
+      azioni.push({
+        chiave,
+        tipo: "documento",
+        titolo: `Documento ${nomeM}${nomeG ? ` · ${nomeG}` : ""}: ${a.nome}`,
+        dove: `Aziende → ${nomeM} → File e documenti`,
+        daVerificare: "Documento non riconosciuto: aprilo e decidi tu dove va",
+        correggibile: ["mandante", "cliente", "categoria"],
+        soloCoda: false,
+        allegato: d.indice,
+        crm: {
+          ...base,
+          chiave,
+          tipo: "documento",
+          da_verificare: "Documento della mandante non riconosciuto",
+          documento: documentoCrm(a, { tipo: "altro", categoria: "Altri documenti", entita: "azienda", entita_id: mandante.voce.id, customer_id: grossista?.voce.id ?? null, titolo: `${a.nome.replace(/\.[a-z0-9]+$/i, "")} · ${nomeM}` }),
+          notifica: { evento: `agente_email:verifica:${chiave}`, titolo: `Documento da guardare · ${nomeM}`, testo: `${a.nome}${nomeG ? ` (${nomeG})` : ""}: non riconosciuto, archiviato sulla mandante.`, link: `/aziende/${mandante.voce.id}` },
+        },
+      });
+      continue;
     }
     if (!tipo || tipo === "ordine" || tipo === "conferma" || tipo === "proforma") continue;
     usati.add(d.indice);

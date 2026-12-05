@@ -181,6 +181,74 @@ function altezzaRiga(righe: Cella[][]): number {
   return gap.length ? gap[Math.floor(gap.length / 2)] : 12;
 }
 
+// ── Tabelle senza intestazione leggibile ────────────────────────────────────
+// Moduli prestampati (es. conferme d'ordine con i titoli delle colonne in un
+// font non estraibile): le righe si riconoscono dalla forma
+// "160 X 6 | CT. | SCACCO SPUMANTE BRUT | 906SCACCO 1,7500 | 960 | 1.680,00 | 2- | 1.638,00 | 22".
+// Una riga vale solo se quantità × prezzo torna con un importo scritto: niente
+// righe ricavate da indirizzi, totali o testo illeggibile.
+const RE_QTA = /^(\d{1,5})(?:\s*[x×]\s*(\d{1,3}))?$/i;
+const RE_UM = /^(ct|crt|cart|cartoni|colli|pz|pezzi|bt|bott|nr)\.?$/i;
+const RE_DECIMALE = /^\d{1,3}(?:\.\d{3})*,\d{2,4}$/;
+const RE_SCONTO = /^(\d{1,2}(?:[.,]\d{1,2})?)(?:-|%)$/;
+
+function rigaDallaForma(celle: Cella[]): { riga: RigaDoc; descr: Cella } | null {
+  if (celle.length < 3) return null;
+  const q = RE_QTA.exec(celle[0].testo.trim());
+  if (!q) return null;
+  let i = 1;
+  const um = RE_UM.test(celle[i]?.testo.trim() ?? "") ? celle[i++].testo.trim() : null;
+  const descr = celle[i];
+  if (!descr || !/[a-z]{3,}/i.test(descr.testo) || FINE_TABELLA.test(descr.testo)) return null;
+  const token = celle.slice(i + 1).flatMap((c) => c.testo.trim().split(/\s+/));
+  const decimali = token.filter((t) => RE_DECIMALE.test(t)).map((t) => numero(t)!);
+  if (decimali.length < 2) return null;
+  const codice = token.find((t) => /[a-z]/i.test(t) && /\d/.test(t) && t.length >= 3) ?? null;
+  const scontoScritto = token.map((t) => RE_SCONTO.exec(t)).find(Boolean);
+  const quantita = Number(q[1]);
+  const ppc = q[2] ? Number(q[2]) : null;
+  const unita: Unita | null = ppc || (um && unitaDaTesto(um) === "cartoni") ? "cartoni" : um ? unitaDaTesto(um) : null;
+  const [prezzo, ...importi] = decimali;
+  const pezzi = unita === "cartoni" && ppc ? quantita * ppc : unita === "pezzi" ? quantita : null;
+  const lordo = importi[0];
+  const netto = importi.length > 1 ? importi[importi.length - 1] : null;
+  let unitaPrezzo: Unita | null = null;
+  if (pezzi != null && vicinoImporto(pezzi * prezzo, lordo)) unitaPrezzo = "pezzi";
+  else if (unita === "cartoni" && vicinoImporto(quantita * prezzo, lordo)) unitaPrezzo = "cartoni";
+  if (!unitaPrezzo) return null;
+  // Sconto: quello scritto se torna con l'importo netto, altrimenti quello che risulta dai due importi.
+  let scontiRiga: number[] = [];
+  if (netto != null && netto < lordo) {
+    const s = scontoScritto ? numero(scontoScritto[1]) : null;
+    scontiRiga = s != null && vicinoImporto(lordo * (1 - s / 100), netto) ? [s] : [Math.round((1 - netto / lordo) * 10000) / 100];
+  }
+  return {
+    descr,
+    riga: { codice, descrizione: descr.testo.trim(), quantita, unita, prezzo, unitaPrezzo, sconti: scontiRiga, importo: netto ?? lordo, omaggio: false, pezziPerCartone: ppc ?? ppcDaDescrizione(descr.testo) },
+  };
+}
+
+function vicinoImporto(a: number, b: number) {
+  return Math.abs(a - b) <= Math.max(0.05, Math.abs(b) * 0.005);
+}
+
+function righeSenzaIntestazione(righe: Cella[][]): RigaDoc[] {
+  const out: RigaDoc[] = [];
+  for (let i = 0; i < righe.length; i++) {
+    const r = rigaDallaForma(righe[i]);
+    if (!r) continue;
+    // Descrizione andata a capo ("BORGOFULVIA SPUMANTE" + "BRUT"): linea solo testo sotto la descrizione.
+    const segue = righe[i + 1];
+    if (segue?.length === 1 && /^[a-z][a-z .'-]{1,40}$/i.test(segue[0].testo.trim()) && !FINE_TABELLA.test(segue[0].testo)
+      && Math.min(segue[0].fine, r.descr.fine) - Math.max(segue[0].x, r.descr.x) > 0 && !rigaDallaForma(segue)) {
+      r.riga.descrizione = `${r.riga.descrizione} ${segue[0].testo.trim()}`;
+      i++;
+    }
+    out.push(r.riga);
+  }
+  return out;
+}
+
 export function leggiRighe(righe: Cella[][]): RigaDoc[] {
   const conY = righe.some((r) => r.some((c) => c.y != null));
   const h = conY ? 1 : 0;
@@ -197,7 +265,7 @@ export function leggiRighe(righe: Cella[][]): RigaDoc[] {
     }
     if (migliore) intest = { indice: i, ...migliore };
   }
-  if (!intest) return [];
+  if (!intest) return righeSenzaIntestazione(righe);
   const colonne = intest.colonne;
   const qCol = colonne.find((k) => k.col === "quantita")!;
   const zona: Cella[][] = [];
