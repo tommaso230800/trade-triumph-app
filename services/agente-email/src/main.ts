@@ -7,7 +7,7 @@ import { preparaDb, sql } from "./db.ts";
 import { avviaApi } from "./api.ts";
 import { giro } from "./motore.ts";
 import { provaAccesso } from "./sorgenti/imap.ts";
-import { diagnosi } from "./diagnosi.ts";
+import { diagnosi, rielabora } from "./diagnosi.ts";
 
 if (!config.databaseUrl) {
   console.error("DATABASE_URL mancante");
@@ -24,6 +24,8 @@ for (const c of config.caselle.filter((x) => x.password)) {
 
 // Diagnosi in sola lettura (solo con DIAGNOSI_CERCA impostata): scrive nel log, non tocca dati.
 if (process.env.DIAGNOSI_CERCA) void diagnosi(process.env.DIAGNOSI_CERCA).catch((e) => console.error("[diagnosi]", (e as Error).message));
+// Rimette in coda i messaggi indicati (DIAGNOSI_RIELABORA="1,4"), come "Riprova" nell'app.
+if (process.env.DIAGNOSI_RIELABORA) await rielabora(process.env.DIAGNOSI_RIELABORA).catch((e) => console.error("[diagnosi]", (e as Error).message));
 
 const ciclo = () => giro().catch((e) => console.error(new Date().toISOString(), "giro", (e as Error).message));
 void ciclo();

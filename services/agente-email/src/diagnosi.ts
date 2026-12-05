@@ -61,3 +61,16 @@ export async function diagnosi(cerca: string, giorni = 3) {
   }
   log("fine", "ok");
 }
+
+/**
+ * Rielaborazione su richiesta (variabile DIAGNOSI_RIELABORA, es. "1,4"): rimette in coda
+ * i messaggi indicati, come il pulsante "Riprova" dell'app. Le correzioni manuali restano;
+ * le azioni già applicate o scartate non cambiano (stessa chiave).
+ */
+export async function rielabora(elenco: string) {
+  const ids = elenco.split(",").map((x) => x.trim()).filter((x) => /^\d+$/.test(x));
+  if (!ids.length) return;
+  const r = await sql`update agente.messaggi set stato = 'in_coda', tentativi = 0, prossimo_tentativo = now(), errore = null
+    where id = any(${ids}::bigint[]) and stato in ('fatto','errore') returning id`;
+  log("rielaborazione", r.map((x) => String(x.id)));
+}
