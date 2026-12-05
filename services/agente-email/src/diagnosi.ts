@@ -6,7 +6,7 @@
 
 import { sql, leggiFile } from "./db.ts";
 import { leggiMessaggio } from "./analisi/mime.ts";
-import { ambiente } from "./motore.ts";
+import { ambiente, lettura } from "./motore.ts";
 import { config } from "./config.ts";
 import { pianifica } from "./analisi/piano.ts";
 
@@ -41,7 +41,7 @@ export async function diagnosi(cerca: string, giorni = 3) {
     if (!msg) continue;
     if (amb) {
       // Prova a secco con il codice attuale: nessuna scrittura, solo letture dal CRM.
-      const prova = await pianifica(msg, amb.ctx, amb.crm, { caselle: config.caselle.map((c) => c.indirizzo), preferenze: { ora: amb.imp.ora_richiamo, anticipoGiorni: amb.imp.anticipo_giorni }, lotto: null }).catch((e) => ({ errore: (e as Error).message }));
+      const prova = await pianifica(msg, amb.ctx, lettura(amb), { caselle: config.caselle.map((c) => c.indirizzo), preferenze: { ora: amb.imp.ora_richiamo, anticipoGiorni: amb.imp.anticipo_giorni }, lotto: null }).catch((e) => ({ errore: (e as Error).message }));
       if ("errore" in prova) log(`prova ${m.id}`, prova);
       else {
         log(`prova ${m.id}`, { categoria: prova.categoria, segnali: prova.segnali, mandante: prova.mandante, grossista: prova.grossista, mittenteEffettivo: prova.mittenteEffettivo });
@@ -73,4 +73,13 @@ export async function rielabora(elenco: string) {
   const r = await sql`update agente.messaggi set stato = 'in_coda', tentativi = 0, prossimo_tentativo = now(), errore = null
     where id = any(${ids}::bigint[]) and stato in ('fatto','errore') returning id`;
   log("rielaborazione", r.map((x) => String(x.id)));
+}
+
+/** Rimette da applicare azioni archiviate per errore (variabile RIPRISTINA_AZIONI = chiavi separate da virgola). */
+export async function ripristina(elenco: string) {
+  const chiavi = elenco.split(",").map((x) => x.trim()).filter(Boolean);
+  if (!chiavi.length) return;
+  const r = await sql`update agente.azioni set stato = 'da_applicare', tentativi = 0, errore = null
+    where chiave = any(${chiavi}) and stato = 'scartata' and payload is not null returning chiave`;
+  log("ripristino", r.map((x) => x.chiave));
 }

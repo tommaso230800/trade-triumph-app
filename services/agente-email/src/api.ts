@@ -242,6 +242,13 @@ async function instrada(req: http.IncomingMessage, res: http.ServerResponse, h: 
     return invia(res, h, 200, await coda());
   }
 
+  const mrip = /^\/azioni\/(.+)\/ripristina$/.exec(p);
+  if (mrip && metodo === "POST") {
+    await sql`update agente.azioni set stato = 'da_applicare', tentativi = 0, errore = null where chiave = ${decodeURIComponent(mrip[1])} and stato = 'scartata' and payload is not null`;
+    await giro();
+    return invia(res, h, 200, await coda());
+  }
+
   const msc = /^\/azioni\/(.+)\/scarta$/.exec(p);
   if (msc && metodo === "POST") {
     await sql`update agente.azioni set stato = 'scartata' where chiave = ${decodeURIComponent(msc[1])} and stato in ('in_coda','errore','simulata','da_applicare')`;

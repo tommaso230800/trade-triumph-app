@@ -131,3 +131,23 @@ export function normalizza(s: string): string {
     .replace(/[^a-z0-9]+/g, " ")
     .trim();
 }
+
+/** Oggetto senza prefissi di risposta/inoltro ("R: Fw: ORDINE X" → "ordine x"): identifica la conversazione. */
+export function oggettoFilo(oggetto: string): string {
+  let s = oggetto.normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase();
+  const prefisso = /^\s*(\[[^\]]{0,30}\]\s*)?(re|r|ris|risp|fw|fwd|i|inoltro|inoltrato|tr|aw|wg|rif|sv|vs)\s*(\[\d+\])?\s*[:.]\s*/i;
+  for (let i = 0; i < 10 && prefisso.test(s); i++) s = s.replace(prefisso, "");
+  return s.replace(/[^a-z0-9/]+/g, " ").replace(/\s+/g, " ").trim();
+}
+
+const OGGETTI_GENERICI = /^(ordine|nuovo ordine|ordini|conferma|conferma ordine|conferma d ordine|proforma|pro forma|ordine n|documenti|documento|preventivo|offerta|fattura|info|richiesta)( n)?( \d+)?$/;
+
+/** Stessa conversazione: oggetti uguali, o uno contiene l'altro se abbastanza specifico. Mai su oggetti generici. */
+export function stessoFilo(a: string, b: string): boolean {
+  const x = oggettoFilo(a);
+  const y = oggettoFilo(b);
+  if (x.length < 10 || y.length < 10 || OGGETTI_GENERICI.test(x) || OGGETTI_GENERICI.test(y)) return false;
+  if (x === y) return true;
+  const [corto, lungo] = x.length <= y.length ? [x, y] : [y, x];
+  return corto.length >= 16 && lungo.includes(corto);
+}
