@@ -330,6 +330,13 @@
       "when": 1796500000006,
       "tag": "0046_applica_conferme_fonte_e_sostituisci_bozza",
       "breakpoints": true
+    },
+    {
+      "idx": 47,
+      "version": "7",
+      "when": 1796500000007,
+      "tag": "0047_agente_email_verifica_ordine",
+      "breakpoints": true
     }
   ]
 }

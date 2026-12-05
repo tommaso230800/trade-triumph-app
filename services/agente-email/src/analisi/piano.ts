@@ -604,6 +604,8 @@ export async function pianifica(msg: Messaggio, ctx: Contesto, crm: CrmLettura, 
           cliente_id: scelto.o.cliente_id,
           da_verificare: diff.length ? diff.join("\n") : null,
           motivo: { ...base.motivo, ordine: { id: scelto.o.id, codice: scelto.o.codice, punteggio: scelto.punteggio, motivi: scelto.motivi } },
+          // Abbinata all'ordine: l'ordine si segna verificato, come caricando la conferma dall'app.
+          verifica_ordine: scelto.o.id,
           documento: documentoCrm(a, { tipo: "conferma_ordine", categoria: "Ordini e proforme", entita: "ordine", entita_id: scelto.o.id, numero_documento: doc.numero, data_documento: doc.data, titolo: `${tipoDoc} ${doc.numero ?? ""} ${nomeM}`.trim(), riepilogo: diff.join("\n") || "Righe coincidenti con l'ordine" }),
           conferma: {
             id: confId,
@@ -698,6 +700,7 @@ export async function pianifica(msg: Messaggio, ctx: Contesto, crm: CrmLettura, 
           tipo: "ordine",
           motivo: { ...base.motivo, origine: bozzaAperta ? `${tipoDoc.toLowerCase()} della bozza nata dalla mail dell'ordine` : "conferma senza ordine precedente in AMG", numero_documento: doc.numero },
           ...(bozzaAperta ? { chiudi_bozza: bozzaAperta.bozza_id } : {}),
+          verifica_ordine: ordineId,
           documento: documentoCrm(a, { tipo: "conferma_ordine", categoria: "Ordini e proforme", entita: "ordine", entita_id: ordineId, numero_documento: doc.numero, data_documento: doc.data, titolo: `Conferma ${doc.numero ?? ""} ${nomeM}`.trim() }),
           ordine: { id: ordineId, data_ordine: dataDoc, data_consegna_prevista: doc.consegna, note: `Da conferma email${doc.numero ? ` ${nomeM} n. ${doc.numero}` : ""}`, righe: righeOrdine },
           conferma: { id: idDa(`${chiave}:conferma`), nome_sorgente: a.nome, esito, score: esito.score, righe_ok: esito.righe_ok, righe_diff: esito.righe_diff, righe_mancanti: esito.righe_mancanti, righe_extra: esito.righe_extra, note: "Ordine creato dalla conferma ricevuta per email." },
@@ -1034,4 +1037,18 @@ export async function pianifica(msg: Messaggio, ctx: Contesto, crm: CrmLettura, 
   analisi.azioni = azioni;
   if (!azioni.length) analisi.categoria = "informativa";
   return analisi;
+}
+
+/**
+ * Ordine da segnare verificato: quello a cui il bot ha collegato la conferma o il
+ * proforma della mandante (o creato da essa). Le azioni salvate prima del campo
+ * "verifica_ordine" si riconoscono dal documento collegato all'ordine.
+ * Mai nelle prove (lotto): "Annulla prova" non saprebbe togliere la verifica.
+ */
+export function ordineDaVerificare(p: Record<string, unknown>): string | null {
+  if (p.lotto) return null;
+  if (typeof p.verifica_ordine === "string") return p.verifica_ordine;
+  const doc = p.documento as { entita?: string; entita_id?: string } | undefined;
+  if (!p.conferma || doc?.entita !== "ordine" || typeof doc.entita_id !== "string") return null;
+  return p.tipo === "conferma" || p.tipo === "ordine" ? doc.entita_id : null;
 }

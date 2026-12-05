@@ -4,7 +4,7 @@
 // Dati di prova, nessun dato reale.
 import { describe, expect, it } from "vitest";
 import { createHash } from "node:crypto";
-import { pianifica, type Filo } from "../src/analisi/piano.ts";
+import { ordineDaVerificare, pianifica, type Filo } from "../src/analisi/piano.ts";
 import { stessoFilo } from "../src/analisi/testo.ts";
 import type { Cella, Contesto, Messaggio, OrdineCrm } from "../src/tipi.ts";
 import { CASELLE, PREF, contesto as base, crmFinto } from "./fixture.ts";
@@ -106,6 +106,9 @@ describe("conferma dopo un ordine mandato per email", () => {
     expect(c?.crm?.conferma, JSON.stringify(a.azioni.map((x) => [x.tipo, x.titolo, x.daVerificare]))).toBeTruthy();
     expect((c!.crm!.conferma as { ordine_id: string }).ordine_id).toBe(o.id);
     expect(c!.daVerificare).toBeTruthy(); // le differenze sono elencate
+    // Abbinata all'ordine: l'ordine si segna verificato anche con differenze (te le elenca la coda).
+    expect(c!.crm!.verifica_ordine).toBe(o.id);
+    expect(ordineDaVerificare(c!.crm!)).toBe(o.id);
     expect(a.azioni.some((x) => x.tipo === "ordine" || x.tipo === "bozza_ordine")).toBe(false);
   });
 
@@ -140,6 +143,15 @@ describe("conferma dopo un ordine mandato per email", () => {
     const o = a.azioni.find((x) => x.tipo === "ordine");
     expect(o?.titolo).toMatch(/^Nuovo ordine dalla conferma/);
     expect(o?.crm?.chiudi_bozza).toBeUndefined();
+    expect(ordineDaVerificare(o!.crm!)).toBe((o!.crm!.ordine as { id: string }).id);
+  });
+
+  it("verifica: azioni salvate prima del campo verifica_ordine riconosciute dal documento; mai nelle prove né senza documento sull'ordine", () => {
+    const vecchia = { tipo: "conferma", conferma: { ordine_id: "o1" }, documento: { entita: "ordine", entita_id: "o1" } };
+    expect(ordineDaVerificare(vecchia)).toBe("o1");
+    expect(ordineDaVerificare({ ...vecchia, lotto: "prova-1" })).toBeNull();
+    expect(ordineDaVerificare({ tipo: "conferma", conferma: { id: "c" }, documento: { entita: "azienda", entita_id: "a1" } })).toBeNull();
+    expect(ordineDaVerificare({ tipo: "conferma", notifica: {} })).toBeNull();
   });
 
   it("stessa conferma rielaborata dopo la creazione dell'ordine → nessun doppione", async () => {
@@ -167,6 +179,7 @@ describe("conferma scritta nel testo, senza allegato", () => {
     expect((c?.crm?.notifica as { link: string }).link).toBe(`/ordini?ordine=${o.id}`);
     expect((c?.crm?.notifica as { testo: string }).testo).toContain("confermiamo l'ordine");
     expect(c?.daVerificare).toBeNull();
+    expect(ordineDaVerificare(c!.crm!)).toBeNull(); // nessun documento dell'azienda: non si verifica da solo
   });
 
   it("solo bozza → avviso: salva la bozza come ordine", async () => {

@@ -13,7 +13,7 @@ import { config, type ConfigCasella } from "./config.ts";
 import { Crm } from "./crm.ts";
 import { impostazioni, salvaFile, sql, leggiFile, type Impostazioni } from "./db.ts";
 import { leggiMessaggio } from "./analisi/mime.ts";
-import { idDa, pianifica, type Analisi, type Correzioni, type CrmLettura, type Filo } from "./analisi/piano.ts";
+import { idDa, ordineDaVerificare, pianifica, type Analisi, type Correzioni, type CrmLettura, type Filo } from "./analisi/piano.ts";
 import { stessoFilo } from "./analisi/testo.ts";
 import { aggiungiGiorni } from "./analisi/date.ts";
 import { descriviErroreImap, leggiNuovi } from "./sorgenti/imap.ts";
@@ -278,6 +278,32 @@ async function scartaContenuto(id: bigint) {
   });
 }
 
+async function verifica(crm: Crm, ordine: string): Promise<string> {
+  const esito = await crm.verificaOrdine(ordine).catch((e) => `errore: ${(e as Error).message.slice(0, 120)}`);
+  if (esito !== "verificato" && esito !== "gia_verificato") log("verifica ordine", ordine, esito);
+  return esito;
+}
+
+/** Azioni già applicate prima della verifica automatica (o con la 0047 non ancora attiva). */
+let ultimaVerificaArretrati = 0;
+export async function verificaArretrati(crm: Crm) {
+  // Al massimo ogni 10 minuti: finché la 0047 manca, una sola chiamata a vuoto.
+  if (Date.now() - ultimaVerificaArretrati < 10 * 60_000) return;
+  ultimaVerificaArretrati = Date.now();
+  const righe = await sql<{ chiave: string; payload: Record<string, unknown> }[]>`
+    select chiave, payload from agente.azioni
+    where stato = 'applicata' and tipo in ('conferma','ordine') and lotto is null and payload ? 'conferma'
+      and (risultato->>'verificato' is null or risultato->>'verificato' = 'non_disponibile' or risultato->>'verificato' like 'errore%')`;
+  for (const r of righe) {
+    const ordine = ordineDaVerificare(r.payload);
+    if (!ordine) continue;
+    const esito = await verifica(crm, ordine);
+    if (esito === "non_disponibile") return; // 0047 non ancora applicata: si riprova al prossimo giro
+    if (esito.startsWith("errore")) continue;
+    await sql`update agente.azioni set risultato = coalesce(risultato, '{}'::jsonb) || ${sql.json({ verificato: esito } as never)} where chiave = ${r.chiave}`;
+  }
+}
+
 export async function applicaAzioni(crm: Crm, messaggioId?: bigint, soloProva = false) {
   const azioni = await sql<{ chiave: string; payload: Record<string, unknown> }[]>`
     select chiave, payload from agente.azioni
@@ -300,6 +326,9 @@ export async function applicaAzioni(crm: Crm, messaggioId?: bigint, soloProva = 
         risultato.bozza_precedente = await crm.sostituisciBozza(sostituita, risultato.bozza_id).catch((e) => `errore: ${(e as Error).message.slice(0, 120)}`);
         if (risultato.bozza_precedente !== "chiusa") log("bozza", sostituita, risultato.bozza_precedente);
       }
+      // Conferma o proforma della mandante abbinata all'ordine: l'ordine è verificato.
+      const daVerificare = ordineDaVerificare(a.payload);
+      if (daVerificare) risultato.verificato = await verifica(crm, daVerificare);
       // La bozza precedente esce dalla coda "Da verificare": ora vale la nuova (o l'ordine).
       const vecchia = sostituita ?? bozza;
       if (vecchia) {
@@ -343,6 +372,7 @@ export async function giro(opz: { forza?: boolean } = {}): Promise<void> {
       await elaboraUno(m, amb);
     }
     await applicaAzioni(amb.crm, undefined, imp.in_pausa);
+    if (!imp.in_pausa) await verificaArretrati(amb.crm).catch((e) => log("verifica arretrati", (e as Error).message));
   } finally {
     inCorso = false;
   }
