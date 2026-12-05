@@ -110,6 +110,168 @@ export type Database = {
         }
         Relationships: []
       }
+      agente_email_collegamento: {
+        Row: {
+          creato_at: string
+          revocato_at: string | null
+          token_hash: string
+          user_id: string
+        }
+        ComputedFields: never
+        Insert: {
+          creato_at?: string
+          revocato_at?: string | null
+          token_hash: string
+          user_id: string
+        }
+        Update: {
+          creato_at?: string
+          revocato_at?: string | null
+          token_hash?: string
+          user_id?: string
+        }
+        Relationships: []
+      }
+      agente_email_fonti: {
+        Row: {
+          azienda_id: string | null
+          bozza_id: string | null
+          canvass_id: string | null
+          chiave: string
+          cliente_id: string | null
+          conferma_id: string | null
+          creato_at: string
+          da_verificare: string | null
+          documento_id: string | null
+          documento_nome: string | null
+          email_data: string
+          email_mittente: string | null
+          email_oggetto: string | null
+          id: string
+          lotto: string | null
+          messaggio_rif: string
+          motivo: NonNullable<Json>
+          ordine_id: string | null
+          promemoria_id: string | null
+          scadenza_id: string | null
+          tipo: string
+          user_id: string
+        }
+        ComputedFields: never
+        Insert: {
+          azienda_id?: string | null
+          bozza_id?: string | null
+          canvass_id?: string | null
+          chiave: string
+          cliente_id?: string | null
+          conferma_id?: string | null
+          creato_at?: string
+          da_verificare?: string | null
+          documento_id?: string | null
+          documento_nome?: string | null
+          email_data: string
+          email_mittente?: string | null
+          email_oggetto?: string | null
+          id?: string
+          lotto?: string | null
+          messaggio_rif: string
+          motivo?: NonNullable<Json>
+          ordine_id?: string | null
+          promemoria_id?: string | null
+          scadenza_id?: string | null
+          tipo: string
+          user_id: string
+        }
+        Update: {
+          azienda_id?: string | null
+          bozza_id?: string | null
+          canvass_id?: string | null
+          chiave?: string
+          cliente_id?: string | null
+          conferma_id?: string | null
+          creato_at?: string
+          da_verificare?: string | null
+          documento_id?: string | null
+          documento_nome?: string | null
+          email_data?: string
+          email_mittente?: string | null
+          email_oggetto?: string | null
+          id?: string
+          lotto?: string | null
+          messaggio_rif?: string
+          motivo?: NonNullable<Json>
+          ordine_id?: string | null
+          promemoria_id?: string | null
+          scadenza_id?: string | null
+          tipo?: string
+          user_id?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "agente_email_fonti_azienda_id_fkey"
+            columns: ["azienda_id"]
+            isOneToOne: false
+            referencedRelation: "aziende"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "agente_email_fonti_bozza_id_fkey"
+            columns: ["bozza_id"]
+            isOneToOne: false
+            referencedRelation: "ordini_bozze"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "agente_email_fonti_canvass_id_fkey"
+            columns: ["canvass_id"]
+            isOneToOne: false
+            referencedRelation: "canvass"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "agente_email_fonti_cliente_id_fkey"
+            columns: ["cliente_id"]
+            isOneToOne: false
+            referencedRelation: "clienti"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "agente_email_fonti_conferma_id_fkey"
+            columns: ["conferma_id"]
+            isOneToOne: false
+            referencedRelation: "ordini_conferme"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "agente_email_fonti_documento_id_fkey"
+            columns: ["documento_id"]
+            isOneToOne: false
+            referencedRelation: "documenti"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "agente_email_fonti_ordine_id_fkey"
+            columns: ["ordine_id"]
+            isOneToOne: false
+            referencedRelation: "ordini"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "agente_email_fonti_promemoria_id_fkey"
+            columns: ["promemoria_id"]
+            isOneToOne: false
+            referencedRelation: "ai_promemoria"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "agente_email_fonti_scadenza_id_fkey"
+            columns: ["scadenza_id"]
+            isOneToOne: false
+            referencedRelation: "scadenziario_fatture"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       ai_activity_log: {
         Row: {
           azioni_confermate: Json | null
@@ -218,8 +380,12 @@ export type Database = {
           descrizione: string | null
           id: string
           priorita: string
+          scadenza_al: string | null
+          scadenza_dal: string | null
+          senza_scadenza: boolean
           stato: string
           titolo: string
+          tocca_a: string | null
           updated_at: string
           user_id: string
         }
@@ -233,8 +399,12 @@ export type Database = {
           descrizione?: string | null
           id?: string
           priorita?: string
+          scadenza_al?: string | null
+          scadenza_dal?: string | null
+          senza_scadenza?: boolean
           stato?: string
           titolo: string
+          tocca_a?: string | null
           updated_at?: string
           user_id: string
         }
@@ -247,8 +417,12 @@ export type Database = {
           descrizione?: string | null
           id?: string
           priorita?: string
+          scadenza_al?: string | null
+          scadenza_dal?: string | null
+          senza_scadenza?: boolean
           stato?: string
           titolo?: string
+          tocca_a?: string | null
           updated_at?: string
           user_id?: string
         }
@@ -4107,6 +4281,208 @@ export type Database = {
           },
         ]
       }
+      posta_lavoro: {
+        Row: {
+          anteprima: string | null
+          azienda_id: string | null
+          casella: string
+          categoria: string
+          cliente_id: string | null
+          conferma_id: string | null
+          corpo: string | null
+          created_at: string
+          dati: NonNullable<Json>
+          destinatari: string | null
+          errore: string | null
+          esito: string | null
+          gmail_id: string
+          id: string
+          letta: boolean
+          message_id: string | null
+          mittente_email: string | null
+          mittente_nome: string | null
+          motivo_urgenza: string | null
+          oggetto: string | null
+          ordine_id: string | null
+          ricevuta_at: string
+          riepilogo: string | null
+          stato: string
+          thread_id: string | null
+          updated_at: string
+          urgente: boolean
+          user_id: string
+        }
+        ComputedFields: never
+        Insert: {
+          anteprima?: string | null
+          azienda_id?: string | null
+          casella: string
+          categoria?: string
+          cliente_id?: string | null
+          conferma_id?: string | null
+          corpo?: string | null
+          created_at?: string
+          dati?: NonNullable<Json>
+          destinatari?: string | null
+          errore?: string | null
+          esito?: string | null
+          gmail_id: string
+          id?: string
+          letta?: boolean
+          message_id?: string | null
+          mittente_email?: string | null
+          mittente_nome?: string | null
+          motivo_urgenza?: string | null
+          oggetto?: string | null
+          ordine_id?: string | null
+          ricevuta_at: string
+          riepilogo?: string | null
+          stato?: string
+          thread_id?: string | null
+          updated_at?: string
+          urgente?: boolean
+          user_id: string
+        }
+        Update: {
+          anteprima?: string | null
+          azienda_id?: string | null
+          casella?: string
+          categoria?: string
+          cliente_id?: string | null
+          conferma_id?: string | null
+          corpo?: string | null
+          created_at?: string
+          dati?: NonNullable<Json>
+          destinatari?: string | null
+          errore?: string | null
+          esito?: string | null
+          gmail_id?: string
+          id?: string
+          letta?: boolean
+          message_id?: string | null
+          mittente_email?: string | null
+          mittente_nome?: string | null
+          motivo_urgenza?: string | null
+          oggetto?: string | null
+          ordine_id?: string | null
+          ricevuta_at?: string
+          riepilogo?: string | null
+          stato?: string
+          thread_id?: string | null
+          updated_at?: string
+          urgente?: boolean
+          user_id?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "posta_lavoro_azienda_id_fkey"
+            columns: ["azienda_id"]
+            isOneToOne: false
+            referencedRelation: "aziende"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "posta_lavoro_cliente_id_fkey"
+            columns: ["cliente_id"]
+            isOneToOne: false
+            referencedRelation: "clienti"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "posta_lavoro_conferma_id_fkey"
+            columns: ["conferma_id"]
+            isOneToOne: false
+            referencedRelation: "ordini_conferme"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "posta_lavoro_ordine_id_fkey"
+            columns: ["ordine_id"]
+            isOneToOne: false
+            referencedRelation: "ordini"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      posta_lavoro_allegati: {
+        Row: {
+          created_at: string
+          dimensione: number | null
+          id: string
+          mime_type: string | null
+          nome_file: string
+          posta_id: string
+          saltato_motivo: string | null
+          storage_path: string | null
+          user_id: string
+        }
+        ComputedFields: never
+        Insert: {
+          created_at?: string
+          dimensione?: number | null
+          id?: string
+          mime_type?: string | null
+          nome_file: string
+          posta_id: string
+          saltato_motivo?: string | null
+          storage_path?: string | null
+          user_id: string
+        }
+        Update: {
+          created_at?: string
+          dimensione?: number | null
+          id?: string
+          mime_type?: string | null
+          nome_file?: string
+          posta_id?: string
+          saltato_motivo?: string | null
+          storage_path?: string | null
+          user_id?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "posta_lavoro_allegati_posta_id_fkey"
+            columns: ["posta_id"]
+            isOneToOne: false
+            referencedRelation: "posta_lavoro"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      posta_lavoro_stato: {
+        Row: {
+          casella: string
+          riepilogo_inviato_il: string | null
+          ultima_ricevuta: string | null
+          ultimo_controllo: string | null
+          ultimo_errore: string | null
+          ultimo_esito: string | null
+          updated_at: string
+          user_id: string
+        }
+        ComputedFields: never
+        Insert: {
+          casella: string
+          riepilogo_inviato_il?: string | null
+          ultima_ricevuta?: string | null
+          ultimo_controllo?: string | null
+          ultimo_errore?: string | null
+          ultimo_esito?: string | null
+          updated_at?: string
+          user_id: string
+        }
+        Update: {
+          casella?: string
+          riepilogo_inviato_il?: string | null
+          ultima_ricevuta?: string | null
+          ultimo_controllo?: string | null
+          ultimo_errore?: string | null
+          ultimo_esito?: string | null
+          updated_at?: string
+          user_id?: string
+        }
+        Relationships: []
+      }
       price_anomalies_resolved: {
         Row: {
           anomaly_key: string
@@ -6017,6 +6393,45 @@ export type Database = {
       }
       agency_data_owner: { Args: { _uid: string }; Returns: string }
       agency_owner_id: { Args: Record<PropertyKey, never>; Returns: string }
+      agente_email_abbina: {
+        Args: { p_token_hash: string }
+        Returns: undefined
+      }
+      agente_email_annulla_lotto: {
+        Args: { p_lotto: string; p_token: string }
+        Returns: Json
+      }
+      agente_email_applica: {
+        Args: { p_azione: Json; p_token: string }
+        Returns: Json
+      }
+      agente_email_bozza_convertita: {
+        Args: { p_bozza: string; p_ordine: string }
+        Returns: undefined
+      }
+      agente_email_contesto: { Args: { p_token: string }; Returns: Json }
+      agente_email_e_titolare: { Args: { p_uid: string }; Returns: boolean }
+      agente_email_ordini: {
+        Args: {
+          p_al: string
+          p_azienda: string
+          p_cliente: string
+          p_codice?: string
+          p_dal: string
+          p_id?: string
+          p_token: string
+        }
+        Returns: Json
+      }
+      agente_email_revoca: {
+        Args: Record<PropertyKey, never>
+        Returns: undefined
+      }
+      agente_email_scadenze: {
+        Args: { p_numero: string; p_token: string }
+        Returns: Json
+      }
+      agente_email_titolare: { Args: { p_token: string }; Returns: string }
       assign_fiscal_mandates: {
         Args: {
           p_agency_type?: string
