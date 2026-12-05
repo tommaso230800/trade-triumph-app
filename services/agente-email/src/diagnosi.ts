@@ -7,6 +7,8 @@
 import { sql, leggiFile } from "./db.ts";
 import { leggiMessaggio } from "./analisi/mime.ts";
 import { ambiente } from "./motore.ts";
+import { config } from "./config.ts";
+import { pianifica } from "./analisi/piano.ts";
 
 function log(titolo: string, dato: unknown) {
   console.log(`[diagnosi] ${titolo}: ${typeof dato === "string" ? dato : JSON.stringify(dato)}`);
@@ -37,6 +39,19 @@ export async function diagnosi(cerca: string, giorni = 3) {
     const azioni = await sql`select chiave, tipo, titolo, stato, da_verificare, errore, candidati from agente.azioni where messaggio_id = ${m.id} order by creato_at`;
     log(`azioni ${m.id}`, azioni);
     if (!msg) continue;
+    if (amb) {
+      // Prova a secco con il codice attuale: nessuna scrittura, solo letture dal CRM.
+      const prova = await pianifica(msg, amb.ctx, amb.crm, { caselle: config.caselle.map((c) => c.indirizzo), preferenze: { ora: amb.imp.ora_richiamo, anticipoGiorni: amb.imp.anticipo_giorni }, lotto: null }).catch((e) => ({ errore: (e as Error).message }));
+      if ("errore" in prova) log(`prova ${m.id}`, prova);
+      else {
+        log(`prova ${m.id}`, { categoria: prova.categoria, segnali: prova.segnali, mandante: prova.mandante, grossista: prova.grossista, mittenteEffettivo: prova.mittenteEffettivo });
+        for (const az of prova.azioni) {
+          const bozza = (az.crm?.bozza as { payload?: { righe?: { prodotto_nome: string; quantita_cartoni: number; prezzo_unitario: string }[] } } | undefined)?.payload?.righe;
+          log(`prova ${m.id} azione`, { tipo: az.tipo, titolo: az.titolo, daVerificare: az.daVerificare, righe: bozza?.map((r) => `${r.quantita_cartoni} ct ${r.prodotto_nome} @ ${r.prezzo_unitario}`) });
+        }
+        if (prova.mandante) log(`catalogo ${prova.mandante.nome}`, amb.ctx.prodotti.filter((p) => p.azienda_id === prova.mandante!.id).map((p) => `${p.nome}${p.formato ? ` [${p.formato}]` : ""} · ${p.pezzi_per_cartone}pz · ${p.prezzo_vendita ?? p.prezzo_listino}`));
+      }
+    }
     log(`corpo ${m.id}`, msg.testo.slice(0, 3000));
     for (const a of msg.allegati) {
       log(`allegato ${m.id}`, { nome: a.nome, mime: a.mime, dimensione: a.dimensione, leggibile: a.leggibile, motivo: a.motivoIlleggibile, righe: a.righe.length });

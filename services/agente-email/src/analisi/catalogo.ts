@@ -19,6 +19,8 @@ export type RigaAmg = {
   sc2: number;
   sc3: number;
   is_omaggio: boolean;
+  /** Prezzo non scritto nel documento: proposto quello del listino AMG (solo in bozza). */
+  prezzo_da_listino?: true;
 };
 
 export type EsitoRiga = {
@@ -140,7 +142,13 @@ export function rigaAmg(doc: RigaDoc, catalogo: Prodotto[]): EsitoRiga {
   if (doc.quantita == null || doc.quantita <= 0) problemi.push(`${p.nome}: quantità non leggibile`);
   if (!doc.unita) problemi.push(`${p.nome}: quantità senza unità (cartoni o pezzi?)`);
   const listino = p.prezzo_vendita ?? p.prezzo_listino ?? null;
-  const prezzo = prezzoAlPezzo(doc, ppc, listino);
+  let prezzo = prezzoAlPezzo(doc, ppc, listino);
+  let daListino = false;
+  if (prezzo.prezzo == null && doc.prezzo == null && listino != null && listino > 0) {
+    // Ordine senza prezzi (es. scritto nella mail): si propone il listino, ma resta da confermare.
+    prezzo = { prezzo: listino, motivo: `prezzo non scritto, proposto il listino AMG (${listino.toLocaleString("it-IT", { minimumFractionDigits: 2, maximumFractionDigits: 4 })} € al pezzo)` };
+    daListino = true;
+  }
   if (prezzo.motivo) problemi.push(`${p.nome}: ${prezzo.motivo}`);
   const q = doc.quantita ?? 0;
   let cartoni = 0;
@@ -166,6 +174,7 @@ export function rigaAmg(doc: RigaDoc, catalogo: Prodotto[]): EsitoRiga {
       sc2: doc.omaggio ? 0 : sc2,
       sc3: doc.omaggio ? 0 : sc3,
       is_omaggio: doc.omaggio,
+      ...(daListino ? { prezzo_da_listino: true as const } : {}),
     },
     problemi,
     candidati,

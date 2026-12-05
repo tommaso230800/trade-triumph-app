@@ -256,3 +256,43 @@ export function leggiDocumento(testo: string, righe: Cella[][], riferimentoData?
     imponibile: mImp ? numero(mImp[1]) : null,
   };
 }
+
+const UNITA_ELENCO = "cartoni|cartone|ct|crt|colli|collo|confezioni|confezione|conf|casse|cassa|vassoi|vassoio|pezzi|pezzo|pz|bottiglie|bottiglia|bt|lattine|lattina";
+const RIGA_QUANTITA_PRIMA = new RegExp(`^\\s*(?:[-*•·]\\s*)?(\\d{1,4}(?:[.,]\\d+)?)\\s*(${UNITA_ELENCO})\\.?\\s+(?:(?:di|da|del|della|dei|delle|x)\\s+)?(.{3,90}?)[\\s.;,]*$`, "i");
+const RIGA_QUANTITA_DOPO = new RegExp(`^\\s*(?:[-*•·]\\s*)?([^\\d:]{3,90}?)\\s*(?::|-|–|x)\\s*(\\d{1,4}(?:[.,]\\d+)?)\\s*(${UNITA_ELENCO})\\.?[\\s.;,]*$`, "i");
+
+function unitaElenco(u: string): Unita {
+  return /^(pezz|pz|bott|bt|lattin)/i.test(u) ? "pezzi" : "cartoni";
+}
+
+/**
+ * Ordine scritto a elenco nel testo della mail ("5 confezioni di Tonica
+ * Mediterranea", "Aranciata rossa: 3 cartoni"). Solo righe con quantità e
+ * unità esplicite; il prezzo non scritto resta null (lo decide il listino).
+ */
+export function righeDaElenco(testo: string): RigaDoc[] {
+  const out: RigaDoc[] = [];
+  for (const linea of testo.split("\n")) {
+    if (/^\s*>/.test(linea)) continue;
+    const a = RIGA_QUANTITA_PRIMA.exec(linea);
+    const b = a ? null : RIGA_QUANTITA_DOPO.exec(linea);
+    const [q, u, descr] = a ? [a[1], a[2], a[3]] : b ? [b[2], b[3], b[1]] : [null, null, null];
+    if (!q || !u || !descr) continue;
+    const descrizione = descr.trim();
+    // Frasi, non prodotti: "2 giorni lavorativi", "27 confezioni entro venerdì".
+    if (descrizione.split(/\s+/).length > 8 || /\b(entro|giorni|settiman|consegna|spedizion|ordine|totale)\b/i.test(descrizione)) continue;
+    out.push({
+      codice: null,
+      descrizione,
+      quantita: numero(q),
+      unita: unitaElenco(u),
+      prezzo: null,
+      unitaPrezzo: null,
+      sconti: [],
+      importo: null,
+      omaggio: false,
+      pezziPerCartone: ppcDaDescrizione(descrizione),
+    });
+  }
+  return out;
+}

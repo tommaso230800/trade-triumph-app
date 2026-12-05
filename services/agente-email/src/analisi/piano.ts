@@ -10,7 +10,7 @@ import { eAllegatoDiServizio } from "./allegati.ts";
 import { improntaRighe, rigaAmg, totaleRighe, type EsitoRiga, type RigaAmg } from "./catalogo.ts";
 import { classifica, type Categoria, type Segnale } from "./classifica.ts";
 import { aggiungiGiorni, etichettaScadenza, leggiData, leggiScadenza, momentoRichiamo, senzaAccenti, ymdRoma, type PreferenzeRichiamo, type Scadenza } from "./date.ts";
-import { leggiDocumento, leggiRighe, numero, type DocCommerciale } from "./documento.ts";
+import { leggiDocumento, leggiRighe, numero, righeDaElenco, type DocCommerciale } from "./documento.ts";
 import { eCollega, trovaGrossisti, trovaMandanti, unico, type Candidato } from "./ruoli.ts";
 import { dividiTesto, normalizza } from "./testo.ts";
 import type { Azienda, Cliente } from "../tipi.ts";
@@ -208,7 +208,7 @@ function payloadBozza(m: { mandante: string | null; cliente: string | null; data
       strati: 0,
       cartoni_per_strato: 0,
       formato: null,
-      prezzo_source: "document",
+      prezzo_source: r.prezzo_da_listino ? "list" : "document",
       prezzo_baseline: dec(r.prezzo_unitario),
     })),
     step: m.mandante && m.cliente ? 2 : 1,
@@ -251,7 +251,10 @@ export async function pianifica(msg: Messaggio, ctx: Contesto, crm: CrmLettura, 
   const docPrincipale = docs.find((d) => d.doc?.righe.length)?.a.testo ?? docs.find((d) => d.a.leggibile)?.a.testo ?? null;
 
   // Ruoli.
-  const indizi = { mittenteEmail: mittenteEffettivo, testi: [msg.oggetto, testoAnalisi, ...docs.map((d) => d.a.testo)], documento: docPrincipale };
+  // Messaggio originale scritto dall'agente (es. ordine mandato alla mandante e poi inoltrato al bot):
+  // la mandante si riconosce dai destinatari.
+  const scrittoDaAgente = !!inoltro?.email && eCollega(ctx, inoltro.email, opz.caselle);
+  const indizi = { mittenteEmail: mittenteEffettivo, testi: [msg.oggetto, testoAnalisi, ...docs.map((d) => d.a.testo)], documento: docPrincipale, destinatari: scrittoDaAgente ? inoltro!.destinatari : [] };
   const candMandanti = trovaMandanti(ctx, indizi);
   let mandante: Candidato<Azienda> | null = unico(candMandanti);
   if (cor.mandante_id !== undefined) {
@@ -663,7 +666,9 @@ export async function pianifica(msg: Messaggio, ctx: Contesto, crm: CrmLettura, 
 
   // Ordine scritto nel corpo della mail (senza allegato).
   if (segnali.includes("ordine") && !docs.some((d) => usati.has(d.indice))) {
-    const righe = leggiRighe(testoAnalisi.split("\n").map((l) => l.split(/\t|\s{2,}|;|\|/).map((t, i) => ({ x: i, fine: i + 1, testo: t.trim() })).filter((c) => c.testo)));
+    const tabella = leggiRighe(testoAnalisi.split("\n").map((l) => l.split(/\t|\s{2,}|;|\|/).map((t, i) => ({ x: i, fine: i + 1, testo: t.trim() })).filter((c) => c.testo)));
+    // Senza tabella: elenco puntato "5 confezioni di Tonica Mediterranea".
+    const righe = tabella.length ? tabella : righeDaElenco(testoAnalisi);
     if (righe.length) await trattaOrdine(null, { ...leggiDocumento(testoAnalisi, [], riferimento), righe }, null);
   }
 
@@ -780,18 +785,23 @@ export async function pianifica(msg: Messaggio, ctx: Contesto, crm: CrmLettura, 
       const { istante, senzaScadenza } = momentoRichiamo(scad, msg.ricevuta, opz.preferenze);
       const label = attivita === "campionatura" ? "Campionatura" : attivita === "ritiro" ? "Ritiro merce" : attivita === "prezzo_disponibilita" ? "Richiesta prezzo/disponibilità" : sollecito ? "Sollecito di pagamento" : segnali.includes("listino") ? "Riscontro sul listino" : "Richiesta";
       const daMandante = mandante && candMandanti[0]?.motivi.some((m) => /mittente|dominio/.test(m));
-      const toccaA = /\b(vi|ti) (mandiamo|inviamo|faremo avere|spediamo)\b|\binvieremo\b|\bspediremo\b/.test(senzaAccenti(testoAnalisi.toLowerCase())) && !segnali.includes("richiesta") ? (daMandante ? "mandante" : "grossista") : "agente";
+      // Richiesta fatta DALL'agente (es. "mi confermate la consegna?" scritto alla mandante): si attende la risposta.
+      const toccaA = scrittoDaAgente
+        ? (mandante ? "mandante" : "grossista")
+        : /\b(vi|ti) (mandiamo|inviamo|faremo avere|spediamo)\b|\binvieremo\b|\bspediremo\b/.test(senzaAccenti(testoAnalisi.toLowerCase())) && !segnali.includes("richiesta") ? (daMandante ? "mandante" : "grossista") : "agente";
       const imp = sollecito ? /(?:importo|di|per)\s*(?:€|eur)?\s*([\d.]+,\d{2})\s*(?:€|eur)?/i.exec(testoAnalisi) : null;
       const fatt = sollecito ? /fattur\w*\s*(?:n\.?|nr\.?|numero|n°)\s*([A-Z0-9/-]+)/i.exec(testoAnalisi) : null;
       const chi = analisi.mittenteEffettivo ?? mittente;
       const scadenzaCrm = fatt ? (await crm.scadenze(fatt[1]))[0] ?? null : null;
-      const titolo = `${label}${nomeG ? ` · ${nomeG}` : ""}${toccaA === "agente" ? ` — rispondere a ${mandante ? nomeM : chi}` : ""}`;
+      const titolo = scrittoDaAgente
+        ? `Risposta attesa da ${mandante ? nomeM : (inoltro?.destinatari[0] ?? "destinatario")}${nomeG ? ` · ${nomeG}` : ""}`
+        : `${label}${nomeG ? ` · ${nomeG}` : ""}${toccaA === "agente" ? ` — rispondere a ${mandante ? nomeM : chi}` : ""}`;
       const descr = [
         frasi.length ? frasi.map((f) => `«${f.slice(0, 220)}»`).join("\n") : null,
         fatt ? `Fattura n. ${fatt[1]}${imp ? ` · ${imp[1]} €` : ""}` : null,
         `Da: ${chi}${analisi.inoltratoDa ? ` (inoltrata da ${analisi.inoltratoDa})` : ""} · ${msg.oggetto}`.slice(0, 300),
         scad.tipo !== "nessuna" ? etichettaScadenza(scad) : null,
-        toccaA === "mandante" ? "Tocca alla mandante: segui l'esito." : toccaA === "grossista" ? "Tocca al grossista rispondere." : null,
+        scrittoDaAgente ? "Hai scritto tu: segui la risposta." : toccaA === "mandante" ? "Tocca alla mandante: segui l'esito." : toccaA === "grossista" ? "Tocca al grossista rispondere." : null,
       ].filter(Boolean).join("\n");
       const chiave = `promemoria:${mandante?.voce.id ?? chi}:${breve(normalizza(frasi.join(" ") || testoAnalisi.slice(0, 500)) + "|" + (inoltro?.data ? (leggiData(inoltro.data, oggi) ?? inoltro.data) : oggi))}`;
       const promId = idDa(chiave);
