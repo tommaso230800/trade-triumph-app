@@ -208,81 +208,6 @@ export type Database = {
           },
         ]
       }
-      agente_email_fonti: {
-        Row: {
-          azienda_id: string | null
-          bozza_id: string | null
-          canvass_id: string | null
-          chiave: string
-          cliente_id: string | null
-          conferma_id: string | null
-          creato_at: string
-          da_verificare: string | null
-          documento_id: string | null
-          documento_nome: string | null
-          email_data: string | null
-          email_mittente: string | null
-          email_oggetto: string | null
-          id: string
-          lotto: string | null
-          messaggio_rif: string | null
-          motivo: Json
-          ordine_id: string | null
-          promemoria_id: string | null
-          scadenza_id: string | null
-          tipo: string
-          user_id: string
-        }
-        Insert: {
-          azienda_id?: string | null
-          bozza_id?: string | null
-          canvass_id?: string | null
-          chiave?: string
-          cliente_id?: string | null
-          conferma_id?: string | null
-          creato_at?: string
-          da_verificare?: string | null
-          documento_id?: string | null
-          documento_nome?: string | null
-          email_data?: string | null
-          email_mittente?: string | null
-          email_oggetto?: string | null
-          id?: string
-          lotto?: string | null
-          messaggio_rif?: string | null
-          motivo?: Json
-          ordine_id?: string | null
-          promemoria_id?: string | null
-          scadenza_id?: string | null
-          tipo?: string
-          user_id?: string
-        }
-        Update: {
-          azienda_id?: string | null
-          bozza_id?: string | null
-          canvass_id?: string | null
-          chiave?: string
-          cliente_id?: string | null
-          conferma_id?: string | null
-          creato_at?: string
-          da_verificare?: string | null
-          documento_id?: string | null
-          documento_nome?: string | null
-          email_data?: string | null
-          email_mittente?: string | null
-          email_oggetto?: string | null
-          id?: string
-          lotto?: string | null
-          messaggio_rif?: string | null
-          motivo?: Json
-          ordine_id?: string | null
-          promemoria_id?: string | null
-          scadenza_id?: string | null
-          tipo?: string
-          user_id?: string
-        }
-        Relationships: []
-      }
       ai_promemoria: {
         Row: {
           attivita_id: string | null
@@ -293,11 +218,7 @@ export type Database = {
           descrizione: string | null
           id: string
           priorita: string
-          scadenza_al: string | null
-          scadenza_dal: string | null
-          senza_scadenza: boolean
           stato: string
-          tocca_a: string | null
           titolo: string
           updated_at: string
           user_id: string
@@ -312,11 +233,7 @@ export type Database = {
           descrizione?: string | null
           id?: string
           priorita?: string
-          scadenza_al?: string | null
-          scadenza_dal?: string | null
-          senza_scadenza?: boolean
           stato?: string
-          tocca_a?: string | null
           titolo: string
           updated_at?: string
           user_id: string
@@ -330,11 +247,7 @@ export type Database = {
           descrizione?: string | null
           id?: string
           priorita?: string
-          scadenza_al?: string | null
-          scadenza_dal?: string | null
-          senza_scadenza?: boolean
           stato?: string
-          tocca_a?: string | null
           titolo?: string
           updated_at?: string
           user_id?: string
