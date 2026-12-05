@@ -6409,6 +6409,10 @@ export type Database = {
         Args: { p_bozza: string; p_ordine: string }
         Returns: undefined
       }
+      agente_email_chiudi_bozza: {
+        Args: { p_bozza: string; p_ordine: string; p_token: string }
+        Returns: string
+      }
       agente_email_contesto: { Args: { p_token: string }; Returns: Json }
       agente_email_e_titolare: { Args: { p_uid: string }; Returns: boolean }
       agente_email_ordini: {

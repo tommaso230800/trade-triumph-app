@@ -109,7 +109,7 @@ export class Crm implements CrmLettura {
     try {
       return String(await rpc("agente_email_sostituisci_bozza", { p_token: this.token, p_vecchia: vecchia, p_nuova: nuova }));
     } catch (e) {
-      // Funzione assente (migrazione 0044 non ancora applicata): restano tutte e due.
+      // Funzione assente (migrazione 0045 non ancora applicata): restano tutte e due.
       if (e instanceof ErroreCrm && e.stato === 503) return "non_disponibile";
       throw e;
     }

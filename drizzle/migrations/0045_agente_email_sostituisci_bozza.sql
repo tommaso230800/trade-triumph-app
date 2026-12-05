@@ -1,4 +1,4 @@
--- 0044 · Agente email: quando Tommaso abbina a mano un prodotto che il bot non
+-- 0045 · Agente email: quando Tommaso abbina a mano un prodotto che il bot non
 -- aveva riconosciuto, la mail si rielabora e nasce la bozza corretta; QUELLA
 -- precedente si chiude, così non restano due bozze dello stesso ordine.
 -- SOLO AGGIUNTE: una funzione nuova, nessuna tabella o regola cambia.

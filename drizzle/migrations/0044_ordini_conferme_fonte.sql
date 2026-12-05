@@ -1,4 +1,4 @@
--- 0043 · Provenienza delle conferme d'ordine (manuale / da email).
+-- 0044 · Provenienza delle conferme d'ordine (manuale / da email).
 -- La migrazione supabase 20260728074804 aggiungeva questa colonna ma in
 -- produzione non è mai stata applicata: faceva riferimento a email_import_log,
 -- tabella che non esiste. Senza la colonna l'agente email non può salvare le
