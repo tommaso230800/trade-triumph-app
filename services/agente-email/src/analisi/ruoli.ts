@@ -22,10 +22,13 @@ export function nomeChiave(nome: string): string {
   return normalizza(nome).replace(SUFFISSI, " ").replace(/\s+/g, " ").trim();
 }
 
+/** Nomi segnaposto in anagrafica ("Cliente", "Privato"…): parole comuni, non identificano nessuno. */
+const NOMI_GENERICI = new Set(["cliente", "clienti", "cliente generico", "privato", "privati", "vari", "varie", "diversi", "bar", "ristorante", "negozio", "azienda", "prova", "test"]);
+
 /** Il nome compare come parola intera (o sequenza di parole) nel testo normalizzato. */
 function compare(testoNorm: string, nome: string): boolean {
   const k = nomeChiave(nome);
-  if (k.length < 4) return false;
+  if (k.length < 4 || NOMI_GENERICI.has(k)) return false;
   return new RegExp(`(^| )${k.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}( |$)`).test(testoNorm);
 }
 

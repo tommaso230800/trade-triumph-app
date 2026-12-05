@@ -208,7 +208,7 @@ function payloadBozza(m: { mandante: string | null; cliente: string | null; data
       strati: 0,
       cartoni_per_strato: 0,
       formato: null,
-      prezzo_source: r.prezzo_da_listino ? "list" : "document",
+      prezzo_source: "document",
       prezzo_baseline: dec(r.prezzo_unitario),
     })),
     step: m.mandante && m.cliente ? 2 : 1,
