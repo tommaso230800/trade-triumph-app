@@ -11,7 +11,12 @@ import type { Database } from "@/integrations/supabase/types";
  * stato: "da_fare" | "fatto". Un promemoria fatto resta in archivio finché non
  * viene eliminato e può essere riattivato con una nuova data.
  */
-export type Promemoria = Database["public"]["Tables"]["ai_promemoria"]["Row"];
+export type Promemoria = Database["public"]["Tables"]["ai_promemoria"]["Row"] & {
+  scadenza_dal?: string | null;
+  scadenza_al?: string | null;
+  senza_scadenza?: boolean | null;
+  tocca_a?: string | null;
+};
 export type PromemoriaInsert = Pick<Promemoria, "titolo" | "data_promemoria"> &
   Partial<Pick<Promemoria, "descrizione" | "priorita" | "cliente_id" | "azienda_id">>;
 
@@ -19,17 +24,18 @@ const KEY = ["promemoria"] as const;
 
 export function usePromemoria() {
   const { user } = useAuth();
-  return useQuery({
+  return useQuery<Promemoria[]>({
     queryKey: [...KEY, user?.id],
     enabled: !!user?.id,
     // Stesso account su più dispositivi: si riallinea al ritorno sull'app e ogni minuto.
     refetchOnWindowFocus: true,
     refetchInterval: 60_000,
     queryFn: async () => {
+      if (!user?.id) throw new Error("Sessione scaduta: accedi di nuovo.");
       const { data, error } = await supabase
         .from("ai_promemoria")
         .select("*")
-        .eq("user_id", user!.id) // personali: oltre alle regole del database, filtro esplicito
+        .eq("user_id", user.id) // personali: oltre alle regole del database, filtro esplicito
         .order("data_promemoria", { ascending: true });
       if (error) throw error;
       return data ?? [];

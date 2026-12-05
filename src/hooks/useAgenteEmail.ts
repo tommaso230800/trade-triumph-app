@@ -1,6 +1,8 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { toast } from "sonner";
 import { supabase } from "@/integrations/supabase/client";
+import type { SupabaseClient } from "@supabase/supabase-js";
+import type { Database } from "@/integrations/supabase/types";
 import { useCurrentMember } from "@/hooks/useAgency";
 import { AGENTE_EMAIL_URL, chiamaAgente, type Anteprima, type Elemento, type Lotto, type StatoAgente, type VoceCoda } from "@/lib/agenteEmail";
 
@@ -80,6 +82,21 @@ export type FonteEmail = {
   da_verificare: string | null;
 };
 
+// Local contract for the pending 0040 migration; do not alter generated types.
+type AgenteEmailDatabase = Omit<Database, "public"> & {
+  public: Omit<Database["public"], "Tables"> & {
+    Tables: Database["public"]["Tables"] & {
+      agente_email_fonti: {
+        Row: FonteEmail;
+        Insert: Partial<FonteEmail>;
+        Update: Partial<FonteEmail>;
+        Relationships: [];
+      };
+    };
+  };
+};
+const agenteEmailClient = supabase as unknown as SupabaseClient<AgenteEmailDatabase>;
+
 /** Origine "Da email" degli elementi visibili (RLS: il collega vede solo quella degli ordini che già vede). */
 export function useFontiEmail(campo: "ordine_id" | "promemoria_id" | "conferma_id", ids: string[]) {
   const unici = [...new Set(ids.filter(Boolean))].sort();
@@ -90,7 +107,7 @@ export function useFontiEmail(campo: "ordine_id" | "promemoria_id" | "conferma_i
     queryFn: async () => {
       const out: FonteEmail[] = [];
       for (let i = 0; i < unici.length; i += 150) {
-        const { data, error } = await supabase
+        const { data, error } = await agenteEmailClient
           .from("agente_email_fonti")
           .select("id, tipo, ordine_id, conferma_id, promemoria_id, documento_id, azienda_id, cliente_id, email_data, email_mittente, email_oggetto, documento_nome, da_verificare")
           .in(campo, unici.slice(i, i + 150));
