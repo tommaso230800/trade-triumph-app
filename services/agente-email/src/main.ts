@@ -7,6 +7,7 @@ import { preparaDb, sql } from "./db.ts";
 import { avviaApi } from "./api.ts";
 import { giro } from "./motore.ts";
 import { provaAccesso } from "./sorgenti/imap.ts";
+import { diagnosi } from "./diagnosi.ts";
 
 if (!config.databaseUrl) {
   console.error("DATABASE_URL mancante");
@@ -20,6 +21,9 @@ const server = avviaApi();
 for (const c of config.caselle.filter((x) => x.password)) {
   void provaAccesso(c).then((r) => console.log(new Date().toISOString(), `accesso Gmail ${c.indirizzo}:`, r.ok ? "ok" : r.motivo));
 }
+
+// Diagnosi in sola lettura (solo con DIAGNOSI_CERCA impostata): scrive nel log, non tocca dati.
+if (process.env.DIAGNOSI_CERCA) void diagnosi(process.env.DIAGNOSI_CERCA).catch((e) => console.error("[diagnosi]", (e as Error).message));
 
 const ciclo = () => giro().catch((e) => console.error(new Date().toISOString(), "giro", (e as Error).message));
 void ciclo();
