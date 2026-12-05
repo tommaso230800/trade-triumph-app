@@ -309,6 +309,13 @@
       "when": 1796500000003,
       "tag": "0043_ordini_conferme_fonte",
       "breakpoints": true
+    },
+    {
+      "idx": 44,
+      "version": "7",
+      "when": 1796500000004,
+      "tag": "0044_agente_email_sostituisci_bozza",
+      "breakpoints": true
     }
   ]
 }

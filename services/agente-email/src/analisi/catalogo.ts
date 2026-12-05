@@ -168,9 +168,18 @@ export function prezzoAlPezzo(doc: RigaDoc, ppc: number, listinoPezzo: number | 
   return { prezzo: null, motivo: `prezzo ${doc.prezzo.toLocaleString("it-IT")} €: al pezzo o al cartone?` };
 }
 
-export function rigaAmg(doc: RigaDoc, catalogo: Prodotto[]): EsitoRiga {
+/** Chiave di una riga per gli abbinamenti scelti a mano: il testo della mandante, normalizzato. */
+export const testoRiga = (doc: Pick<RigaDoc, "descrizione">) => normalizza(doc.descrizione);
+
+/**
+ * Riga AMG da una riga del documento. `scelti` = abbinamenti fatti a mano da Tommaso
+ * (testo → prodotto): prevalgono sulla ricerca automatica se il prodotto è nel catalogo.
+ */
+export function rigaAmg(doc: RigaDoc, catalogo: Prodotto[], scelti?: ReadonlyMap<string, string>): EsitoRiga {
   const problemi: string[] = [];
-  const t = trovaProdotto(doc, catalogo);
+  const sceltoId = scelti?.get(testoRiga(doc));
+  const sceltoP = sceltoId ? catalogo.find((p) => p.id === sceltoId) : undefined;
+  const t = sceltoP ? { prodotto: sceltoP, candidati: [sceltoP], motivo: null } : trovaProdotto(doc, catalogo);
   const candidati = t.candidati.map((p) => ({ id: p.id, nome: p.nome, codice: p.codice }));
   if (!t.prodotto) return { doc, riga: null, problemi: [t.motivo ?? "prodotto non riconosciuto"], candidati };
   const p = t.prodotto;

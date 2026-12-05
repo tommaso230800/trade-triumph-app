@@ -13,8 +13,9 @@ import { config, type ConfigCasella } from "./config.ts";
 import { Crm } from "./crm.ts";
 import { impostazioni, salvaFile, sql, leggiFile, type Impostazioni } from "./db.ts";
 import { leggiMessaggio } from "./analisi/mime.ts";
-import { pianifica, type Analisi, type Correzioni, type CrmLettura, type Filo } from "./analisi/piano.ts";
+import { idDa, pianifica, type Analisi, type Correzioni, type CrmLettura, type Filo } from "./analisi/piano.ts";
 import { stessoFilo } from "./analisi/testo.ts";
+import { aggiungiGiorni } from "./analisi/date.ts";
 import { descriviErroreImap, leggiNuovi } from "./sorgenti/imap.ts";
 import type { Contesto, Messaggio } from "./tipi.ts";
 
@@ -124,7 +125,12 @@ export async function ambiente(): Promise<Ambiente | null> {
   const imp = await impostazioni();
   if (!imp.crm_token || !imp.titolare_id) return null;
   const crm = new Crm(imp.crm_token);
-  return { imp, crm, ctx: await crm.contesto() };
+  const ctx = await crm.contesto();
+  // Abbinamenti scelti a mano (memoria del bot): valgono per tutte le mail della stessa mandante.
+  const abb = await sql<{ azienda_id: string; testo: string; prodotto_id: string }[]>`select azienda_id::text, testo, prodotto_id::text from agente.abbinamenti`;
+  ctx.abbinamenti = {};
+  for (const r of abb) (ctx.abbinamenti[r.azienda_id] ??= {})[r.testo] = r.prodotto_id;
+  return { imp, crm, ctx };
 }
 
 /** Ordini e bozze che il bot ha già creato (non in prova), da mail della stessa conversazione. */
@@ -171,6 +177,7 @@ export async function elaboraUno(m: RigaMessaggio, amb: Ambiente): Promise<void>
     if (!file) throw new Error("Messaggio originale non più disponibile");
     const { msg, analisi } = await analizzaGrezzo(file.contenuto, m.ricevuta, amb, m.lotto, m.correzioni);
     const simula = amb.imp.modalita_prova && !m.lotto;
+    await sostituzioni(m, msg, analisi, amb);
     const chiavi = analisi.azioni.map((a) => a.chiave);
     await sql.begin(async (tx) => {
       for (const az of analisi.azioni) {
@@ -178,13 +185,15 @@ export async function elaboraUno(m: RigaMessaggio, amb: Ambiente): Promise<void>
         if (all) await salvaFile(tx, all.sha256, all.mime, all.contenuto);
         const stato = az.soloCoda || !az.crm ? "in_coda" : simula ? "simulata" : "da_applicare";
         await tx`
-          insert into agente.azioni (chiave, messaggio_id, tipo, titolo, dove, stato, da_verificare, correggibile, candidati, payload, allegato_sha, lotto)
-          values (${az.chiave}, ${m.id}, ${az.tipo}, ${az.titolo}, ${az.dove}, ${stato}, ${az.daVerificare}, ${az.correggibile}, ${az.candidati ? sql.json(az.candidati) : null}, ${az.crm ? sql.json(az.crm as never) : null}, ${all?.sha256 ?? null}, ${m.lotto})
+          insert into agente.azioni (chiave, messaggio_id, tipo, titolo, dove, stato, da_verificare, correggibile, candidati, abbinare, payload, allegato_sha, lotto)
+          values (${az.chiave}, ${m.id}, ${az.tipo}, ${az.titolo}, ${az.dove}, ${stato}, ${az.daVerificare}, ${az.correggibile}, ${az.candidati ? sql.json(az.candidati) : null}, ${az.abbinare?.length ? sql.json(az.abbinare as never) : null}, ${az.crm ? sql.json(az.crm as never) : null}, ${all?.sha256 ?? null}, ${m.lotto})
           on conflict (chiave) do update set
             titolo = excluded.titolo, dove = excluded.dove, stato = excluded.stato, da_verificare = excluded.da_verificare,
-            correggibile = excluded.correggibile, candidati = excluded.candidati, payload = excluded.payload,
+            correggibile = excluded.correggibile, candidati = excluded.candidati, abbinare = excluded.abbinare, payload = excluded.payload,
             allegato_sha = excluded.allegato_sha, errore = null
           where agente.azioni.messaggio_id = excluded.messaggio_id and agente.azioni.stato in ('da_applicare','in_coda','simulata','errore')`;
+        // Le righe da abbinare servono solo alla coda: si aggiornano anche sulle azioni già applicate.
+        await tx`update agente.azioni set abbinare = ${az.abbinare?.length ? sql.json(az.abbinare as never) : null} where chiave = ${az.chiave} and messaggio_id = ${m.id}`;
       }
       // Dopo una correzione: le proposte precedenti non più valide escono dalla coda.
       await tx`delete from agente.azioni where messaggio_id = ${m.id} and stato in ('da_applicare','in_coda','simulata','errore') and not (chiave = any(${chiavi}))`;
@@ -203,6 +212,61 @@ export async function elaboraUno(m: RigaMessaggio, amb: Ambiente): Promise<void>
     log("elaborazione", String(m.id), msg);
     await sql`update agente.messaggi set stato = 'errore', errore = ${msg}, lease_fino = null,
       prossimo_tentativo = now() + ${attesa + " minutes"}::interval, aggiornato_at = now() where id = ${m.id}`;
+  }
+}
+
+const righeCanoniche = (righe: unknown) =>
+  (Array.isArray(righe) ? righe : []).map((r: { prodotto_id?: string; quantita_cartoni?: number; quantita_pezzi?: number }) => `${r.prodotto_id}:${Number(r.quantita_cartoni) || 0}:${Number(r.quantita_pezzi) || 0}`).sort().join("|");
+
+/**
+ * Rielaborazione dopo un abbinamento a mano: la bozza già creata da questo documento non si
+ * duplica. Se ora l'ordine è completo, nasce l'ordine e la bozza si chiude; se resta una bozza
+ * con righe diverse, nasce una nuova versione che sostituisce la precedente.
+ */
+async function sostituzioni(m: RigaMessaggio, msg: Messaggio, analisi: Analisi, amb: Ambiente) {
+  const precedenti = await sql<{ chiave: string; allegato_sha: string | null; bozza_id: string | null; righe: unknown }[]>`
+    select chiave, allegato_sha, coalesce(risultato->>'bozza_id', payload->'bozza'->>'id') as bozza_id, payload->'bozza'->'payload'->'righe' as righe
+    from agente.azioni where messaggio_id = ${m.id} and stato = 'applicata' and tipo = 'bozza_ordine'
+      and lotto is not distinct from ${m.lotto} and coalesce(risultato->>'bozza_sostituita_da', '') = ''
+    order by applicata_at desc nulls last`;
+  if (!precedenti.length) return;
+  for (const az of analisi.azioni) {
+    if (!az.crm || (az.tipo !== "ordine" && az.tipo !== "bozza_ordine")) continue;
+    const sha = az.allegato != null ? (msg.allegati[az.allegato]?.sha256 ?? null) : null;
+    const vecchia = precedenti.find((p) => p.allegato_sha === sha && p.bozza_id);
+    if (!vecchia) continue;
+    // Bozza già salvata come ordine nell'app: niente di nuovo nel CRM, si corregge l'ordine.
+    const data = String((az.crm.ordine as { data_ordine?: string } | undefined)?.data_ordine ?? (az.crm.bozza as { payload?: { formData?: { data_ordine?: string } } } | undefined)?.payload?.formData?.data_ordine ?? msg.ricevuta.toISOString().slice(0, 10));
+    const salvata = (await amb.crm.ordini({ azienda: (az.crm.azienda_id as string | null) ?? null, cliente: (az.crm.cliente_id as string | null) ?? null, dal: aggiungiGiorni(data, -60), al: aggiungiGiorni(data, 60), codice: null }))
+      .find((o) => o.fonti.includes(vecchia.chiave));
+    if (salvata) {
+      az.crm = null;
+      az.soloCoda = true;
+      az.titolo = `Bozza già salvata come ordine ${salvata.codice ?? ""}: correggi l'ordine`.replace(/\s+/g, " ");
+      az.daVerificare = `La bozza di questa mail è già diventata l'ordine ${salvata.codice ?? ""}: le righe abbinate ora vanno corrette lì`.replace(/\s+/g, " ");
+      continue;
+    }
+    if (az.tipo === "ordine") {
+      if (!az.crm.chiudi_bozza) az.crm.chiudi_bozza = vecchia.bozza_id;
+      continue;
+    }
+    const bozza = az.crm.bozza as { id: string; payload: { righe: unknown } };
+    const nuove = righeCanoniche(bozza.payload.righe);
+    if (nuove === righeCanoniche(vecchia.righe)) {
+      // Nessun cambiamento: resta la bozza già creata (stessa chiave = già applicata).
+      if (vecchia.chiave !== az.chiave) az.chiave = az.crm.chiave = vecchia.chiave;
+      continue;
+    }
+    const base = az.chiave.replace(/:v[0-9a-f]{16}$/, "");
+    const chiave = `${base}:v${createHash("sha256").update(nuove).digest("hex").slice(0, 16)}`;
+    const id = idDa(chiave);
+    az.chiave = chiave;
+    az.crm.chiave = chiave;
+    bozza.id = id;
+    az.crm.sostituisce_bozza = vecchia.bozza_id;
+    const n = az.crm.notifica as { evento?: string; link?: string } | undefined;
+    if (n) Object.assign(n, { evento: `agente_email:verifica:${chiave}`, link: `/ordini?bozza=${id}` });
+    az.titolo = `${az.titolo} (sostituisce la bozza precedente)`;
   }
 }
 
@@ -229,6 +293,18 @@ export async function applicaAzioni(crm: Crm, messaggioId?: bigint, soloProva = 
       if (bozza && typeof risultato.ordine_id === "string") {
         risultato.bozza_chiusa = await crm.chiudiBozza(bozza, risultato.ordine_id).catch((e) => `errore: ${(e as Error).message.slice(0, 120)}`);
         if (risultato.bozza_chiusa !== "chiusa") log("bozza", bozza, risultato.bozza_chiusa);
+      }
+      // Bozza rifatta dopo un abbinamento a mano: la precedente si chiude (se non l'hai modificata).
+      const sostituita = typeof a.payload.sostituisce_bozza === "string" ? a.payload.sostituisce_bozza : null;
+      if (sostituita && typeof risultato.bozza_id === "string") {
+        risultato.bozza_precedente = await crm.sostituisciBozza(sostituita, risultato.bozza_id).catch((e) => `errore: ${(e as Error).message.slice(0, 120)}`);
+        if (risultato.bozza_precedente !== "chiusa") log("bozza", sostituita, risultato.bozza_precedente);
+      }
+      // La bozza precedente esce dalla coda "Da verificare": ora vale la nuova (o l'ordine).
+      const vecchia = sostituita ?? bozza;
+      if (vecchia) {
+        await sql`update agente.azioni set da_verificare = null, risultato = coalesce(risultato, '{}'::jsonb) || ${sql.json({ bozza_sostituita_da: a.chiave } as never)}
+          where tipo = 'bozza_ordine' and stato = 'applicata' and chiave <> ${a.chiave} and coalesce(risultato->>'bozza_id', payload->'bozza'->>'id') = ${vecchia}`;
       }
       if (guasti.fermaDopoApplica) {
         log("riavvio simulato: arresto dopo la scrittura nel CRM e prima della registrazione locale", a.chiave);

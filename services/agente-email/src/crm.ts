@@ -104,6 +104,16 @@ export class Crm implements CrmLettura {
    * Chiude la bozza nata da email quando l'ordine è stato creato dalla conferma (migrazione 0042).
    * "chiusa" | "modificata" (l'hai cambiata: resta) | "assente" | "non_da_email" | "non_disponibile" (0042 mancante).
    */
+  /** Bozza rifatta dopo un abbinamento a mano: chiude la precedente (se non modificata nell'app). */
+  async sostituisciBozza(vecchia: string, nuova: string): Promise<string> {
+    try {
+      return String(await rpc("agente_email_sostituisci_bozza", { p_token: this.token, p_vecchia: vecchia, p_nuova: nuova }));
+    } catch (e) {
+      // Funzione assente (migrazione 0044 non ancora applicata): restano tutte e due.
+      if (e instanceof ErroreCrm && e.stato === 503) return "non_disponibile";
+      throw e;
+    }
+  }
   async chiudiBozza(bozza: string, ordine: string): Promise<string> {
     try {
       return String(await rpc("agente_email_chiudi_bozza", { p_token: this.token, p_bozza: bozza, p_ordine: ordine }));

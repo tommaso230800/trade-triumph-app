@@ -7,10 +7,10 @@ import { createHash } from "node:crypto";
 import type { Allegato, Contesto, Messaggio, OrdineCrm, Prodotto } from "../tipi.ts";
 import { confrontaOrdine, type CRMRiga, type PDFRiga, type ConfrontoEsito } from "../vendor/orderMatchEngine.ts";
 import { eAllegatoDiServizio } from "./allegati.ts";
-import { improntaRighe, rigaAmg, totaleRighe, type EsitoRiga, type RigaAmg } from "./catalogo.ts";
+import { improntaRighe, rigaAmg, testoRiga, totaleRighe, type EsitoRiga, type RigaAmg } from "./catalogo.ts";
 import { classifica, type Categoria, type Segnale } from "./classifica.ts";
 import { aggiungiGiorni, etichettaScadenza, leggiData, leggiScadenza, momentoRichiamo, senzaAccenti, ymdRoma, type PreferenzeRichiamo, type Scadenza } from "./date.ts";
-import { leggiDocumento, leggiRighe, numero, righeDaElenco, type DocCommerciale } from "./documento.ts";
+import { leggiDocumento, leggiRighe, numero, righeDaElenco, type DocCommerciale, type RigaDoc } from "./documento.ts";
 import { eCollega, trovaGrossisti, trovaMandanti, unico, type Candidato } from "./ruoli.ts";
 import { dividiTesto, normalizza, stessoFilo } from "./testo.ts";
 import type { Azienda, Cliente } from "../tipi.ts";
@@ -29,6 +29,8 @@ export type Azione = {
   correggibile: ("mandante" | "cliente" | "ordine" | "categoria")[];
   /** Ordini candidati (conferme ambigue). */
   candidati?: { id: string; codice: string | null; data: string; totale: number; punteggio: number }[];
+  /** Righe del documento senza prodotto: le abbina Tommaso dalla coda (la scelta resta per le mail successive). */
+  abbinare?: RigaDaAbbinare[];
   /** Se true l'azione resta solo nella coda: nessuna scrittura nel CRM finché non la correggi. */
   soloCoda: boolean;
   allegato: number | null;
@@ -36,7 +38,13 @@ export type Azione = {
   crm: Record<string, unknown> | null;
 };
 
-export type Correzioni = { categoria?: Categoria; mandante_id?: string | null; cliente_id?: string | null; ordine_id?: string | null };
+export type RigaDaAbbinare = { testo: string; originale: string; quantita: string; motivo: string; candidati: { id: string; nome: string }[] };
+
+export type Correzioni = {
+  categoria?: Categoria; mandante_id?: string | null; cliente_id?: string | null; ordine_id?: string | null;
+  /** Prodotti scelti a mano per questa mail: testo riga → prodotto_id. */
+  prodotti?: Record<string, string>;
+};
 
 export type Analisi = {
   categoria: Categoria;
@@ -362,6 +370,16 @@ export async function pianifica(msg: Messaggio, ctx: Contesto, crm: CrmLettura, 
   const nomeM = mandante?.voce.nome ?? "mandante da identificare";
   const nomeG = grossista?.voce.nome ?? null;
   const catalogo: Prodotto[] = mandante ? ctx.prodotti.filter((p) => p.azienda_id === mandante!.voce.id) : [];
+  // Abbinamenti scelti a mano: quelli ricordati per la mandante, poi quelli di questa mail.
+  const scelti = new Map<string, string>([...Object.entries(mandante ? (ctx.abbinamenti?.[mandante.voce.id] ?? {}) : {}), ...Object.entries(cor.prodotti ?? {})]);
+  const daAbbinare = (esiti: EsitoRiga[]): RigaDaAbbinare[] =>
+    esiti.filter((e) => !e.riga).map((e) => ({
+      testo: testoRiga(e.doc),
+      originale: `${e.doc.codice ? `${e.doc.codice} · ` : ""}${e.doc.descrizione}`.slice(0, 200),
+      quantita: e.doc.quantita != null ? `${e.doc.quantita.toLocaleString("it-IT")} ${e.doc.unita === "cartoni" ? "ct" : e.doc.unita === "pezzi" ? "pz" : ""}`.trim() : "",
+      motivo: e.problemi[0] ?? "prodotto non riconosciuto",
+      candidati: e.candidati.map((c) => ({ id: c.id, nome: c.nome })),
+    }));
   const documentoCrm = (a: Allegato, extra: Record<string, unknown>) => ({
     id: idDa(`doc:${mandante?.voce.id ?? "-"}:${a.sha256}`),
     file_ref: a.sha256,
@@ -376,7 +394,7 @@ export async function pianifica(msg: Messaggio, ctx: Contesto, crm: CrmLettura, 
 
   // ── Ordini, conferme e proforma ───────────────────────────────────────────
   const trattaOrdine = async (d: (typeof docs)[number] | null, doc: DocCommerciale, a: Allegato | null) => {
-    const esiti = doc.righe.map((r) => rigaAmg(r, catalogo));
+    const esiti = doc.righe.map((r) => rigaAmg(r, catalogo, scelti));
     const righeOk = esiti.filter((e) => e.riga && e.problemi.length === 0).map((e) => e.riga!) ;
     const problemi: string[] = [];
     if (!mandante) problemi.push("Mandante non identificata");
@@ -476,7 +494,7 @@ export async function pianifica(msg: Messaggio, ctx: Contesto, crm: CrmLettura, 
   };
 
   const trattaConferma = async (d: (typeof docs)[number], doc: DocCommerciale, a: Allegato) => {
-    const esiti = doc.righe.map((r) => rigaAmg(r, catalogo));
+    const esiti = doc.righe.map((r) => rigaAmg(r, catalogo, scelti));
     const dataDoc = doc.data ?? riferimento;
     let candidati: { o: OrdineCrm; punteggio: number; motivi: string[] }[] = [];
     let bozzaAperta: Filo | null = null;
@@ -721,6 +739,14 @@ export async function pianifica(msg: Messaggio, ctx: Contesto, crm: CrmLettura, 
     }
   };
 
+  // Le righe senza prodotto vanno sulle azioni nate dal documento: Tommaso le abbina dalla coda.
+  const segnaDaAbbinare = (prima: number, righe: RigaDoc[]) => {
+    if (!mandante) return;
+    const ab = daAbbinare(righe.map((r) => rigaAmg(r, catalogo, scelti)));
+    if (!ab.length) return;
+    for (const x of azioni.slice(prima)) if (["ordine", "bozza_ordine", "conferma", "documento"].includes(x.tipo)) x.abbinare = ab;
+  };
+
   for (const d of docs) {
     const tipo = d.doc?.tipo && d.doc.righe.length ? d.doc.tipo : (d.daNome ?? (d.doc?.righe.length ? d.doc.tipo : null));
     if (!d.a.leggibile) {
@@ -742,10 +768,14 @@ export async function pianifica(msg: Messaggio, ctx: Contesto, crm: CrmLettura, 
     }
     if (tipo === "ordine" && d.doc) {
       usati.add(d.indice);
+      const prima = azioni.length;
       await trattaOrdine(d, d.doc, d.a);
+      segnaDaAbbinare(prima, d.doc.righe);
     } else if ((tipo === "conferma" || tipo === "proforma") && d.doc) {
       usati.add(d.indice);
+      const prima = azioni.length;
       await trattaConferma(d, { ...d.doc, tipo: d.doc.tipo ?? tipo }, d.a);
+      segnaDaAbbinare(prima, d.doc.righe);
     }
   }
 
@@ -754,7 +784,11 @@ export async function pianifica(msg: Messaggio, ctx: Contesto, crm: CrmLettura, 
     const tabella = leggiRighe(testoAnalisi.split("\n").map((l) => l.split(/\t|\s{2,}|;|\|/).map((t, i) => ({ x: i, fine: i + 1, testo: t.trim() })).filter((c) => c.testo)));
     // Senza tabella: elenco puntato "5 confezioni di Tonica Mediterranea".
     const righe = tabella.length ? tabella : righeDaElenco(testoAnalisi);
-    if (righe.length) await trattaOrdine(null, { ...leggiDocumento(testoAnalisi, [], riferimento), righe }, null);
+    if (righe.length) {
+      const prima = azioni.length;
+      await trattaOrdine(null, { ...leggiDocumento(testoAnalisi, [], riferimento), righe }, null);
+      segnaDaAbbinare(prima, righe);
+    }
   }
 
   // ── Documenti della mandante ──────────────────────────────────────────────

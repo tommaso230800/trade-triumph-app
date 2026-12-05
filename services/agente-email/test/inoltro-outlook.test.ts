@@ -115,3 +115,47 @@ describe("ordine scritto nella mail e inoltrato da Outlook", () => {
     expect(b.azioni.find((x) => x.tipo === "bozza_ordine")?.chiave).toBe(a.azioni.find((x) => x.tipo === "bozza_ordine")?.chiave);
   });
 });
+
+describe("prodotti abbinati a mano", () => {
+  const P = (n: number) => ctx.prodotti[n - 1];
+  const piano = (c: Contesto, prodotti?: Record<string, string>) =>
+    pianifica(mail(`\n\n${firma}\n${originale}`), c, crmFinto(), { caselle: CASELLE, preferenze: PREF, lotto: null, correzioni: prodotti ? { prodotti } : {} });
+
+  it("le righe non abbinate arrivano in coda con testo, quantità e prodotti suggeriti", async () => {
+    const a = await piano(ctx);
+    const bozza = a.azioni.find((x) => x.tipo === "bozza_ordine")!;
+    expect(bozza.abbinare?.map((r) => [r.originale, r.quantita, r.candidati.map((c) => c.nome)])).toEqual([
+      ["Arancia Rossa", "5 ct", ["ARANCIA ROSSA ARS", "ARANCIA ROSSA BIO", "ARANCIA ROSSA"]],
+      ["Tè al Limone", "5 ct", ["TE LIMONE ARS", "TE LIMONE BIO"]],
+    ]);
+  });
+
+  it("scelta a mano su questa mail → le righe entrano nella bozza con il prodotto scelto", async () => {
+    const prima = await piano(ctx);
+    const ab = prima.azioni.find((x) => x.tipo === "bozza_ordine")!.abbinare!;
+    const a = await piano(ctx, { [ab[0].testo]: P(8).id, [ab[1].testo]: P(10).id });
+    const bozza = a.azioni.find((x) => x.tipo === "bozza_ordine")!;
+    expect(bozza.abbinare).toBeUndefined();
+    const righe = (bozza.crm!.bozza as { payload: { righe: { prodotto_id: string; quantita_cartoni: number }[] } }).payload.righe;
+    expect(righe.map((r) => [r.prodotto_id, r.quantita_cartoni])).toEqual([[P(1).id, 5], [P(3).id, 5], [P(2).id, 2], [P(8).id, 5], [P(10).id, 5]]);
+  });
+
+  it("abbinamento ricordato per la mandante → vale da solo sulle mail successive", async () => {
+    const prima = await piano(ctx);
+    const ab = prima.azioni.find((x) => x.tipo === "bozza_ordine")!.abbinare!;
+    const conMemoria: Contesto = { ...ctx, abbinamenti: { [MANDANTE]: { [ab[0].testo]: P(7).id } } };
+    const a = await piano(conMemoria);
+    const bozza = a.azioni.find((x) => x.tipo === "bozza_ordine")!;
+    expect(bozza.abbinare?.map((r) => r.originale)).toEqual(["Tè al Limone"]);
+    expect((bozza.crm!.bozza as { payload: { righe: { prodotto_id: string }[] } }).payload.righe.some((r) => r.prodotto_id === P(7).id)).toBe(true);
+  });
+
+  it("memoria di un'altra mandante o prodotto fuori catalogo → ignorati", async () => {
+    const prima = await piano(ctx);
+    const ab = prima.azioni.find((x) => x.tipo === "bozza_ordine")!.abbinare!;
+    const altra: Contesto = { ...ctx, abbinamenti: { "a0000000-0000-4000-8000-000000000001": { [ab[0].testo]: P(7).id } } };
+    expect((await piano(altra)).azioni.find((x) => x.tipo === "bozza_ordine")!.abbinare).toHaveLength(2);
+    const fuori = await piano(ctx, { [ab[0].testo]: "b0000000-0000-4000-8000-0000000000c1" });
+    expect(fuori.azioni.find((x) => x.tipo === "bozza_ordine")!.abbinare).toHaveLength(2);
+  });
+});
