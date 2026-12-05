@@ -23,7 +23,11 @@ export type Prodotto = {
   prezzo_vendita: number | null;
 };
 export type Membro = { user_id: string; nome: string; email: string | null };
-export type Contesto = { titolare: string; owner: string; aziende: Azienda[]; clienti: Cliente[]; prodotti: Prodotto[]; membri: Membro[] };
+export type Contesto = {
+  titolare: string; owner: string; aziende: Azienda[]; clienti: Cliente[]; prodotti: Prodotto[]; membri: Membro[];
+  /** Abbinamenti scelti a mano, per mandante: azienda_id → (testo riga → prodotto_id). */
+  abbinamenti?: Record<string, Record<string, string>>;
+};
 
 export type RigaCrm = {
   id: string;

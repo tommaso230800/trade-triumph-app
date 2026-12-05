@@ -118,13 +118,13 @@ async function stato() {
 
 async function coda() {
   return sql`
-    select a.chiave, a.tipo, a.titolo, a.dove, a.stato, a.da_verificare, a.correggibile, a.candidati, a.errore, a.risultato, a.lotto, a.creato_at,
+    select a.chiave, a.tipo, a.titolo, a.dove, a.stato, a.da_verificare, a.correggibile, a.candidati, a.abbinare, a.errore, a.risultato, a.lotto, a.creato_at,
       m.id::text as messaggio_id, m.casella, m.mittente, m.oggetto, m.ricevuta, m.categoria,
       m.analisi->'mandante' as mandante, m.analisi->'grossista' as grossista, m.correzioni
     from agente.azioni a join agente.messaggi m on m.id = a.messaggio_id
     where a.stato in ('in_coda','errore') or (a.stato in ('applicata','simulata') and a.da_verificare is not null and a.creato_at > now() - interval '30 days')
     union all
-    select null, 'messaggio', coalesce(m.oggetto, '(senza oggetto)'), null, 'errore', 'Elaborazione non riuscita: ' || coalesce(m.errore, ''), '{categoria}'::text[], null, m.errore, null, m.lotto, m.aggiornato_at,
+    select null, 'messaggio', coalesce(m.oggetto, '(senza oggetto)'), null, 'errore', 'Elaborazione non riuscita: ' || coalesce(m.errore, ''), '{categoria}'::text[], null, null, m.errore, null, m.lotto, m.aggiornato_at,
       m.id::text, m.casella, m.mittente, m.oggetto, m.ricevuta, m.categoria, m.analisi->'mandante', m.analisi->'grossista', m.correzioni
     from agente.messaggi m where m.stato = 'errore'
     order by ricevuta desc limit 200`;
@@ -232,6 +232,28 @@ async function instrada(req: http.IncomingMessage, res: http.ServerResponse, h: 
       if (["lavoro", "personale", "pubblicita", "informativa"].includes(String(b.categoria))) cor.categoria = b.categoria;
       for (const k of ["mandante_id", "cliente_id", "ordine_id"]) {
         if (b[k] === null || (typeof b[k] === "string" && /^[0-9a-f-]{36}$/i.test(b[k] as string))) cor[k] = b[k];
+      }
+      // Prodotti abbinati a mano: solo prodotti del catalogo della mandante della mail.
+      if (b.prodotti && typeof b.prodotti === "object") {
+        const [m] = await sql<{ mandante: string | null; correzioni: { mandante_id?: string | null; prodotti?: Record<string, string> } }[]>`
+          select coalesce(correzioni->>'mandante_id', analisi->'mandante'->>'id') as mandante, correzioni from agente.messaggi where id = ${id}`;
+        if (!m?.mandante) throw new Errore(409, "Prima indica la mandante di questa mail");
+        const amb = await ambiente();
+        if (!amb) throw new Errore(409, "Agente non collegato al CRM");
+        const scelti: Record<string, string> = {};
+        for (const [testo, prodotto] of Object.entries(b.prodotti as Record<string, unknown>)) {
+          if (typeof prodotto !== "string" || !testo || testo.length > 300) continue;
+          if (!amb.ctx.prodotti.some((x) => x.id === prodotto && x.azienda_id === m.mandante)) throw new Errore(400, "Prodotto non presente nel catalogo della mandante");
+          scelti[testo] = prodotto;
+        }
+        const originali = (Array.isArray(b.originali) ? b.originali : []) as { testo?: string; originale?: string }[];
+        for (const [testo, prodotto] of Object.entries(scelti)) {
+          const originale = originali.find((o) => o.testo === testo)?.originale?.slice(0, 200) ?? null;
+          // Memoria del bot: la stessa scritta della stessa mandante sarà abbinata da sola le prossime volte.
+          await sql`insert into agente.abbinamenti (azienda_id, testo, prodotto_id, originale) values (${m.mandante}, ${testo}, ${prodotto}, ${originale})
+            on conflict (azienda_id, testo) do update set prodotto_id = excluded.prodotto_id, originale = coalesce(excluded.originale, agente.abbinamenti.originale), creato_at = now()`;
+        }
+        cor.prodotti = { ...(m.correzioni.prodotti ?? {}), ...scelti };
       }
       // Le correzioni restano sul messaggio: ogni rielaborazione successiva le rispetta.
       await sql`update agente.messaggi set correzioni = correzioni || ${sql.json(cor as never)}, stato = 'in_coda', tentativi = 0, prossimo_tentativo = now(), errore = null where id = ${id} and stato <> 'duplicato'`;

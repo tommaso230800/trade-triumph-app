@@ -164,7 +164,7 @@ function RigaVoce({ v, onCorreggi }: { v: VoceCoda; onCorreggi?: (v: VoceCoda) =
       </p>
       <div className="flex flex-wrap gap-2">
         {link && <Button asChild size="sm" className="h-11 gap-1"><Link to={link}>Apri<ArrowUpRight className="h-4 w-4" /></Link></Button>}
-        {onCorreggi && <Button size="sm" variant="outline" className="h-11" onClick={() => onCorreggi(v)}>Correggi</Button>}
+        {onCorreggi && <Button size="sm" variant="outline" className="h-11" onClick={() => onCorreggi(v)}>{v.abbinare?.length ? `Abbina ${v.abbinare.length} prodott${v.abbinare.length === 1 ? "o" : "i"}` : "Correggi"}</Button>}
         {v.stato === "errore" && v.tipo === "messaggio" && <Button size="sm" variant="outline" className="h-11" onClick={() => riprova.mutate({ id: v.messaggio_id })}>Riprova</Button>}
         {v.chiave && v.stato !== "applicata" && <Button size="sm" variant="ghost" className="h-11" onClick={() => scarta.mutate({ chiave: v.chiave! })}>Archivia</Button>}
       </div>

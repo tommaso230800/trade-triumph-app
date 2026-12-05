@@ -105,6 +105,20 @@ CREATE TABLE IF NOT EXISTS agente.azioni (
 CREATE INDEX IF NOT EXISTS azioni_stato ON agente.azioni (stato);
 CREATE INDEX IF NOT EXISTS azioni_messaggio ON agente.azioni (messaggio_id);
 
+-- Righe del documento che il bot non ha saputo abbinare a un prodotto: le sceglie Tommaso.
+ALTER TABLE agente.azioni ADD COLUMN IF NOT EXISTS abbinare jsonb;
+
+-- Abbinamenti scelti a mano: "testo della mandante" → prodotto del catalogo AMG.
+-- Valgono per tutte le mail successive della stessa mandante.
+CREATE TABLE IF NOT EXISTS agente.abbinamenti (
+  azienda_id uuid NOT NULL,
+  testo text NOT NULL,
+  prodotto_id uuid NOT NULL,
+  originale text,
+  creato_at timestamptz NOT NULL DEFAULT now(),
+  PRIMARY KEY (azienda_id, testo)
+);
+
 CREATE TABLE IF NOT EXISTS agente.esecuzioni (
   id bigserial PRIMARY KEY,
   casella text NOT NULL,

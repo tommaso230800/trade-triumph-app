@@ -36,6 +36,9 @@ export type StatoAgente = {
 
 export type Parte = { id: string; nome: string; motivi?: string[] } | null;
 
+/** Riga del documento che il bot non ha saputo abbinare: la sceglie Tommaso (e il bot la ricorda). */
+export type RigaDaAbbinare = { testo: string; originale: string; quantita: string; motivo: string; candidati: { id: string; nome: string }[] };
+
 export type VoceCoda = {
   chiave: string | null;
   tipo: string;
@@ -45,6 +48,7 @@ export type VoceCoda = {
   da_verificare: string | null;
   correggibile: string[];
   candidati: { id: string; codice: string | null; data: string; totale: number; punteggio: number }[] | null;
+  abbinare?: RigaDaAbbinare[] | null;
   errore: string | null;
   risultato: Record<string, unknown> | null;
   lotto: string | null;
@@ -60,7 +64,7 @@ export type VoceCoda = {
   correzioni: Record<string, unknown> | null;
 };
 
-export type Elemento = Omit<VoceCoda, "correggibile" | "candidati" | "errore" | "categoria" | "correzioni"> & { applicata_at: string | null };
+export type Elemento = Omit<VoceCoda, "correggibile" | "candidati" | "abbinare" | "errore" | "categoria" | "correzioni"> & { applicata_at: string | null };
 
 export type AnteprimaAzione = { chiave: string; tipo: string; titolo: string; dove: string; daVerificare: string | null; soloCoda: boolean };
 export type Anteprima = {

@@ -31,11 +31,20 @@ export type EsitoRiga = {
 
 const STOP = new Set(["da", "di", "del", "della", "dei", "delle", "al", "allo", "alla", "ai", "agli", "alle", "in", "con", "e", "x", "per", "il", "la", "lo", "le", "gli", "i", "ct", "pz", "cartone", "cartoni", "conf", "confezione", "bottiglia", "bt"]);
 
+/** Formati di bottiglia scritti senza unità ("0,75 SCACCO SPUMANTE"): litri. */
+const LITRI_NUDI = /(^|\s)(0[,.](?:2|20|25|275|33|375|5|50|7|70|75)|1[,.]5)(?=\s|$)/g;
+const UNITA_ML: Record<string, number> = { ml: 1, cl: 10, l: 1000, lt: 1000 };
+
 function token(s: string): string[] {
-  // "27,5 cl" → "27p5cl": il formato resta un'unica parola anche dopo la normalizzazione.
-  return normalizza(s.replace(/(\d+)[,.](\d+)\s*(cl|ml|lt|l|kg|gr|g)\b/gi, "$1p$2$3").replace(/(\d+)\s+(cl|ml|lt|kg|gr)\b/gi, "$1$2"))
+  // "27,5 cl" → "27p5cl": il formato resta un'unica parola anche dopo la normalizzazione;
+  // poi "0,75" / "75 cl" / "750 ml" diventano tutti "750ml".
+  return normalizza(s.replace(LITRI_NUDI, "$1$2l").replace(/(\d+)[,.](\d+)\s*(cl|ml|lt|l|kg|gr|g)\b/gi, "$1p$2$3").replace(/(\d+)\s+(cl|ml|lt|kg|gr)\b/gi, "$1$2"))
     .split(" ")
-    .filter((w) => w && !STOP.has(w));
+    .filter((w) => w && !STOP.has(w))
+    .map((w) => {
+      const m = /^(\d+)(?:p(\d+))?(ml|cl|lt|l)$/.exec(w);
+      return m ? `${Math.round(Number(`${m[1]}.${m[2] ?? 0}`) * UNITA_ML[m[3]])}ml` : w;
+    });
 }
 
 const FORMATO = /^\d+(p\d+)?(cl|ml|l|lt|g|gr|kg)$/;
@@ -56,9 +65,17 @@ function ugualeParola(a: string, b: string): boolean {
  * più ("Mediterranea" distingue, "Tonica" no). Senza pesi: tutte uguali.
  */
 function similarita(a: string, b: string, peso: (w: string) => number = () => 1): number {
-  const ta = new Set(token(a));
-  const tb = new Set(token(b));
+  let ta = new Set(token(a));
+  let tb = new Set(token(b));
   if (!ta.size || !tb.size) return 0;
+  // Formato scritto da una parte sola (es. "0,75" nel documento, catalogo senza formato): non conta.
+  const haFormato = (s: Set<string>) => [...s].some((w) => FORMATO.test(w));
+  if (haFormato(ta) !== haFormato(tb)) {
+    const senza = (s: Set<string>) => new Set([...s].filter((w) => !FORMATO.test(w)));
+    ta = senza(ta);
+    tb = senza(tb);
+    if (!ta.size || !tb.size) return 0;
+  }
   let comuni = 0;
   for (const w of ta) if ([...tb].some((x) => ugualeParola(w, x))) comuni += peso(w);
   const totale = (s: Set<string>) => [...s].reduce((t, w) => t + peso(w), 0);
@@ -151,9 +168,18 @@ export function prezzoAlPezzo(doc: RigaDoc, ppc: number, listinoPezzo: number | 
   return { prezzo: null, motivo: `prezzo ${doc.prezzo.toLocaleString("it-IT")} €: al pezzo o al cartone?` };
 }
 
-export function rigaAmg(doc: RigaDoc, catalogo: Prodotto[]): EsitoRiga {
+/** Chiave di una riga per gli abbinamenti scelti a mano: il testo della mandante, normalizzato. */
+export const testoRiga = (doc: Pick<RigaDoc, "descrizione">) => normalizza(doc.descrizione);
+
+/**
+ * Riga AMG da una riga del documento. `scelti` = abbinamenti fatti a mano da Tommaso
+ * (testo → prodotto): prevalgono sulla ricerca automatica se il prodotto è nel catalogo.
+ */
+export function rigaAmg(doc: RigaDoc, catalogo: Prodotto[], scelti?: ReadonlyMap<string, string>): EsitoRiga {
   const problemi: string[] = [];
-  const t = trovaProdotto(doc, catalogo);
+  const sceltoId = scelti?.get(testoRiga(doc));
+  const sceltoP = sceltoId ? catalogo.find((p) => p.id === sceltoId) : undefined;
+  const t = sceltoP ? { prodotto: sceltoP, candidati: [sceltoP], motivo: null } : trovaProdotto(doc, catalogo);
   const candidati = t.candidati.map((p) => ({ id: p.id, nome: p.nome, codice: p.codice }));
   if (!t.prodotto) return { doc, riga: null, problemi: [t.motivo ?? "prodotto non riconosciuto"], candidati };
   const p = t.prodotto;

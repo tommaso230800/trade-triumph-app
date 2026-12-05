@@ -6,6 +6,7 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@
 import { SearchableSelect } from "@/components/ui/searchable-select";
 import { useAziende } from "@/hooks/useAziende";
 import { useClienti } from "@/hooks/useClienti";
+import { useProdotti } from "@/hooks/useProdotti";
 import { useAzioneAgente } from "@/hooks/useAgenteEmail";
 import { CATEGORIA_EMAIL, quando, type VoceCoda } from "@/lib/agenteEmail";
 
@@ -24,6 +25,9 @@ export function CorreggiDialog({ voce, onClose }: { voce: VoceCoda | null; onClo
   const [mandante, setMandante] = useState<string>("");
   const [cliente, setCliente] = useState<string>("");
   const [ordine, setOrdine] = useState<string>("");
+  const [prodotti, setProdotti] = useState<Record<string, string>>({});
+  const mandanteId = mandante || voce?.mandante?.id || undefined;
+  const catalogo = useProdotti(mandanteId);
   const correggi = useAzioneAgente((v: { id: string }) => `/messaggi/${v.id}/correggi`, "Correzione salvata: l'email viene rielaborata");
 
   if (!voce) return null;
@@ -34,7 +38,17 @@ export function CorreggiDialog({ voce, onClose }: { voce: VoceCoda | null; onClo
     if (mandante) corpo.mandante_id = mandante;
     if (cliente) corpo.cliente_id = cliente;
     if (ordine) corpo.ordine_id = ordine === NESSUNO ? null : ordine;
+    if (Object.keys(prodotti).length) {
+      corpo.prodotti = prodotti;
+      corpo.originali = (voce.abbinare ?? []).filter((r) => prodotti[r.testo]).map((r) => ({ testo: r.testo, originale: r.originale }));
+    }
     correggi.mutate(corpo, { onSuccess: onClose });
+  };
+  const abbinare = voce.abbinare ?? [];
+  const opzioniProdotto = (r: NonNullable<VoceCoda["abbinare"]>[number]) => {
+    const suggeriti = new Set(r.candidati.map((c) => c.id));
+    const tutti = (catalogo.data ?? []).map((p) => ({ value: p.id, label: suggeriti.has(p.id) ? `${p.nome} — suggerito` : p.nome, searchTerms: [p.codice ?? ""] }));
+    return [...tutti.filter((o) => suggeriti.has(o.value)), ...tutti.filter((o) => !suggeriti.has(o.value))];
   };
 
   return (
@@ -48,6 +62,33 @@ export function CorreggiDialog({ voce, onClose }: { voce: VoceCoda | null; onClo
         </DialogHeader>
         <div className="space-y-4">
           {voce.da_verificare && <p className="rounded-lg bg-warning/10 p-3 text-sm text-warning">{voce.da_verificare}</p>}
+          {abbinare.length > 0 && (
+            <div className="space-y-2">
+              <Label>Prodotti da abbinare</Label>
+              {!mandanteId ? (
+                <p className="text-sm text-muted-foreground">Scegli prima la mandante: i prodotti si cercano nel suo catalogo.</p>
+              ) : (
+                <>
+                  {abbinare.map((r) => (
+                    <div key={r.testo} className="space-y-2 rounded-lg border p-3">
+                      <div className="flex items-start justify-between gap-3">
+                        <p className="min-w-0 break-words text-sm font-medium">{r.originale}</p>
+                        {r.quantita && <span className="shrink-0 text-sm tabular-nums">{r.quantita}</span>}
+                      </div>
+                      <p className="break-words text-xs text-muted-foreground">{r.motivo}</p>
+                      <SearchableSelect
+                        value={prodotti[r.testo] ?? ""}
+                        onValueChange={(id) => setProdotti((x) => ({ ...x, [r.testo]: id }))}
+                        placeholder={catalogo.isLoading ? "Carico il catalogo…" : "Scegli il prodotto"}
+                        options={opzioniProdotto(r)}
+                      />
+                    </div>
+                  ))}
+                  <p className="text-xs text-muted-foreground">Il bot ricorda la scelta: le prossime mail di questa mandante con la stessa scritta si abbinano da sole.</p>
+                </>
+              )}
+            </div>
+          )}
           <div className="space-y-2">
             <Label>Classificazione</Label>
             <Select value={categoria} onValueChange={setCategoria}>
@@ -105,7 +146,7 @@ export function CorreggiDialog({ voce, onClose }: { voce: VoceCoda | null; onClo
         </div>
         <DialogFooter className="gap-2">
           <Button variant="outline" className="h-11" onClick={onClose}>Annulla</Button>
-          <Button className="h-11" disabled={correggi.isPending || (!categoria && !mandante && !cliente && !ordine)} onClick={salva}>
+          <Button className="h-11" disabled={correggi.isPending || (!categoria && !mandante && !cliente && !ordine && !Object.keys(prodotti).length)} onClick={salva}>
             Salva e rielabora
           </Button>
         </DialogFooter>
