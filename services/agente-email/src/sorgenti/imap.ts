@@ -111,3 +111,16 @@ export async function ultimi(c: ConfigCasella, n: number): Promise<MessaggioGrez
     await imap.logout().catch(() => imap.close());
   }
 }
+
+/** Prova d'accesso: login e uscita, nessuna cartella aperta, nessun messaggio letto. */
+export async function provaAccesso(c: ConfigCasella): Promise<{ ok: boolean; motivo: string | null }> {
+  const imap = client(c);
+  try {
+    await imap.connect();
+    await imap.logout().catch(() => imap.close());
+    return { ok: true, motivo: null };
+  } catch (e) {
+    imap.close();
+    return { ok: false, motivo: descriviErroreImap(e) };
+  }
+}

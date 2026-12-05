@@ -11,7 +11,6 @@ import { DeviceSection } from "@/components/notifiche/DeviceSection";
 import {
   CATEGORIE_PREFERENZE, useMarkRead, useNotifiche, usePreferenze, useSetPreferenza, type Notifica,
 } from "@/hooks/useNotifiche";
-import { usePostaLavoroAbilitata } from "@/hooks/usePostaLavoro";
 import { cn } from "@/lib/utils";
 
 type Filtro = "tutte" | "non_lette" | "nuovo_ordine" | "ordine_inviato" | "riordino" | "promemoria";
@@ -87,8 +86,8 @@ function NotificaRow({ n, onOpen }: { n: Notifica; onOpen: (n: Notifica) => void
 function Preferenze() {
   const { data: prefs, isLoading } = usePreferenze();
   const setPref = useSetPreferenza();
-  const { abilitata: postaAbilitata } = usePostaLavoroAbilitata();
-  const categorie = CATEGORIE_PREFERENZE.filter((c) => !c.soloPosta || postaAbilitata);
+  // La pagina Posta di lavoro è stata tolta (sostituita dall'Agente email): la sua categoria non si mostra più.
+  const categorie = CATEGORIE_PREFERENZE.filter((c) => !c.soloPosta);
   return (
     <section className="space-y-4" aria-labelledby="pref-title">
       <div>
