@@ -302,6 +302,13 @@
       "when": 1796500000002,
       "tag": "0042_agente_email_chiudi_bozza",
       "breakpoints": true
+    },
+    {
+      "idx": 43,
+      "version": "7",
+      "when": 1796500000003,
+      "tag": "0043_ordini_conferme_fonte",
+      "breakpoints": true
     }
   ]
 }
