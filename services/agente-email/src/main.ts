@@ -6,6 +6,7 @@ import { config } from "./config.ts";
 import { preparaDb, sql } from "./db.ts";
 import { avviaApi } from "./api.ts";
 import { giro } from "./motore.ts";
+import { provaAccesso } from "./sorgenti/imap.ts";
 
 if (!config.databaseUrl) {
   console.error("DATABASE_URL mancante");
@@ -14,6 +15,11 @@ if (!config.databaseUrl) {
 
 await preparaDb();
 const server = avviaApi();
+
+// All'avvio: verifica che Gmail accetti le password configurate (solo login, nessuna lettura).
+for (const c of config.caselle.filter((x) => x.password)) {
+  void provaAccesso(c).then((r) => console.log(new Date().toISOString(), `accesso Gmail ${c.indirizzo}:`, r.ok ? "ok" : r.motivo));
+}
 
 const ciclo = () => giro().catch((e) => console.error(new Date().toISOString(), "giro", (e as Error).message));
 void ciclo();
