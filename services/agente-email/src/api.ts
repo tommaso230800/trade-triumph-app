@@ -7,7 +7,7 @@ import { createHash, randomBytes } from "node:crypto";
 import { readdirSync, readFileSync } from "node:fs";
 import http from "node:http";
 import { config, formaPasswordApp } from "./config.ts";
-import { Crm, abbina, eTitolare, leggiComeUtente, utenteDaJwt } from "./crm.ts";
+import { Crm, ErroreCrm, abbina, eTitolare, leggiComeUtente, utenteDaJwt } from "./crm.ts";
 import { impostazioni, leggiFile, sql } from "./db.ts";
 import { ambiente, analizzaGrezzo, giro, guasti, registra } from "./motore.ts";
 import { descriviErroreImap, ultimi } from "./sorgenti/imap.ts";
@@ -345,7 +345,9 @@ export function avviaApi() {
     instrada(req, res, h).catch((e: Error & { stato?: number }) => {
       const stato = e instanceof Errore ? e.stato : (e.stato ?? 500);
       if (stato >= 500) console.error(new Date().toISOString(), req.method, req.url?.split("?")[0], e.message);
-      invia(res, h, stato, { errore: stato >= 500 && !(e instanceof Errore) ? "Errore interno del servizio agente email" : e.message });
+      // Errori del CRM: il messaggio è già in italiano o è quello del CRM, mai credenziali.
+      const leggibile = e instanceof Errore || (e instanceof ErroreCrm && /migrazione 0040|CRM non configurato/.test(e.message));
+      invia(res, h, stato, { errore: stato >= 500 && !leggibile ? "Errore interno del servizio agente email" : e.message });
     });
   });
   server.listen(config.porta, () => console.log(`agente email in ascolto su :${config.porta}`));
