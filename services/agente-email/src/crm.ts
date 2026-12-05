@@ -36,7 +36,11 @@ async function chiama(percorso: string, init: { metodo?: string; corpo?: unknown
     dati = testo;
   }
   if (!r.ok) {
-    const m = (dati as { message?: string; msg?: string; error_description?: string } | null) ?? {};
+    const m = (dati as { message?: string; msg?: string; error_description?: string; code?: string } | null) ?? {};
+    // Funzione o tabella agente_email_* assente: il CRM non ha ancora la migrazione 0040.
+    if ((m.code === "PGRST202" || m.code === "PGRST205" || m.code === "42883") && /agente_email/.test(`${percorso} ${m.message ?? ""}`)) {
+      throw new ErroreCrm(503, "Il CRM non ha ancora la migrazione 0040 dell'agente email: va applicata da Lovable (solo la 0040), poi riprova");
+    }
     throw new ErroreCrm(r.status, m.message ?? m.msg ?? m.error_description ?? `Errore CRM ${r.status}`);
   }
   return dati;
