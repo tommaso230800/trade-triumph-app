@@ -323,6 +323,13 @@
       "when": 1796500000005,
       "tag": "0045_agente_email_sostituisci_bozza",
       "breakpoints": true
+    },
+    {
+      "idx": 46,
+      "version": "7",
+      "when": 1796500000006,
+      "tag": "0046_applica_conferme_fonte_e_sostituisci_bozza",
+      "breakpoints": true
     }
   ]
 }

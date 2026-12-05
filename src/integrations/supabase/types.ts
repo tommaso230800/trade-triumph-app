@@ -4095,6 +4095,7 @@ export type Database = {
           created_at: string
           documento_id: string | null
           esito: NonNullable<Json>
+          fonte: string
           id: string
           nome_sorgente: string | null
           note: string | null
@@ -4113,6 +4114,7 @@ export type Database = {
           created_at?: string
           documento_id?: string | null
           esito: NonNullable<Json>
+          fonte?: string
           id?: string
           nome_sorgente?: string | null
           note?: string | null
@@ -4130,6 +4132,7 @@ export type Database = {
           created_at?: string
           documento_id?: string | null
           esito?: NonNullable<Json>
+          fonte?: string
           id?: string
           nome_sorgente?: string | null
           note?: string | null
@@ -6434,6 +6437,10 @@ export type Database = {
       agente_email_scadenze: {
         Args: { p_numero: string; p_token: string }
         Returns: Json
+      }
+      agente_email_sostituisci_bozza: {
+        Args: { p_nuova: string; p_token: string; p_vecchia: string }
+        Returns: string
       }
       agente_email_titolare: { Args: { p_token: string }; Returns: string }
       assign_fiscal_mandates: {

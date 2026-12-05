@@ -32,7 +32,7 @@ export function useOrdineConferme(ordine_id?: string) {
         .eq("ordine_id", ordine_id)
         .order("created_at", { ascending: false });
       if (error) throw error;
-      return data as OrdineConferma[];
+      return data as unknown as OrdineConferma[];
     },
     enabled: !!ordine_id,
   });
@@ -103,7 +103,7 @@ export function useSaveOrdineConferma() {
         if (updateError) throw updateError;
         if (!updated) throw new Error("Confronto salvato, ma ordine non verificato.");
       }
-      return data as OrdineConferma;
+      return data as unknown as OrdineConferma;
     },
     onSuccess: (_d, v) => {
       qc.invalidateQueries({ queryKey: ["ordini_conferme", v.ordine_id] });
