@@ -10,9 +10,9 @@ import { eAllegatoDiServizio } from "./allegati.ts";
 import { improntaRighe, rigaAmg, totaleRighe, type EsitoRiga, type RigaAmg } from "./catalogo.ts";
 import { classifica, type Categoria, type Segnale } from "./classifica.ts";
 import { aggiungiGiorni, etichettaScadenza, leggiData, leggiScadenza, momentoRichiamo, senzaAccenti, ymdRoma, type PreferenzeRichiamo, type Scadenza } from "./date.ts";
-import { leggiDocumento, leggiRighe, numero, type DocCommerciale } from "./documento.ts";
+import { leggiDocumento, leggiRighe, numero, righeDaElenco, type DocCommerciale } from "./documento.ts";
 import { eCollega, trovaGrossisti, trovaMandanti, unico, type Candidato } from "./ruoli.ts";
-import { dividiTesto, normalizza } from "./testo.ts";
+import { dividiTesto, normalizza, stessoFilo } from "./testo.ts";
 import type { Azienda, Cliente } from "../tipi.ts";
 
 export type TipoAzione = "ordine" | "bozza_ordine" | "conferma" | "promemoria" | "attivita" | "documento" | "canvass" | "proposta" | "sollecito";
@@ -52,9 +52,24 @@ export type Analisi = {
   azioni: Azione[];
 };
 
+/** Un ordine o una bozza che il bot ha già creato da una mail (memoria locale del worker). */
+export type Filo = {
+  chiave: string;
+  tipo: "ordine" | "bozza_ordine";
+  oggetto: string;
+  ordine_id: string | null;
+  bozza_id: string | null;
+  azienda_id: string | null;
+  cliente_id: string | null;
+  /** Data dell'ordine o della bozza (YYYY-MM-DD). */
+  data: string;
+};
+
 export interface CrmLettura {
   ordini(f: { azienda: string | null; cliente: string | null; dal: string | null; al: string | null; codice: string | null; id?: string | null }): Promise<OrdineCrm[]>;
   scadenze(numero: string): Promise<{ id: string; numero_fattura: string; cliente_id: string | null; importo: number; data_scadenza: string; stato: string }[]>;
+  /** Ordini e bozze creati dal bot da mail della stessa conversazione (stesso oggetto). */
+  fili?(oggetto: string): Promise<Filo[]>;
 }
 
 export type Opzioni = { caselle: string[]; preferenze: PreferenzeRichiamo; lotto: string | null; correzioni?: Correzioni };
@@ -251,7 +266,10 @@ export async function pianifica(msg: Messaggio, ctx: Contesto, crm: CrmLettura, 
   const docPrincipale = docs.find((d) => d.doc?.righe.length)?.a.testo ?? docs.find((d) => d.a.leggibile)?.a.testo ?? null;
 
   // Ruoli.
-  const indizi = { mittenteEmail: mittenteEffettivo, testi: [msg.oggetto, testoAnalisi, ...docs.map((d) => d.a.testo)], documento: docPrincipale };
+  // Messaggio originale scritto dall'agente (es. ordine mandato alla mandante e poi inoltrato al bot):
+  // la mandante si riconosce dai destinatari.
+  const scrittoDaAgente = !!inoltro?.email && eCollega(ctx, inoltro.email, opz.caselle);
+  const indizi = { mittenteEmail: mittenteEffettivo, testi: [msg.oggetto, testoAnalisi, ...docs.map((d) => d.a.testo)], documento: docPrincipale, destinatari: scrittoDaAgente ? inoltro!.destinatari : [] };
   const candMandanti = trovaMandanti(ctx, indizi);
   let mandante: Candidato<Azienda> | null = unico(candMandanti);
   if (cor.mandante_id !== undefined) {
@@ -264,7 +282,24 @@ export async function pianifica(msg: Messaggio, ctx: Contesto, crm: CrmLettura, 
     const c = ctx.clienti.find((x) => x.id === cor.cliente_id);
     grossista = c ? { voce: c, punteggio: 100, motivi: ["corretto a mano"] } : null;
   }
+  // Risposta della mandante a un ordine mandato per email (conferma, proforma): la conversazione
+  // porta all'ordine o alla bozza che il bot ha già creato. Prima di tutto: mandante e cliente.
+  const forseConferma =
+    docs.some((d) => ["conferma", "proforma"].includes(d.doc?.tipo ?? d.daNome ?? "")) ||
+    /conferm|pro-?\s?forma/i.test(`${msg.oggetto}\n${testoAnalisi}`);
+  const fili = forseConferma && crm.fili && cor.ordine_id === undefined
+    ? (await crm.fili(msg.oggetto)).filter((f) => stessoFilo(f.oggetto, msg.oggetto) && (!mandante || !f.azienda_id || f.azienda_id === mandante.voce.id))
+    : [];
+  if (fili.length && cor.mandante_id === undefined && !mandante) {
+    const az = ctx.aziende.find((a) => a.id === fili[0].azienda_id);
+    if (az && fili.every((f) => f.azienda_id === az.id)) mandante = { voce: az, punteggio: 90, motivi: ["stessa conversazione dell'ordine mandato"] };
+  }
+  if (fili.length && cor.cliente_id === undefined && !grossista) {
+    const cl = ctx.clienti.find((c) => c.id === fili[0].cliente_id);
+    if (cl && fili.every((f) => f.cliente_id === cl.id)) grossista = { voce: cl, punteggio: 90, motivi: ["stessa conversazione dell'ordine mandato"] };
+  }
   const mittenteNoto =
+    fili.length > 0 ||
     daCollega ||
     candMandanti.some((c) => c.motivi.some((m) => /mittente|dominio/.test(m))) ||
     candGrossisti.some((c) => c.motivi.includes("mittente è il cliente"));
@@ -440,6 +475,7 @@ export async function pianifica(msg: Messaggio, ctx: Contesto, crm: CrmLettura, 
     const esiti = doc.righe.map((r) => rigaAmg(r, catalogo));
     const dataDoc = doc.data ?? riferimento;
     let candidati: { o: OrdineCrm; punteggio: number; motivi: string[] }[] = [];
+    let bozzaAperta: Filo | null = null;
     // Ordine già creato da QUESTA conferma (rielaborazione): niente seconda conferma sullo stesso ordine.
     const chiaveDaConferma = mandante ? `ordine-da-conferma:${mandante.voce.id}:${doc.numero ? normalizza(doc.numero).replace(/ /g, "") : a.sha256}` : null;
     const giaDaQuesta = chiaveDaConferma && !cor.ordine_id
@@ -453,8 +489,23 @@ export async function pianifica(msg: Messaggio, ctx: Contesto, crm: CrmLettura, 
     } else if (doc.riferimentoAmg) {
       candidati = (await crm.ordini({ azienda: null, cliente: null, dal: null, al: null, codice: doc.riferimentoAmg })).map((o) => ({ o, punteggio: 100, motivi: [`riferimento ${doc.riferimentoAmg}`] }));
     }
+    // Stessa conversazione dell'ordine mandato: l'ordine creato dal bot, quello salvato dalla sua
+    // bozza, oppure la bozza ancora aperta (l'ordine nasce dalla conferma e la sostituisce).
+    if (!giaDaQuesta && !candidati.length && cor.ordine_id === undefined) {
+      for (const f of fili) {
+        const ordineId = f.ordine_id
+          ? f.ordine_id
+          : (await crm.ordini({ azienda: f.azienda_id, cliente: f.cliente_id, dal: aggiungiGiorni(f.data, -60), al: aggiungiGiorni(f.data, 60), codice: null })).find((o) => o.fonti.includes(f.chiave))?.id ?? null;
+        const o = ordineId ? (await crm.ordini({ azienda: null, cliente: null, dal: null, al: null, codice: null, id: ordineId })).find((x) => x.id === ordineId) : null;
+        if (o) {
+          candidati = [{ o, punteggio: 100, motivi: [`riferimento: stessa conversazione «${f.oggetto.slice(0, 80)}»`] }];
+          break;
+        }
+        if (f.tipo === "bozza_ordine" && f.bozza_id && !bozzaAperta) bozzaAperta = f;
+      }
+    }
     // ordine_id: null corretto a mano = "nessun ordine in AMG": si crea dalla conferma.
-    if (!giaDaQuesta && !candidati.length && mandante && cor.ordine_id !== null) {
+    if (!giaDaQuesta && !candidati.length && !bozzaAperta && mandante && cor.ordine_id !== null) {
       const lista = await crm.ordini({ azienda: mandante.voce.id, cliente: grossista?.voce.id ?? null, dal: aggiungiGiorni(dataDoc, -45), al: aggiungiGiorni(dataDoc, 5), codice: null });
       const prodottiDoc = new Set(esiti.filter((e) => e.riga).map((e) => e.riga!.prodotto_id));
       candidati = lista
@@ -569,10 +620,39 @@ export async function pianifica(msg: Messaggio, ctx: Contesto, crm: CrmLettura, 
       });
       return;
     }
-    // Nessun ordine in AMG.
+    // Nessun ordine in AMG (al più la bozza nata dalla mail dell'ordine).
     const righeOk = esiti.filter((e) => e.riga && e.problemi.length === 0).map((e) => e.riga!);
     const completa = mandante && grossista && doc.righe.length > 0 && righeOk.length === doc.righe.length;
-    if (doc.tipo === "conferma" && completa) {
+    const dataBozza = bozzaAperta ? bozzaAperta.data.split("-").reverse().join("/") : null;
+    if (bozzaAperta && !completa && mandante) {
+      // Conferma della bozza ma con righe da verificare: il documento va sulla mandante (e sul
+      // cliente) e si completa la bozza a mano. Nessuna seconda bozza.
+      const problemiConf = [...new Set(esiti.flatMap((e) => e.problemi))];
+      if (!doc.righe.length) problemiConf.push("righe non leggibili nel documento");
+      const chiave = `conferma-bozza:${bozzaAperta.bozza_id}:${a.sha256}`;
+      const motivo = `${tipoDoc} della bozza d'ordine del ${dataBozza}: ${problemiConf.join(" · ")}. Completa la bozza con i dati del documento.`;
+      azioni.push({
+        chiave,
+        tipo: "documento",
+        titolo: `${tipoDoc} ${doc.numero ?? ""} ${nomeM}${nomeG ? ` → ${nomeG}` : ""}: per la bozza del ${dataBozza}`.replace(/\s+/g, " "),
+        dove: "Ordini → Bozze",
+        daVerificare: motivo,
+        correggibile: ["ordine", "mandante", "cliente"],
+        soloCoda: false,
+        allegato: d.indice,
+        crm: {
+          ...base,
+          chiave,
+          tipo: "documento",
+          da_verificare: motivo,
+          motivo: { ...base.motivo, bozza: bozzaAperta.bozza_id, problemi: problemiConf },
+          documento: documentoCrm(a, { tipo: "conferma_ordine", categoria: "Ordini e proforme", entita: "azienda", entita_id: mandante.voce.id, customer_id: grossista?.voce.id ?? null, numero_documento: doc.numero, data_documento: doc.data, titolo: `${tipoDoc} ${doc.numero ?? ""} ${nomeM}`.trim(), riepilogo: motivo.slice(0, 400), da_verificare: true }),
+          notifica: { evento: `agente_email:verifica:${chiave}`, titolo: `${tipoDoc} da verificare · ${nomeG ?? nomeM}`, testo: motivo.slice(0, 180), link: `/ordini?bozza=${bozzaAperta.bozza_id}` },
+        },
+      });
+      return;
+    }
+    if ((doc.tipo === "conferma" || bozzaAperta) && completa) {
       const chiave = `ordine-da-conferma:${mandante!.voce.id}:${doc.numero ? normalizza(doc.numero).replace(/ /g, "") : a.sha256}`;
       const ordineId = idDa(chiave);
       const totale = totaleRighe(righeOk);
@@ -584,7 +664,7 @@ export async function pianifica(msg: Messaggio, ctx: Contesto, crm: CrmLettura, 
       azioni.push({
         chiave,
         tipo: "ordine",
-        titolo: `Nuovo ordine dalla conferma ${doc.numero ?? ""}: ${nomeM} → ${nomeG}, ${righeOk.length} righe, ${euro(totale)}`.replace(/\s+/g, " "),
+        titolo: `Nuovo ordine dalla ${tipoDoc.toLowerCase()} ${doc.numero ?? ""}: ${nomeM} → ${nomeG}, ${righeOk.length} righe, ${euro(totale)}${bozzaAperta ? ` (sostituisce la bozza del ${dataBozza})` : ""}`.replace(/\s+/g, " "),
         dove: "Ordini",
         daVerificare: null,
         correggibile: [],
@@ -594,11 +674,15 @@ export async function pianifica(msg: Messaggio, ctx: Contesto, crm: CrmLettura, 
           ...base,
           chiave,
           tipo: "ordine",
-          motivo: { ...base.motivo, origine: "conferma senza ordine precedente in AMG", numero_documento: doc.numero },
+          motivo: { ...base.motivo, origine: bozzaAperta ? `${tipoDoc.toLowerCase()} della bozza nata dalla mail dell'ordine` : "conferma senza ordine precedente in AMG", numero_documento: doc.numero },
+          ...(bozzaAperta ? { chiudi_bozza: bozzaAperta.bozza_id } : {}),
           documento: documentoCrm(a, { tipo: "conferma_ordine", categoria: "Ordini e proforme", entita: "ordine", entita_id: ordineId, numero_documento: doc.numero, data_documento: doc.data, titolo: `Conferma ${doc.numero ?? ""} ${nomeM}`.trim() }),
           ordine: { id: ordineId, data_ordine: dataDoc, data_consegna_prevista: doc.consegna, note: `Da conferma email${doc.numero ? ` ${nomeM} n. ${doc.numero}` : ""}`, righe: righeOrdine },
           conferma: { id: idDa(`${chiave}:conferma`), nome_sorgente: a.nome, esito, score: esito.score, righe_ok: esito.righe_ok, righe_diff: esito.righe_diff, righe_mancanti: esito.righe_mancanti, righe_extra: esito.righe_extra, note: "Ordine creato dalla conferma ricevuta per email." },
-          notifica: { titolo: `Ordine da conferma email · ${nomeG} · ${nomeM}`, testo: `${righeOk.length} righe, ${euro(totale)}. Conferma allegata.` },
+          notifica: {
+            titolo: `Ordine da ${tipoDoc.toLowerCase()} email · ${nomeG} · ${nomeM}`,
+            testo: `${righeOk.length} righe, ${euro(totale)}. ${tipoDoc} allegata.${bozzaAperta ? ` La bozza del ${dataBozza} si chiude (se l'avevi modificata resta: controllala).` : ""}`,
+          },
         },
       });
       return;
@@ -663,7 +747,9 @@ export async function pianifica(msg: Messaggio, ctx: Contesto, crm: CrmLettura, 
 
   // Ordine scritto nel corpo della mail (senza allegato).
   if (segnali.includes("ordine") && !docs.some((d) => usati.has(d.indice))) {
-    const righe = leggiRighe(testoAnalisi.split("\n").map((l) => l.split(/\t|\s{2,}|;|\|/).map((t, i) => ({ x: i, fine: i + 1, testo: t.trim() })).filter((c) => c.testo)));
+    const tabella = leggiRighe(testoAnalisi.split("\n").map((l) => l.split(/\t|\s{2,}|;|\|/).map((t, i) => ({ x: i, fine: i + 1, testo: t.trim() })).filter((c) => c.testo)));
+    // Senza tabella: elenco puntato "5 confezioni di Tonica Mediterranea".
+    const righe = tabella.length ? tabella : righeDaElenco(testoAnalisi);
     if (righe.length) await trattaOrdine(null, { ...leggiDocumento(testoAnalisi, [], riferimento), righe }, null);
   }
 
@@ -769,6 +855,54 @@ export async function pianifica(msg: Messaggio, ctx: Contesto, crm: CrmLettura, 
     }
   }
 
+  // ── Conferma a parole nella conversazione dell'ordine (nessun documento) ──
+  // Non ci sono righe da confrontare: nessuna conferma salvata sull'ordine, solo un avviso
+  // collegato all'ordine (o alla bozza) giusto, con la frase della mandante.
+  if (segnali.includes("conferma") && fili.length && !azioni.some((x) => ["ordine", "bozza_ordine", "conferma"].includes(x.tipo)) && !docs.some((d) => usati.has(d.indice))) {
+    let ordine: OrdineCrm | null = null;
+    let bozza: Filo | null = null;
+    for (const f of fili) {
+      const id = f.ordine_id
+        ?? (await crm.ordini({ azienda: f.azienda_id, cliente: f.cliente_id, dal: aggiungiGiorni(f.data, -60), al: aggiungiGiorni(f.data, 60), codice: null })).find((o) => o.fonti.includes(f.chiave))?.id
+        ?? null;
+      ordine = id ? (await crm.ordini({ azienda: null, cliente: null, dal: null, al: null, codice: null, id })).find((x) => x.id === id) ?? null : null;
+      if (ordine) break;
+      if (f.tipo === "bozza_ordine" && f.bozza_id && !bozza) bozza = f;
+    }
+    if (ordine || bozza) {
+      const frasiConf = testoAnalisi.split(/(?<=[.!?])\s+|\n+/).map((s) => s.trim()).filter((s) => /conferm|consegn|spedi|evas/i.test(s) && s.length < 300).slice(0, 2);
+      const citazione = frasiConf.map((s) => `«${s}»`).join(" ");
+      const dataBozza = bozza ? bozza.data.split("-").reverse().join("/") : null;
+      const chiave = `conferma-testo:${ordine?.id ?? bozza!.bozza_id}:${breve(msg.messageId || msg.oggetto + msg.ricevuta.toISOString())}`;
+      const titolo = ordine
+        ? `Conferma per email dell'ordine ${ordine.codice ?? ""}: ${nomeM} → ${nomeG ?? "cliente"}`
+        : `Conferma per email della bozza del ${dataBozza}: ${nomeM} → ${nomeG ?? "cliente"}`;
+      azioni.push({
+        chiave,
+        tipo: "conferma",
+        titolo: titolo.replace(/\s+/g, " "),
+        dove: ordine ? "Ordini" : "Ordini → Bozze",
+        daVerificare: ordine ? null : "La mandante ha confermato: salva la bozza come ordine",
+        correggibile: ["ordine", "mandante", "cliente", "categoria"],
+        soloCoda: false,
+        allegato: null,
+        crm: {
+          ...base,
+          chiave,
+          tipo: "conferma",
+          da_verificare: ordine ? null : "Conferma a parole: bozza ancora da salvare come ordine",
+          motivo: { ...base.motivo, origine: "conferma scritta nel testo della mail, stessa conversazione dell'ordine", ordine: ordine?.id ?? null, bozza: bozza?.bozza_id ?? null, frasi: frasiConf },
+          notifica: {
+            evento: `agente_email:${chiave}`,
+            titolo: `${nomeM} ha confermato · ${ordine?.codice ?? nomeG ?? "ordine"}`,
+            testo: (citazione || "Conferma ricevuta per email, senza documento allegato.").slice(0, 180),
+            link: ordine ? `/ordini?ordine=${ordine.id}` : `/ordini?bozza=${bozza!.bozza_id}`,
+          },
+        },
+      });
+    }
+  }
+
   // ── Promemoria, richieste e attività ──────────────────────────────────────
   const attivita = segnali.find((s) => s === "campionatura" || s === "ritiro" || s === "prezzo_disponibilita");
   const sollecito = segnali.includes("sollecito");
@@ -780,18 +914,23 @@ export async function pianifica(msg: Messaggio, ctx: Contesto, crm: CrmLettura, 
       const { istante, senzaScadenza } = momentoRichiamo(scad, msg.ricevuta, opz.preferenze);
       const label = attivita === "campionatura" ? "Campionatura" : attivita === "ritiro" ? "Ritiro merce" : attivita === "prezzo_disponibilita" ? "Richiesta prezzo/disponibilità" : sollecito ? "Sollecito di pagamento" : segnali.includes("listino") ? "Riscontro sul listino" : "Richiesta";
       const daMandante = mandante && candMandanti[0]?.motivi.some((m) => /mittente|dominio/.test(m));
-      const toccaA = /\b(vi|ti) (mandiamo|inviamo|faremo avere|spediamo)\b|\binvieremo\b|\bspediremo\b/.test(senzaAccenti(testoAnalisi.toLowerCase())) && !segnali.includes("richiesta") ? (daMandante ? "mandante" : "grossista") : "agente";
+      // Richiesta fatta DALL'agente (es. "mi confermate la consegna?" scritto alla mandante): si attende la risposta.
+      const toccaA = scrittoDaAgente
+        ? (mandante ? "mandante" : "grossista")
+        : /\b(vi|ti) (mandiamo|inviamo|faremo avere|spediamo)\b|\binvieremo\b|\bspediremo\b/.test(senzaAccenti(testoAnalisi.toLowerCase())) && !segnali.includes("richiesta") ? (daMandante ? "mandante" : "grossista") : "agente";
       const imp = sollecito ? /(?:importo|di|per)\s*(?:€|eur)?\s*([\d.]+,\d{2})\s*(?:€|eur)?/i.exec(testoAnalisi) : null;
       const fatt = sollecito ? /fattur\w*\s*(?:n\.?|nr\.?|numero|n°)\s*([A-Z0-9/-]+)/i.exec(testoAnalisi) : null;
       const chi = analisi.mittenteEffettivo ?? mittente;
       const scadenzaCrm = fatt ? (await crm.scadenze(fatt[1]))[0] ?? null : null;
-      const titolo = `${label}${nomeG ? ` · ${nomeG}` : ""}${toccaA === "agente" ? ` — rispondere a ${mandante ? nomeM : chi}` : ""}`;
+      const titolo = scrittoDaAgente
+        ? `Risposta attesa da ${mandante ? nomeM : (inoltro?.destinatari[0] ?? "destinatario")}${nomeG ? ` · ${nomeG}` : ""}`
+        : `${label}${nomeG ? ` · ${nomeG}` : ""}${toccaA === "agente" ? ` — rispondere a ${mandante ? nomeM : chi}` : ""}`;
       const descr = [
         frasi.length ? frasi.map((f) => `«${f.slice(0, 220)}»`).join("\n") : null,
         fatt ? `Fattura n. ${fatt[1]}${imp ? ` · ${imp[1]} €` : ""}` : null,
         `Da: ${chi}${analisi.inoltratoDa ? ` (inoltrata da ${analisi.inoltratoDa})` : ""} · ${msg.oggetto}`.slice(0, 300),
         scad.tipo !== "nessuna" ? etichettaScadenza(scad) : null,
-        toccaA === "mandante" ? "Tocca alla mandante: segui l'esito." : toccaA === "grossista" ? "Tocca al grossista rispondere." : null,
+        scrittoDaAgente ? "Hai scritto tu: segui la risposta." : toccaA === "mandante" ? "Tocca alla mandante: segui l'esito." : toccaA === "grossista" ? "Tocca al grossista rispondere." : null,
       ].filter(Boolean).join("\n");
       const chiave = `promemoria:${mandante?.voce.id ?? chi}:${breve(normalizza(frasi.join(" ") || testoAnalisi.slice(0, 500)) + "|" + (inoltro?.data ? (leggiData(inoltro.data, oggi) ?? inoltro.data) : oggi))}`;
       const promId = idDa(chiave);

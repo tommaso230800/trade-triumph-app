@@ -29,7 +29,7 @@ export type EsitoRiga = {
   candidati: { id: string; nome: string; codice: string | null }[];
 };
 
-const STOP = new Set(["da", "di", "del", "della", "in", "con", "e", "x", "per", "il", "la", "lo", "le", "gli", "i", "ct", "pz", "cartone", "cartoni", "conf", "confezione", "bottiglia", "bt"]);
+const STOP = new Set(["da", "di", "del", "della", "dei", "delle", "al", "allo", "alla", "ai", "agli", "alle", "in", "con", "e", "x", "per", "il", "la", "lo", "le", "gli", "i", "ct", "pz", "cartone", "cartoni", "conf", "confezione", "bottiglia", "bt"]);
 
 function token(s: string): string[] {
   // "27,5 cl" → "27p5cl": il formato resta un'unica parola anche dopo la normalizzazione.
@@ -44,22 +44,45 @@ function codiceNorm(s: string | null | undefined) {
   return (s ?? "").toUpperCase().replace(/[^A-Z0-9]/g, "").replace(/^0+/, "");
 }
 
-function similarita(a: string, b: string): number {
+/** Stessa parola, o quasi ("botanica"/"botanical", "tonica"/"toniche" no: solo una lettera in più alla fine). */
+function ugualeParola(a: string, b: string): boolean {
+  if (a === b) return true;
+  const [corta, lunga] = a.length <= b.length ? [a, b] : [b, a];
+  return corta.length >= 5 && lunga.length - corta.length === 1 && lunga.startsWith(corta) && !FORMATO.test(a) && !FORMATO.test(b);
+}
+
+/**
+ * Somiglianza tra descrizione e prodotto: le parole rare nel catalogo pesano di
+ * più ("Mediterranea" distingue, "Tonica" no). Senza pesi: tutte uguali.
+ */
+function similarita(a: string, b: string, peso: (w: string) => number = () => 1): number {
   const ta = new Set(token(a));
   const tb = new Set(token(b));
   if (!ta.size || !tb.size) return 0;
   let comuni = 0;
-  for (const w of ta) if (tb.has(w)) comuni++;
+  for (const w of ta) if ([...tb].some((x) => ugualeParola(w, x))) comuni += peso(w);
+  const totale = (s: Set<string>) => [...s].reduce((t, w) => t + peso(w), 0);
+  const quota = comuni / Math.max(totale(ta), totale(tb));
   // Formati diversi (33cl vs 50cl, 1l vs 0.5l) separano due referenze della stessa linea.
   const formati = (s: Set<string>) => [...s].filter((w) => FORMATO.test(w));
   const fa = formati(ta);
   const fb = formati(tb);
-  if (fa.length && fb.length && !fa.some((f) => fb.includes(f))) return 0.2 * (comuni / Math.max(ta.size, tb.size));
-  return comuni / Math.max(ta.size, tb.size);
+  if (fa.length && fb.length && !fa.some((f) => fb.includes(f))) return 0.2 * quota;
+  return quota;
+}
+
+/** Peso di una parola: log(1 + prodotti / prodotti che la contengono). */
+function pesiCatalogo(catalogo: Prodotto[]): (w: string) => number {
+  const df = new Map<string, number>();
+  for (const p of catalogo) for (const w of new Set(token(`${p.nome} ${p.formato ?? ""}`))) df.set(w, (df.get(w) ?? 0) + 1);
+  const n = Math.max(1, catalogo.length);
+  return (w) => Math.log(1 + n / (df.get(w) ?? 1));
 }
 
 const CONFEZIONE = new Set(["vetro", "pet", "lattina", "latta", "can", "vap", "var", "vuoto", "brick", "tetra", "fusto", "keg", "bag", "box", "plastica", "magnum"]);
-const distintivo = (w: string) => FORMATO.test(w) || CONFEZIONE.has(w);
+/** Varianti di linea (es. Antica Ricetta "ARS", "BIO", "ZERO"): se il documento non le scrive, il prodotto è ambiguo. */
+const VARIANTE = new Set(["ars", "bio", "zero", "light", "classica", "classico", "dry"]);
+const distintivo = (w: string) => FORMATO.test(w) || CONFEZIONE.has(w) || VARIANTE.has(w) || /^\d+$/.test(w);
 const base = (s: string) => token(s).filter((w) => !distintivo(w)).sort().join(" ");
 
 /**
@@ -85,17 +108,18 @@ export function trovaProdotto(doc: RigaDoc, catalogo: Prodotto[]): { prodotto: P
     if (perCodice.length === 1) return { prodotto: perCodice[0], candidati: perCodice, motivo: null };
     if (perCodice.length > 1) return { prodotto: null, candidati: perCodice, motivo: `Codice ${doc.codice} corrisponde a ${perCodice.length} referenze` };
   }
+  const peso = pesiCatalogo(catalogo);
   const punteggi = catalogo
-    .map((p) => ({ p, s: Math.max(similarita(doc.descrizione, p.nome), similarita(doc.descrizione, `${p.nome} ${p.formato ?? ""}`)) }))
+    .map((p) => ({ p, s: Math.max(similarita(doc.descrizione, p.nome, peso), similarita(doc.descrizione, `${p.nome} ${p.formato ?? ""}`, peso)) }))
     .filter((x) => x.s >= 0.5)
     .sort((a, b) => b.s - a.s);
   if (!punteggi.length) return { prodotto: null, candidati: [], motivo: `"${doc.descrizione}" non è nel catalogo della mandante` };
   if (punteggi.length > 1 && punteggi[1].s >= punteggi[0].s - 0.12) {
-    return { prodotto: null, candidati: punteggi.slice(0, 4).map((x) => x.p), motivo: `"${doc.descrizione}" corrisponde a più referenze` };
+    return { prodotto: null, candidati: punteggi.slice(0, 4).map((x) => x.p), motivo: `"${doc.descrizione}" corrisponde a più referenze: ${punteggi.slice(0, 4).map((x) => x.p.nome.trim()).join(", ")}` };
   }
   const linea = stessaLinea(doc, punteggi[0].p, catalogo);
   if (linea.length > 1) {
-    return { prodotto: null, candidati: linea.slice(0, 4), motivo: `"${doc.descrizione}" corrisponde a più referenze (formato non indicato)` };
+    return { prodotto: null, candidati: linea.slice(0, 4), motivo: `"${doc.descrizione}" corrisponde a più referenze (formato o linea non indicati): ${linea.slice(0, 4).map((x) => x.nome.trim()).join(", ")}` };
   }
   return { prodotto: punteggi[0].p, candidati: [punteggi[0].p], motivo: null };
 }
@@ -140,7 +164,9 @@ export function rigaAmg(doc: RigaDoc, catalogo: Prodotto[]): EsitoRiga {
   if (doc.quantita == null || doc.quantita <= 0) problemi.push(`${p.nome}: quantità non leggibile`);
   if (!doc.unita) problemi.push(`${p.nome}: quantità senza unità (cartoni o pezzi?)`);
   const listino = p.prezzo_vendita ?? p.prezzo_listino ?? null;
-  const prezzo = prezzoAlPezzo(doc, ppc, listino);
+  // Prezzo non scritto (es. ordine nel testo della mail): resta da inserire nella bozza. Il listino del
+  // catalogo non si propone: non sempre è al pezzo, e un prezzo sbagliato sembrerebbe un dato vero.
+  const prezzo = doc.prezzo == null && !doc.omaggio ? { prezzo: null, motivo: "prezzo non scritto, da inserire" } : prezzoAlPezzo(doc, ppc, listino);
   if (prezzo.motivo) problemi.push(`${p.nome}: ${prezzo.motivo}`);
   const q = doc.quantita ?? 0;
   let cartoni = 0;

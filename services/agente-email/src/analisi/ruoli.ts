@@ -22,10 +22,13 @@ export function nomeChiave(nome: string): string {
   return normalizza(nome).replace(SUFFISSI, " ").replace(/\s+/g, " ").trim();
 }
 
+/** Nomi segnaposto in anagrafica ("Cliente", "Privato"…): parole comuni, non identificano nessuno. */
+const NOMI_GENERICI = new Set(["cliente", "clienti", "cliente generico", "privato", "privati", "vari", "varie", "diversi", "bar", "ristorante", "negozio", "azienda", "prova", "test"]);
+
 /** Il nome compare come parola intera (o sequenza di parole) nel testo normalizzato. */
 function compare(testoNorm: string, nome: string): boolean {
   const k = nomeChiave(nome);
-  if (k.length < 4) return false;
+  if (k.length < 4 || NOMI_GENERICI.has(k)) return false;
   return new RegExp(`(^| )${k.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}( |$)`).test(testoNorm);
 }
 
@@ -49,7 +52,28 @@ export type Indizi = {
   testi: string[];
   /** Testo del documento allegato principale, se c'è (più affidabile per il grossista). */
   documento: string | null;
+  /** Destinatari del messaggio originale quando l'ha scritto l'agente (es. ordine inviato alla mandante e poi inoltrato). */
+  destinatari?: string[];
 };
+
+/** "polara.it" → "polara": il nome a dominio, se è una parola del nome dell'azienda. */
+function etichettaDominio(dom: string | null): string | null {
+  if (!dom || DOMINI_GENERICI.has(dom)) return null;
+  const parti = dom.split(".");
+  const e = parti.length >= 2 ? parti[parti.length - 2] : null;
+  return e && e.length >= 4 ? e : null;
+}
+
+const FORMA_GIURIDICA = /\b(s ?n ?c|s ?r ?l ?s?|s ?p ?a|s ?a ?s|s ?c ?a ?r ?l|soc coop|societa)\b/;
+
+/** Nome commerciale prima della forma giuridica: "I DUE MASTRI S.N.C. DI …" → "i due mastri". */
+export function nomeBreve(nome: string): string | null {
+  const n = normalizza(nome);
+  const m = FORMA_GIURIDICA.exec(n);
+  if (!m || m.index === 0) return null;
+  const breve = n.slice(0, m.index).trim();
+  return breve.replace(/\s+/g, "").length >= 6 && breve !== nomeChiave(nome) ? breve : null;
+}
 
 export function trovaMandanti(ctx: Contesto, ind: Indizi): Candidato<Azienda>[] {
   const dom = dominio(ind.mittenteEmail);
@@ -60,12 +84,26 @@ export function trovaMandanti(ctx: Contesto, ind: Indizi): Candidato<Azienda>[] 
     let p = 0;
     const motivi: string[] = [];
     const indirizzi = [a.email, ...a.contatti].filter(Boolean).map((e) => (e as string).toLowerCase());
+    const parole = new Set([a.nome, ...a.alias].filter(Boolean).flatMap((n) => nomeChiave(n as string).split(" ")));
+    const destinatari = (ind.destinatari ?? []).map((e) => e.toLowerCase());
     if (ind.mittenteEmail && indirizzi.includes(ind.mittenteEmail.toLowerCase())) {
       p += 60;
       motivi.push("mittente tra i contatti della mandante");
     } else if (dom && !DOMINI_GENERICI.has(dom) && indirizzi.some((e) => dominio(e) === dom)) {
       p += 50;
       motivi.push(`dominio ${dom} della mandante`);
+    } else if (etichettaDominio(dom) && parole.has(etichettaDominio(dom)!)) {
+      p += 45;
+      motivi.push(`dominio ${dom} col nome della mandante`);
+    } else if (destinatari.some((e) => indirizzi.includes(e))) {
+      p += 50;
+      motivi.push("scritta a un contatto della mandante");
+    } else {
+      const d = destinatari.map(dominio).find((x) => x && !DOMINI_GENERICI.has(x) && (indirizzi.some((e) => dominio(e) === x) || parole.has(etichettaDominio(x) ?? "")));
+      if (d) {
+        p += 45;
+        motivi.push(`scritta al dominio ${d} della mandante`);
+      }
     }
     if (piva(a.partita_iva) && pive.has(piva(a.partita_iva)!)) {
       p += 40;
@@ -98,7 +136,8 @@ export function trovaGrossisti(ctx: Contesto, ind: Indizi, mandanteId: string | 
       p += 60;
       motivi.push("partita IVA del cliente");
     }
-    const nomi = [c.nome, c.ragione_sociale, ...c.alias.filter((a) => !a.azienda_id || a.azienda_id === mandanteId).map((a) => a.nome)].filter(Boolean) as string[];
+    const nomiPieni = [c.nome, c.ragione_sociale, ...c.alias.filter((a) => !a.azienda_id || a.azienda_id === mandanteId).map((a) => a.nome)].filter(Boolean) as string[];
+    const nomi = [...nomiPieni, ...nomiPieni.map(nomeBreve).filter((n): n is string => !!n)];
     if (testoDoc && nomi.some((n) => compare(testoDoc, n))) {
       p += 40;
       motivi.push("nome del cliente nel documento");

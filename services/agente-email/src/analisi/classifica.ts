@@ -65,13 +65,16 @@ export function classifica(input: InputClassifica): Classificazione {
   const intest = Object.fromEntries(Object.entries(input.intestazioni).map(([k, v]) => [k.toLowerCase(), String(v)]));
   const massiva = !!intest["list-unsubscribe"] || /bulk|list/.test(intest["precedence"] ?? "") || /\b(newsletter|unsubscribe|disiscriviti|annulla l.iscrizione|cancella l.iscrizione)\b/.test(corpo);
 
+  // "Attendo conferma ordine" è una richiesta di conferma, non una conferma ricevuta.
+  const senzaAttesa = (x: string) => x.replace(/\b(attendo|attendiamo|aspetto|aspettiamo|in attesa (di|della)|richiedo|richiediamo|inviateci|inviatemi|mandateci|mandatemi|vi chiedo|vi chiediamo|chiedo|serve) (la |una |vs\.? |vostra |cortese |gentile )*conferma\s+(d[' ]?)?ordine/g, " ");
   // Documenti e richieste commerciali (solo testo nuovo, oggetto e allegati).
-  if (/conferma\s+d[' ]?ordine|conferma\s+ordine|order confirmation|confermiamo (il |l[' ])?(vs\.? |vostro |tuo )?ordine|abbiamo (ricevuto e )?(preso in carico|confermato) (il |l[' ])?(vs\.? |vostro |tuo )?ordine/.test(tutto)) segnali.add("conferma");
+  if (/conferma\s+d[' ]?ordine|conferma\s+ordine|order confirmation|confermiamo (il |l[' ])?(vs\.? |vostro |tuo )?ordine|abbiamo (ricevuto e )?(preso in carico|confermato) (il |l[' ])?(vs\.? |vostro |tuo )?ordine/.test(senzaAttesa(tutto))) segnali.add("conferma");
   if (/pro-?\s?forma/.test(tutto)) segnali.add("proforma");
   if (
     !segnali.has("conferma") &&
     !segnali.has("proforma") &&
-    (/\b(nuovo ordine|ordine n|ordine nr|ordine del|vi (invio|inviamo|trasmetto|trasmettiamo|giro|giriamo) (l[' ])?ordine|in allegato (l[' ])?ordine|ordinativo|ordine (cliente|da|per)|ordine\s*[:#])/.test(`${ogg}\n${corpo}`) ||
+    (/\b(nuovo ordine|ordine n|ordine nr|ordine del|vi (invio|inviamo|trasmetto|trasmettiamo|giro|giriamo) (l[' ]|il |il seguente |questo |un )?(nuovo )?ordine|in allegato (l[' ])?ordine|ordinativo|ordine (cliente|da|per)|ordine\s*[:#])/.test(`${ogg}\n${corpo}`) ||
+      /^((r|re|i|fw|fwd|tr)\s*:\s*)*ordine\b/.test(ogg) ||
       /(^|\n)\s*ordine(\s+d[' ]?acquisto)?\s*(n\.|nr|numero|n°)/.test(testoAllegati) ||
       /\bordine\b/.test(nomiAllegati))
   )

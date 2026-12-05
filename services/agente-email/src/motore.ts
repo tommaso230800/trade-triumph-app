@@ -13,7 +13,8 @@ import { config, type ConfigCasella } from "./config.ts";
 import { Crm } from "./crm.ts";
 import { impostazioni, salvaFile, sql, leggiFile, type Impostazioni } from "./db.ts";
 import { leggiMessaggio } from "./analisi/mime.ts";
-import { pianifica, type Analisi, type Correzioni } from "./analisi/piano.ts";
+import { pianifica, type Analisi, type Correzioni, type CrmLettura, type Filo } from "./analisi/piano.ts";
+import { stessoFilo } from "./analisi/testo.ts";
 import { descriviErroreImap, leggiNuovi } from "./sorgenti/imap.ts";
 import type { Contesto, Messaggio } from "./tipi.ts";
 
@@ -126,9 +127,31 @@ export async function ambiente(): Promise<Ambiente | null> {
   return { imp, crm, ctx: await crm.contesto() };
 }
 
+/** Ordini e bozze che il bot ha già creato (non in prova), da mail della stessa conversazione. */
+async function filiLocali(oggetto: string): Promise<Filo[]> {
+  const righe = await sql<{ chiave: string; tipo: "ordine" | "bozza_ordine"; oggetto: string | null; ordine_id: string | null; bozza_id: string | null; azienda_id: string | null; cliente_id: string | null; data: string | null; ricevuta: Date }[]>`
+    select a.chiave, a.tipo, m.oggetto,
+      coalesce(a.risultato->>'ordine_id', a.payload->'ordine'->>'id') as ordine_id,
+      coalesce(a.risultato->>'bozza_id', a.payload->'bozza'->>'id') as bozza_id,
+      a.payload->>'azienda_id' as azienda_id, a.payload->>'cliente_id' as cliente_id,
+      coalesce(a.payload->'ordine'->>'data_ordine', a.payload->'bozza'->'payload'->'formData'->>'data_ordine') as data, m.ricevuta
+    from agente.azioni a join agente.messaggi m on m.id = a.messaggio_id
+    where a.stato = 'applicata' and a.tipo in ('ordine','bozza_ordine') and a.lotto is null
+      and m.ricevuta > now() - interval '180 days'
+    order by m.ricevuta desc limit 500`;
+  return righe
+    .filter((r) => r.oggetto && stessoFilo(r.oggetto, oggetto))
+    .map((r) => ({ chiave: r.chiave, tipo: r.tipo, oggetto: r.oggetto!, ordine_id: r.ordine_id, bozza_id: r.bozza_id, azienda_id: r.azienda_id, cliente_id: r.cliente_id, data: r.data ?? r.ricevuta.toISOString().slice(0, 10) }));
+}
+
+/** Letture per la pianificazione: CRM + memoria locale delle conversazioni. */
+export function lettura(amb: Ambiente): CrmLettura {
+  return { ordini: (f) => amb.crm.ordini(f), scadenze: (n) => amb.crm.scadenze(n), fili: filiLocali };
+}
+
 export async function analizzaGrezzo(raw: Buffer, ricevuta: Date, amb: Ambiente, lotto: string | null, correzioni: Correzioni = {}): Promise<{ msg: Messaggio; analisi: Analisi }> {
   const msg = await leggiMessaggio(raw, ricevuta);
-  const analisi = await pianifica(msg, amb.ctx, amb.crm, {
+  const analisi = await pianifica(msg, amb.ctx, lettura(amb), {
     caselle: config.caselle.map((c) => c.indirizzo),
     preferenze: { ora: amb.imp.ora_richiamo, anticipoGiorni: amb.imp.anticipo_giorni },
     lotto,
@@ -201,6 +224,12 @@ export async function applicaAzioni(crm: Crm, messaggioId?: bigint, soloProva = 
   for (const a of azioni) {
     try {
       const risultato = await crm.applica(a.payload);
+      // Ordine nato dalla conferma di una bozza da email: la bozza si chiude (se non l'hai modificata).
+      const bozza = typeof a.payload.chiudi_bozza === "string" ? a.payload.chiudi_bozza : null;
+      if (bozza && typeof risultato.ordine_id === "string") {
+        risultato.bozza_chiusa = await crm.chiudiBozza(bozza, risultato.ordine_id).catch((e) => `errore: ${(e as Error).message.slice(0, 120)}`);
+        if (risultato.bozza_chiusa !== "chiusa") log("bozza", bozza, risultato.bozza_chiusa);
+      }
       if (guasti.fermaDopoApplica) {
         log("riavvio simulato: arresto dopo la scrittura nel CRM e prima della registrazione locale", a.chiave);
         process.exit(75);
