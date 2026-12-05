@@ -6443,6 +6443,10 @@ export type Database = {
         Returns: string
       }
       agente_email_titolare: { Args: { p_token: string }; Returns: string }
+      agente_email_verifica_ordine: {
+        Args: { p_ordine: string; p_token: string }
+        Returns: string
+      }
       assign_fiscal_mandates: {
         Args: {
           p_agency_type?: string

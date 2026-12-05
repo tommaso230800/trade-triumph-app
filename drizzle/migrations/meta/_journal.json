@@ -337,6 +337,13 @@
       "when": 1796500000007,
       "tag": "0047_agente_email_verifica_ordine",
       "breakpoints": true
+    },
+    {
+      "idx": 48,
+      "version": "7",
+      "when": 1796500000008,
+      "tag": "0048_applica_agente_email_verifica_ordine",
+      "breakpoints": true
     }
   ]
 }
