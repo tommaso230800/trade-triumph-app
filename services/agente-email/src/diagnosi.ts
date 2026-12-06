@@ -56,7 +56,8 @@ export async function diagnosi(cerca: string, giorni = 3) {
     for (const a of msg.allegati) {
       log(`allegato ${m.id}`, { nome: a.nome, mime: a.mime, dimensione: a.dimensione, leggibile: a.leggibile, motivo: a.motivoIlleggibile, righe: a.righe.length });
       log(`allegato ${m.id} testo`, a.testo.slice(0, 6000));
-      log(`allegato ${m.id} righe`, a.righe.slice(0, 60).map((r) => r.map((c) => c.testo)));
+      // Tutte le righe con la posizione delle celle (x-fine), per ricostruire le colonne della tabella.
+      for (let i = 0; i < a.righe.length; i += 50) log(`allegato ${m.id} righe ${i}`, a.righe.slice(i, i + 50).map((r) => r.map((c) => `${Math.round(c.x)}-${Math.round(c.fine)}|${c.testo}`)));
     }
   }
   log("fine", "ok");
