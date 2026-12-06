@@ -61,17 +61,17 @@ function tipoColonna(t: string): { col: Colonna; unita: Unita | null } | null {
   if (/^(cod(ice)?|cod\. ?art|art(icolo)?\.? ?cod|sku|ean|rif\.? ?art)\b/.test(s) && !/descr/.test(s)) return { col: "codice", unita: null };
   if (/descr|prodotto|articolo|denominazione/.test(s)) return { col: "descrizione", unita: null };
   if (/^(pz|pezzi)\s*(x|per)\s*(ct|cart|collo)|conf\.?|confezione|pz\/ct|pezzi per/.test(s)) return { col: "ppc", unita: null };
-  if (/prezzo|€|eur|listino|netto unit/.test(s) && !/totale|importo/.test(s)) {
+  if (/prezzo|€|eur|listino|netto unit|\bprice\b/.test(s) && !/totale|importo/.test(s)) {
     const u = /(cart|\bct\b|collo|colli|crt)/.test(s) ? "cartoni" : /(\bpz\b|pezz|bott|unita|lattina|unit\. ?pz)/.test(s) ? "pezzi" : null;
     return { col: "prezzo", unita: u };
   }
   if (/sconto|^sc\.?\b|sc\.? ?%|^sc\d/.test(s)) return { col: "sconto", unita: null };
-  if (/importo|totale|valore|imponibile riga/.test(s)) return { col: "importo", unita: null };
+  if (/importo|totale|valore|imponibile riga|\bamount\b/.test(s)) return { col: "importo", unita: null };
   if (/omaggio|^om\.?$|sconto merce|gratuit/.test(s)) return { col: "omaggio", unita: null };
   if (/^u\.? ?m\.?$|unita di misura/.test(s)) return { col: "um", unita: null };
   if (/^(cartoni|ct|colli|crt|cart\.)\b/.test(s)) return { col: "quantita", unita: "cartoni" };
   if (/^(pezzi|pz|bottiglie|bt|lattine)\b/.test(s)) return { col: "quantita", unita: "pezzi" };
-  if (/q\.? ?ta|quantita|^qta|^q\.?$|ordinat|confermat|n\. ?colli/.test(s)) {
+  if (/q\.? ?ta|quantita|quantity|\bqty\b|^qta|^q\.?$|ordinat|confermat|n\. ?colli/.test(s)) {
     const u = /(cart|\bct\b|colli)/.test(s) ? "cartoni" : /(pz|pezz)/.test(s) ? "pezzi" : null;
     return { col: "quantita", unita: u };
   }
@@ -111,7 +111,7 @@ const FINE_TABELLA = /^(totale|imponibile|iva\b|totale documento|totale merce|ne
 
 function unitaDaTesto(s: string): Unita | null {
   const t = senzaAccenti(s.toLowerCase());
-  if (/\b(ct|cart|cartoni|cartone|colli|collo|crt)\b/.test(t)) return "cartoni";
+  if (/\b(ct|cart|cartoni|cartone|colli|collo|crt|sc|scatola|scatole)\b/.test(t)) return "cartoni";
   if (/\b(pz|pezzi|pezzo|bt|bott|bottiglie|lattine|nr)\b/.test(t)) return "pezzi";
   return null;
 }
@@ -130,8 +130,14 @@ function rigaDaCelle(celle: Cella[], colonne: Intestazione[]): RigaDoc | null {
     if (!k) continue;
     v[k.col] = v[k.col] ? `${v[k.col]} ${c.testo}` : c.testo;
   }
-  const descrizione = (v.descrizione ?? "").trim();
-  const codice = v.codice?.trim() || null;
+  let descrizione = (v.descrizione ?? "").trim();
+  let codice = v.codice?.trim() || null;
+  // "P0861608/ SK 1000ml brik ACE": codice articolo scritto davanti alla descrizione, separato da "/".
+  const mCodice = codice ? null : /^([A-Z0-9]*\d{5,}[A-Z0-9]*)\s*\/\s+(\S.*)$/i.exec(descrizione);
+  if (mCodice) {
+    codice = mCodice[1];
+    descrizione = mCodice[2].trim();
+  }
   if (!descrizione && !codice) return null;
   const qCol = colonne.find((k) => k.col === "quantita");
   const pCol = colonne.find((k) => k.col === "prezzo");
@@ -251,6 +257,68 @@ function righeSenzaIntestazione(righe: Cella[][]): RigaDoc[] {
   return out;
 }
 
+// ── Righe con sconti e IVA su linee proprie ─────────────────────────────────
+// Alcune conferme (es. SAP) scrivono sotto ogni articolo una linea per sconto
+// ("Sconto Contratto | 20,00- % | 74,59-") e una per l'IVA ("IVA 22% Vendite |
+// V5 | 22,00 % | 31,88"). Gli sconti vanno all'articolo sopra, l'IVA si ignora:
+// nessuna delle due è un articolo né la fine della tabella.
+const RE_PERCENTUALE = /^(-)?\s*(\d{1,3}(?:[.,]\d{1,4})?)\s*(-)?\s*%$/;
+const RE_SEPARATORE = /^[_=\-–.\s]{10,}$/;
+
+/** Sconto (in %) di una linea "sconto" sotto l'articolo, "imposta" per la linea IVA, null se non è nessuna delle due. */
+function sottoRiga(celle: Cella[]): number | "imposta" | null {
+  const etichetta = senzaAccenti(celle[0].testo.toLowerCase()).trim();
+  for (const c of celle.slice(1)) {
+    const m = RE_PERCENTUALE.exec(c.testo.trim());
+    if (!m) continue;
+    const valore = numero(m[2]);
+    const meno = !!(m[1] || m[3]);
+    if (valore == null) return null;
+    if (!meno && /^(iva|vat|imposta|aliquota)\b/.test(etichetta)) return "imposta";
+    if (meno || /^(sconto|sc\b|sc\.|discount|abbuono|promo)/.test(etichetta)) return valore;
+    return null;
+  }
+  return null;
+}
+
+/**
+ * "Prezzo" che in realtà è il valore lordo della riga (quantità × prezzo unitario):
+ * con gli sconti torna con l'importo netto SENZA moltiplicare per la quantità.
+ * Il prezzo unitario è allora quel valore diviso per la quantità, nella stessa unità.
+ * Se i conti non tornano esattamente, il prezzo resta com'è scritto.
+ */
+function prezzoDaValoreRiga(r: RigaDoc): RigaDoc {
+  if (r.omaggio || r.prezzo == null || r.importo == null || r.quantita == null || r.quantita <= 1 || r.importo <= 0) return r;
+  const f = r.sconti.reduce((x, s) => x * (1 - s / 100), 1);
+  if (!vicinoImporto(r.prezzo * f, r.importo) || vicinoImporto(r.prezzo * r.quantita * f, r.importo)) return r;
+  return { ...r, prezzo: Math.round((r.prezzo / r.quantita) * 10000) / 10000, unitaPrezzo: r.unita ?? r.unitaPrezzo };
+}
+
+/** Sconti delle linee sotto l'articolo: 100% = omaggio. */
+function conSconti(r: RigaDoc | null, extra: number[] | undefined): RigaDoc | null {
+  if (!r) return null;
+  if (!extra?.length) return prezzoDaValoreRiga(r);
+  const omaggio = r.omaggio || extra.some((s) => s >= 100);
+  return prezzoDaValoreRiga({ ...r, omaggio, sconti: [...r.sconti, ...extra.filter((s) => s > 0 && s < 100)] });
+}
+
+/** Linea di sole etichette di colonna (es. la traduzione dei titoli sotto l'intestazione). */
+function soloEtichette(celle: Cella[]): boolean {
+  return celle.length >= 2 && celle.every((c) => !/\d/.test(c.testo) && tipoColonna(c.testo) != null);
+}
+
+const firma = (l: Cella[]) => l.map((c) => senzaAccenti(c.testo.toLowerCase()).replace(/\d/g, "#").replace(/\s+/g, " ").trim()).join("|");
+
+/**
+ * Massimo 3 sconti come nel modulo d'ordine: dal terzo in poi si combinano a
+ * cascata in uno solo (4% e 3% → 6,88%), che dà lo stesso prezzo netto.
+ */
+export function treSconti(s: number[]): [number, number, number] {
+  const [a = 0, b = 0, ...resto] = s;
+  const c = resto.length > 1 ? Math.round((1 - resto.reduce((f, x) => f * (1 - x / 100), 1)) * 1_000_000) / 10_000 : (resto[0] ?? 0);
+  return [a, b, c];
+}
+
 export function leggiRighe(righe: Cella[][]): RigaDoc[] {
   const conY = righe.some((r) => r.some((c) => c.y != null));
   const h = conY ? 1 : 0;
@@ -270,17 +338,36 @@ export function leggiRighe(righe: Cella[][]): RigaDoc[] {
   if (!intest) return righeSenzaIntestazione(righe);
   const colonne = intest.colonne;
   const qCol = colonne.find((k) => k.col === "quantita")!;
+  const haQuantita = (l: Cella[]) => l.some((c) => colonnaDi(c, colonne) === qCol && !c.testo.includes("%") && numero(c.testo.replace(/[a-z.]+$/i, "").trim()) != null);
+  // Documento su più pagine: intestazione di pagina e titoli di colonna si ripetono, non sono righe.
+  const ripetute = new Set(righe.slice(0, intest.fine + 1).map(firma));
   const zona: Cella[][] = [];
+  const scontiDi = new Map<Cella[], number[]>();
+  let ultima: Cella[] | null = null;
   for (let i = intest.fine + 1; i < righe.length; i++) {
     const celle = righe[i];
     if (!celle.length) continue;
+    if (ripetute.has(firma(celle)) || soloEtichette(celle)) continue;
+    const articolo = haQuantita(celle);
+    if (!articolo) {
+      const sotto = sottoRiga(celle);
+      if (sotto === "imposta") continue;
+      if (sotto != null) {
+        if (ultima) scontiDi.get(ultima)!.push(sotto);
+        continue;
+      }
+      if (ultima && RE_SEPARATORE.test(celle.map((c) => c.testo).join(""))) break;
+    }
     if (FINE_TABELLA.test(celle[0].testo)) break;
     if (trovaIntestazione([celle])) continue;
     zona.push(celle);
+    if (articolo) {
+      ultima = celle;
+      scontiDi.set(celle, []);
+    }
   }
-  const haQuantita = (l: Cella[]) => l.some((c) => colonnaDi(c, colonne) === qCol && numero(c.testo.replace(/[a-z.]+$/i, "").trim()) != null);
   const ancore = zona.filter(haQuantita);
-  if (!conY) return zona.map((l) => rigaDaCelle(l, colonne)).filter((r): r is RigaDoc => r != null);
+  if (!conY) return zona.map((l) => conSconti(rigaDaCelle(l, colonne), scontiDi.get(l))).filter((r): r is RigaDoc => r != null);
   // Ogni linea senza quantità (codice o descrizione andati a capo) va con la riga più vicina.
   const gruppi = new Map<Cella[], Cella[][]>(ancore.map((a) => [a, [a]]));
   for (const l of zona) {
@@ -296,10 +383,13 @@ export function leggiRighe(righe: Cella[][]): RigaDoc[] {
     }
     if (vicina && d <= alt * 1.8) gruppi.get(vicina)!.push(l);
   }
-  return ancore.map((a) => rigaDaCelle(unisci(gruppi.get(a)!), colonne)).filter((r): r is RigaDoc => r != null);
+  return ancore.map((a) => conSconti(rigaDaCelle(unisci(gruppi.get(a)!), colonne), scontiDi.get(a))).filter((r): r is RigaDoc => r != null);
 }
 
-const RE_NUMERO = /(conferma\s+d[' ]?ordine|conferma\s+ordine|order\s+confirmation|pro-?\s?forma|ordine(?:\s+d[' ]?acquisto)?|order)\s*(?:n\.?|nr\.?|num\.?|numero|n°|no\.?|#)\s*[:.]?\s*([A-Z0-9][A-Z0-9/\-.]{0,24})/i;
+// Il numero deve contenere almeno una cifra: "Order No/Date" non è un numero.
+const RE_NUMERO = /(conferma\s+d[' ]?ordine|conferma\s+ordine|order\s+confirmation|pro-?\s?forma|ordine(?:\s+d[' ]?acquisto)?|order)\s*(?:numero|num\.?|nr\.?|n°|no\.?|n\.|n\b|#)\s*[:.]?\s*((?=[A-Z0-9/\-.]*\d)[A-Z0-9][A-Z0-9/\-.]{0,24})/i;
+// "Numero/Data Ns. Ordine 625345/03.12.2026": numero e data del documento della mandante.
+const RE_NOSTRO = /(?:numero|num\.?|nr\.?|n°|n\.)\s*(?:\/\s*data\s+)?ns\.?\s*(?:ordine|conferma|rif\.?)\s*[:.]?\s*((?=[A-Z0-9\-]*\d)[A-Z0-9][A-Z0-9\-]{0,24})(?:\s*\/\s*(\d{1,2}[/.-]\d{1,2}[/.-]\d{2,4}))?/i;
 
 export function leggiDocumento(testo: string, righe: Cella[][], riferimentoData?: string): DocCommerciale {
   const t = senzaAccenti(testo);
@@ -309,17 +399,18 @@ export function leggiDocumento(testo: string, righe: Cella[][], riferimentoData?
   else if (/pro-?\s?forma/.test(tl)) tipo = "proforma";
   else if (/\bordine\b|\border\b|\bordinativo\b/.test(tl)) tipo = "ordine";
   const mNum = RE_NUMERO.exec(t);
+  const mNs = RE_NOSTRO.exec(t);
   const mAmg = /\bORD-\d{4}-\d{3,6}\b/i.exec(t);
   const mRif = /(?:vs\.?|vostro|v\/s|rif\.?|riferimento|rif\. vs\.?)\s*(?:ordine|ord\.?)\s*(?:n\.?|nr\.?|n°|del)?\s*[:.]?\s*([A-Z0-9][A-Z0-9/\-.]{0,24})/i.exec(t);
   const mData = /data(?:\s+(?:ordine|documento|conferma|doc\.?|emissione))?\s*[:.]?\s*(\d{1,2}[/.-]\d{1,2}[/.-]\d{2,4})/i.exec(t);
   const mCons = /consegna(?:\s+(?:prevista|richiesta|il|entro))?\s*[:.]?\s*(?:il\s+)?(\d{1,2}[/.-]\d{1,2}[/.-]\d{2,4}|\d{1,2}\s+\w+(?:\s+\d{4})?)/i.exec(t);
   const mDest = /(?:destinazione(?:\s+merce|\s+diversa)?|luogo di consegna|indirizzo di consegna|consegnare (?:a|presso)|merce da consegnare a)\s*[:.]?\s*([^\n]{5,90})/i.exec(t);
-  const mImp = /(?:totale imponibile|imponibile|totale merce|totale ordine|totale netto|totale documento)\s*[:€]?\s*(?:eur|€)?\s*([\d.,]+)/i.exec(t);
+  const mImp = /(?:totale imponibile|imponibile|totale merce|totale ordine|totale netto|totale documento|importo al netto(?: di [a-z ]{1,30}?)?)\s*[:€]?\s*(?:eur|€)?\s*([\d.,]+)/i.exec(t);
   return {
     tipo,
     rettifica: /rettific|sostituisce|annulla e sostituisce|versione corretta|correzione|revisione\s*\d/.test(tl),
-    numero: mNum ? mNum[2].replace(/[.\-/]$/, "") : null,
-    data: mData ? leggiData(mData[1], riferimentoData) : null,
+    numero: mNum ? mNum[2].replace(/[.\-/]$/, "") : mNs ? mNs[1].replace(/[.\-]$/, "") : null,
+    data: mNs?.[2] ? leggiData(mNs[2], riferimentoData) : mData ? leggiData(mData[1], riferimentoData) : null,
     riferimentoAmg: mAmg ? mAmg[0].toUpperCase() : null,
     riferimentoOrdine: mRif ? mRif[1].replace(/[.\-/]$/, "") : null,
     consegna: mCons ? leggiData(mCons[1], riferimentoData) : null,
