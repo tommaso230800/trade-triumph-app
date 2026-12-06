@@ -37,6 +37,13 @@ export const config = {
   ] satisfies ConfigCasella[],
   /** Ambiente dimostrativo: abilita campioni, prova e riavvio simulato. */
   demo: env("AGENTE_DEMO") === "1",
+  /** AI facoltativa per i casi ambigui: si attiva solo con la chiave sul server. */
+  ai: {
+    chiave: env("ANTHROPIC_API_KEY") ?? null,
+    modello: env("AGENTE_AI_MODELLO", "claude-opus-5-5")!,
+    /** Tetto di chiamate al giorno (le rielaborazioni riusano la risposta salvata). */
+    maxGiorno: Number(env("AGENTE_AI_MAX_GIORNO", "200")),
+  },
   maxTentativi: 6,
   leaseSecondi: 120,
 };

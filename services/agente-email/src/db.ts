@@ -139,6 +139,14 @@ ALTER TABLE agente.messaggi ADD COLUMN IF NOT EXISTS controllo_ordini_at timesta
 -- Differenze o avvisi già visti da Tommaso: escono da "Da verificare".
 ALTER TABLE agente.azioni ADD COLUMN IF NOT EXISTS visto_at timestamptz;
 
+-- Risposte dell'AI (facoltativa) per contenuto: una rielaborazione non richiama il modello.
+CREATE TABLE IF NOT EXISTS agente.ai_cache (
+  impronta text PRIMARY KEY,
+  modello text NOT NULL,
+  risposta jsonb NOT NULL,
+  creato_at timestamptz NOT NULL DEFAULT now()
+);
+
 CREATE TABLE IF NOT EXISTS agente.esecuzioni (
   id bigserial PRIMARY KEY,
   casella text NOT NULL,

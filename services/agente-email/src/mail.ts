@@ -374,7 +374,7 @@ export async function dettaglioMail(id: bigint, amb: Ambiente | null) {
           })
       : [],
     analisi: an
-      ? { motivi: an.motivi, segnali: an.segnali, mandante: an.mandante, grossista: an.grossista, ruoli: an.ruoli ?? null, scadenza: an.scadenza, conflitto: an.conflittoCliente ?? null }
+      ? { motivi: an.motivi, segnali: an.segnali, mandante: an.mandante, grossista: an.grossista, ruoli: an.ruoli ?? null, scadenza: an.scadenza, conflitto: an.conflittoCliente ?? null, ai: an.ai ? { mandante: an.ai.mandante ?? null, cliente: an.ai.cliente ?? null, scadenza: an.ai.scadenza ?? null } : null }
       : null,
     correzioni: m.correzioni ?? {},
     contenuto: m.contenuto,

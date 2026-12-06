@@ -13,6 +13,7 @@ import { ambiente, analizzaGrezzo, elaboraSubito, giro, guasti, registra } from 
 import { abbinaMail, allegatoMail, dettaglioMail, elencoMail, idDaRif, vistoMail } from "./mail.ts";
 import { descriviErroreImap, ultimi } from "./sorgenti/imap.ts";
 import type { Analisi } from "./analisi/piano.ts";
+import { statoAi } from "./ai.ts";
 
 class Errore extends Error {
   stato: number;
@@ -114,6 +115,8 @@ async function stato() {
       return { ...c, stato: st, nome: conf?.nome ?? c.indirizzo, password_presente: pw, password_forma: formaPasswordApp(conf?.password ?? null) };
     }),
     conteggi,
+    // AI facoltativa: mai la chiave, solo se è presente e come sta andando.
+    ai: { attiva: !!config.ai.chiave, modello: config.ai.chiave ? config.ai.modello : null, chiamate_oggi: statoAi.chiamateOggi(), ultimo_errore: statoAi.ultimoErrore, ultimo_errore_at: statoAi.ultimoErroreAt },
   };
 }
 

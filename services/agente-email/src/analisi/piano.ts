@@ -6,6 +6,7 @@
 import { createHash } from "node:crypto";
 import type { Allegato, Contesto, Messaggio, OrdineCrm, Prodotto } from "../tipi.ts";
 import { confrontaOrdine, type CRMRiga, type PDFRiga, type ConfrontoEsito } from "../vendor/orderMatchEngine.ts";
+import { clientiPlausibili, mandantiElenco, type EsitoAi, type RichiestaAi } from "./ai.ts";
 import { eAllegatoDiServizio } from "./allegati.ts";
 import { improntaRighe, rigaAmg, testoRiga, totaleRighe, type EsitoRiga, type RigaAmg } from "./catalogo.ts";
 import { classifica, type Categoria, type Segnale } from "./classifica.ts";
@@ -84,6 +85,8 @@ export type Analisi = {
   /** Chi scrive, chi inoltra, chi vende, chi acquista, dove va la merce. */
   ruoli?: { scrive: string; inoltra: string | null; vende: string | null; acquista: string | null; consegna: string | null };
   conflittoCliente?: { testo: { id: string; nome: string }; documento: { id: string; nome: string } } | null;
+  /** Proposte dell'AI (facoltativa) sui punti che le regole non hanno deciso, con la citazione. */
+  ai?: EsitoAi | null;
   azioni: Azione[];
 };
 
@@ -110,7 +113,11 @@ export interface CrmLettura {
   fili?(oggetto: string): Promise<Filo[]>;
 }
 
-export type Opzioni = { caselle: string[]; preferenze: PreferenzeRichiamo; lotto: string | null; correzioni?: Correzioni };
+export type Opzioni = {
+  caselle: string[]; preferenze: PreferenzeRichiamo; lotto: string | null; correzioni?: Correzioni;
+  /** AI facoltativa: chiamata solo per i punti che le regole lasciano aperti. */
+  ai?: ((r: RichiestaAi) => Promise<EsitoAi | null>) | null;
+};
 
 export function idDa(chiave: string): string {
   const h = createHash("sha256").update(chiave).digest("hex");
@@ -406,6 +413,29 @@ export async function pianifica(msg: Messaggio, ctx: Contesto, crm: CrmLettura, 
     azioni: [],
   };
   if (categoria !== "lavoro") return analisi;
+
+  // ── AI facoltativa: solo dove le regole non hanno deciso ────────────────────
+  // Mandante o cliente restano NON scelti: l'AI li propone con la citazione e
+  // Tommaso conferma con un tocco. La frase con la scadenza, se citata davvero,
+  // passa per lo stesso lettore di date delle regole.
+  if (opz.ai) {
+    const fraseRich = segnali.some((s) => ["richiesta", "sollecito", "campionatura", "ritiro", "prezzo_disponibilita"].includes(s)) ? frasiRichiesta(testoAnalisi) : [];
+    const serveScadenza = fraseRich.length > 0 && leggiScadenza(fraseRich.join("\n"), msg.ricevuta).tipo === "nessuna";
+    const commerciale = forseConferma || segnali.includes("ordine") || docs.some((d) => ["ordine", "conferma", "proforma"].includes(d.doc?.tipo ?? d.daNome ?? ""));
+    const tuttoTesto = [msg.oggetto, testoAnalisi, ...docs.map((d) => d.a.testo)].join("\n");
+    const mandanti = !mandante && cor.mandante_id === undefined && ctx.aziende.length ? mandantiElenco(ctx.aziende) : null;
+    const plausibili = !grossista && cor.cliente_id === undefined && !conflittoCliente && commerciale ? clientiPlausibili(ctx.clienti, tuttoTesto) : [];
+    if (mandanti || plausibili.length || serveScadenza) {
+      analisi.ai = await opz.ai({
+        oggetto: msg.oggetto,
+        testo: testoAnalisi,
+        allegati: docs.filter((d) => d.a.leggibile).map((d) => ({ indice: d.indice, nome: d.a.nome, testo: d.a.testo })),
+        mandanti,
+        clienti: plausibili.length ? plausibili : null,
+        scadenza: serveScadenza,
+      }).catch(() => null);
+    }
+  }
 
   const base = {
     messaggio_rif: msg.messageId,
@@ -1095,7 +1125,11 @@ export async function pianifica(msg: Messaggio, ctx: Contesto, crm: CrmLettura, 
   const sollecito = segnali.includes("sollecito");
   if (segnali.includes("richiesta") || attivita || sollecito) {
     const frasi = frasiRichiesta(testoAnalisi);
-    const scad: Scadenza = leggiScadenza(frasi.join("\n") || testoAnalisi, msg.ricevuta);
+    let scad: Scadenza = leggiScadenza(frasi.join("\n") || testoAnalisi, msg.ricevuta);
+    // Termine scritto in modo libero: la frase indicata dall'AI (già trovata nella mail) passa per lo stesso lettore di date.
+    const scadAi = scad.tipo === "nessuna" && analisi.ai?.scadenza ? leggiScadenza(analisi.ai.scadenza.citazione, msg.ricevuta) : null;
+    if (scadAi && scadAi.tipo !== "nessuna") scad = scadAi;
+    else if (analisi.ai?.scadenza) delete analisi.ai.scadenza; // frase senza un termine leggibile: non si usa
     // Sul canvass/listino senza richiesta esplicita non serve un promemoria.
     if (frasi.length || attivita || sollecito) {
       const { istante, senzaScadenza } = momentoRichiamo(scad, msg.ricevuta, opz.preferenze);
@@ -1141,7 +1175,7 @@ export async function pianifica(msg: Messaggio, ctx: Contesto, crm: CrmLettura, 
           ...base,
           chiave,
           tipo: attivita ? "attivita" : sollecito ? "sollecito" : "promemoria",
-          motivo: { ...base.motivo, frasi, scadenza: scad.tipo === "nessuna" ? null : { tipo: scad.tipo, frase: scad.frase }, fattura: fatt?.[1] ?? null, importo: imp?.[1] ?? null, scadenziario: scadenzaCrm ? `fattura ${scadenzaCrm.numero_fattura} trovata nello scadenziario (${scadenzaCrm.stato})` : fatt ? "fattura non presente nello scadenziario" : null },
+          motivo: { ...base.motivo, frasi, scadenza: scad.tipo === "nessuna" ? null : { tipo: scad.tipo, frase: scad.frase, ...(scad === scadAi ? { origine: "frase indicata dall'AI" } : {}) }, fattura: fatt?.[1] ?? null, importo: imp?.[1] ?? null, scadenziario: scadenzaCrm ? `fattura ${scadenzaCrm.numero_fattura} trovata nello scadenziario (${scadenzaCrm.stato})` : fatt ? "fattura non presente nello scadenziario" : null },
           scadenza_id: scadenzaCrm?.id ?? null,
           cliente_id: base.cliente_id ?? scadenzaCrm?.cliente_id ?? null,
           promemoria: {

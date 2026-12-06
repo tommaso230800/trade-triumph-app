@@ -10,6 +10,7 @@
 
 import { createHash } from "node:crypto";
 import { config, type ConfigCasella } from "./config.ts";
+import { interprete } from "./ai.ts";
 import { Crm } from "./crm.ts";
 import { impostazioni, salvaFile, sql, leggiFile, type Impostazioni } from "./db.ts";
 import { leggiMessaggio } from "./analisi/mime.ts";
@@ -164,6 +165,7 @@ export async function analizzaGrezzo(raw: Buffer, ricevuta: Date, amb: Ambiente,
     preferenze: { ora: amb.imp.ora_richiamo, anticipoGiorni: amb.imp.anticipo_giorni },
     lotto,
     correzioni,
+    ai: interprete(),
   });
   return { msg, analisi };
 }

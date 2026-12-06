@@ -6,9 +6,9 @@ import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } f
 import { Skeleton } from "@/components/ui/skeleton";
 import { StatusBadge } from "@/components/ui/status-badge";
 import { CorreggiDialog } from "@/components/agente-email/CorreggiDialog";
-import { useDettaglioMail, useRiprovaMail, useVistoMail } from "@/hooks/useMail";
+import { useCorreggiMail, useDettaglioMail, useRiprovaMail, useVistoMail } from "@/hooks/useMail";
 import { quando, type VoceCoda } from "@/lib/agenteEmail";
-import { ETICHETTA_CATEGORIA, STATO_MAIL, type MailDettaglio } from "@/lib/mail";
+import { ETICHETTA_CATEGORIA, STATO_MAIL, type MailDettaglio, type PropostaAi } from "@/lib/mail";
 import { AbbinaOrdineDialog } from "./AbbinaOrdineDialog";
 import { AnteprimaAllegato, RigaAllegato } from "./AllegatoMail";
 import { TestoMail } from "./TestoMail";
@@ -51,10 +51,30 @@ function Riga({ etichetta, children }: { etichetta: string; children: React.Reac
   );
 }
 
+/** Da dove viene la citazione: oggetto, testo o nome dell'allegato. */
+function fonteCitazione(m: MailDettaglio, fonte: string): string {
+  if (fonte === "oggetto") return "oggetto della mail";
+  if (fonte === "testo") return "testo della mail";
+  const n = /^allegato:(\d+)$/.exec(fonte);
+  return (n && m.allegati.find((a) => a.indice === Number(n[1]))?.nome) || "allegato";
+}
+
+/** Proposta dell'AI per un campo che le regole non hanno riconosciuto: si usa solo se la confermi. */
+function Proposta({ m, p, occupato, onUsa }: { m: MailDettaglio; p: PropostaAi; occupato: boolean; onUsa: () => void }) {
+  return (
+    <div className="mt-2 space-y-2 rounded-lg bg-muted/50 p-3">
+      <p className="text-xs text-muted-foreground">Proposta dell'AI: <span className="font-medium text-foreground">{p.nome}</span></p>
+      <p className="break-words border-l-2 pl-2 text-xs text-muted-foreground">«{p.citazione}» · {fonteCitazione(m, p.fonte)}</p>
+      <Button size="sm" variant="outline" className="h-11" disabled={occupato} onClick={onUsa}>Usa {p.nome}</Button>
+    </div>
+  );
+}
+
 export function MailDettaglioVista({ id, onIndietro }: { id: string; onIndietro: () => void }) {
   const q = useDettaglioMail(id);
   const riprova = useRiprovaMail();
   const visto = useVistoMail();
+  const correggiMail = useCorreggiMail();
   const [abbina, setAbbina] = useState(false);
   const [correggi, setCorreggi] = useState(false);
   const [allegato, setAllegato] = useState<number | null>(null);
@@ -89,7 +109,10 @@ export function MailDettaglioVista({ id, onIndietro }: { id: string; onIndietro:
 
   const m = q.data;
   const s = STATO_MAIL[m.stato];
-  const occupato = riprova.isPending || visto.isPending;
+  const occupato = riprova.isPending || visto.isPending || correggiMail.isPending;
+  const ai = m.analisi?.ai ?? null;
+  const propostaMandante = !m.mandante && m.correzioni.mandante_id === undefined ? (ai?.mandante ?? null) : null;
+  const propostaCliente = !m.cliente && m.correzioni.cliente_id === undefined ? (ai?.cliente ?? null) : null;
   const eConferma = m.categorie.includes("conferma");
   const ordineCollegato = m.collegamenti.find((c) => c.tipo === "ordine");
   const allegatoAperto = m.allegati.find((a) => a.indice === allegato) ?? null;
@@ -147,10 +170,21 @@ export function MailDettaglioVista({ id, onIndietro }: { id: string; onIndietro:
         <dl className="grid grid-cols-[auto_minmax(0,1fr)] gap-x-4 gap-y-2 rounded-xl border bg-card p-4 sm:p-6">
           <Riga etichetta="Mittente">{m.mittente ?? "N/D"}</Riga>
           {m.inoltrata_da && <Riga etichetta="Inoltrata da">{m.inoltrata_da}</Riga>}
-          <Riga etichetta="Mandante">{m.mandante?.nome ?? <span className="text-warning">Non riconosciuta</span>}</Riga>
-          <Riga etichetta="Cliente">{m.cliente?.nome ?? <span className="text-warning">Non riconosciuto</span>}</Riga>
+          <Riga etichetta="Mandante">
+            {m.mandante?.nome ?? <span className="text-warning">Non riconosciuta</span>}
+            {propostaMandante && <Proposta m={m} p={propostaMandante} occupato={occupato} onUsa={() => correggiMail.mutate({ id: m.id, mandante_id: propostaMandante.id })} />}
+          </Riga>
+          <Riga etichetta="Cliente">
+            {m.cliente?.nome ?? <span className="text-warning">Non riconosciuto</span>}
+            {propostaCliente && <Proposta m={m} p={propostaCliente} occupato={occupato} onUsa={() => correggiMail.mutate({ id: m.id, cliente_id: propostaCliente.id })} />}
+          </Riga>
           {m.analisi?.ruoli?.consegna && m.analisi.ruoli.consegna !== m.cliente?.nome && <Riga etichetta="Consegna a">{m.analisi.ruoli.consegna}</Riga>}
-          {m.analisi?.scadenza && <Riga etichetta="Scadenza">{m.analisi.scadenza.etichetta}</Riga>}
+          {m.analisi?.scadenza && (
+            <Riga etichetta="Scadenza">
+              {m.analisi.scadenza.etichetta}
+              {ai?.scadenza && <span className="block break-words text-xs text-muted-foreground">Letta con l'AI da «{ai.scadenza.citazione}»</span>}
+            </Riga>
+          )}
           {m.allegati.filter((a) => a.numero || a.riferimentoOrdine || a.riferimentoAmg).map((a) => (
             <Riga key={a.indice} etichetta={a.tipo === "conferma" ? "Conferma" : a.tipo === "proforma" ? "Proforma" : "Documento"}>
               {[a.numero ? `n. ${a.numero}` : null, a.riferimentoOrdine ? `rif. cliente ${a.riferimentoOrdine}` : null, a.riferimentoAmg ? `ordine AMG ${a.riferimentoAmg}` : null].filter(Boolean).join(" · ")}

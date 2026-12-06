@@ -83,6 +83,7 @@ export type AzioneMail = {
 };
 
 type Parte = { id: string; nome: string; motivi?: string[] } | null;
+export type PropostaAi = { id: string; nome: string; citazione: string; fonte: string };
 
 export type MailDettaglio = MailRiepilogo & {
   destinatari: { a: string[]; cc: string[] } | null;
@@ -100,6 +101,8 @@ export type MailDettaglio = MailRiepilogo & {
     ruoli: { scrive?: string | null; inoltra?: string | null; vende?: string | null; acquista?: string | null; consegna?: string | null } | null;
     scadenza: { etichetta: string } | null;
     conflitto: { testo: { id: string; nome: string }; documento: { id: string; nome: string } } | null;
+    /** Proposte dell'AI (facoltativa) con il brano della mail che le giustifica. */
+    ai?: { mandante: PropostaAi | null; cliente: PropostaAi | null; scadenza: { citazione: string; fonte: string } | null } | null;
   } | null;
   correzioni: Record<string, unknown>;
   contenuto: boolean;

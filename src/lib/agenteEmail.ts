@@ -32,6 +32,8 @@ export type StatoAgente = {
   demo: boolean;
   caselle: StatoCasella[];
   conteggi: { in_attesa: number; errori: number; da_verificare: number; create_24h: number };
+  /** AI facoltativa per i casi dubbi (assente sui worker più vecchi). */
+  ai?: { attiva: boolean; modello: string | null; chiamate_oggi: number; ultimo_errore: string | null; ultimo_errore_at: string | null };
 };
 
 export type Parte = { id: string; nome: string; motivi?: string[] } | null;
