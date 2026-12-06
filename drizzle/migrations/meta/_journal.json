@@ -351,6 +351,13 @@
       "when": 1796500000009,
       "tag": "0049_agente_email_scollega_conferma",
       "breakpoints": true
+    },
+    {
+      "idx": 50,
+      "version": "7",
+      "when": 1796554040627,
+      "tag": "0050_applica_agente_email_scollega_conferma",
+      "breakpoints": true
     }
   ]
 }
