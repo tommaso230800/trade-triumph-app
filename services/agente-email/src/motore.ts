@@ -198,6 +198,12 @@ export async function elaboraUno(m: RigaMessaggio, amb: Ambiente): Promise<void>
           where agente.azioni.messaggio_id = excluded.messaggio_id and agente.azioni.stato in ('da_applicare','in_coda','simulata','errore')`;
         // Le righe da abbinare servono solo alla coda: si aggiornano anche sulle azioni già applicate.
         await tx`update agente.azioni set abbinare = ${az.abbinare?.length ? sql.json(az.abbinare as never) : null} where chiave = ${az.chiave} and messaggio_id = ${m.id}`;
+        // Conferma già collegata all'ordine: rileggendo il PDF (es. lettore migliorato) si aggiornano le
+        // differenze mostrate in coda. Nel CRM non cambia nulla.
+        if (/^(conferma|conferma-manuale):/.test(az.chiave)) {
+          await tx`update agente.azioni set titolo = ${az.titolo}, da_verificare = ${az.daVerificare}, candidati = ${az.candidati ? sql.json(az.candidati) : null}
+            where chiave = ${az.chiave} and messaggio_id = ${m.id} and stato = 'applicata'`;
+        }
       }
       // Dopo una correzione: le proposte precedenti non più valide escono dalla coda.
       await tx`delete from agente.azioni where messaggio_id = ${m.id} and stato in ('da_applicare','in_coda','simulata','errore') and not (chiave = any(${chiavi}))`;

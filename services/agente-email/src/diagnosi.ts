@@ -8,7 +8,7 @@ import { sql, leggiFile } from "./db.ts";
 import { leggiMessaggio } from "./analisi/mime.ts";
 import { ambiente, lettura } from "./motore.ts";
 import { config } from "./config.ts";
-import { pianifica } from "./analisi/piano.ts";
+import { pianifica, type Correzioni } from "./analisi/piano.ts";
 
 function log(titolo: string, dato: unknown) {
   console.log(`[diagnosi] ${titolo}: ${typeof dato === "string" ? dato : JSON.stringify(dato)}`);
@@ -16,8 +16,8 @@ function log(titolo: string, dato: unknown) {
 
 export async function diagnosi(cerca: string, giorni = 3) {
   const re = new RegExp(cerca, "i");
-  const messaggi = await sql<{ id: bigint; ricevuta: Date; mittente: string | null; oggetto: string | null; stato: string; categoria: string | null; errore: string | null; analisi: unknown; raw_sha: string | null }[]>`
-    select id, ricevuta, mittente, oggetto, stato, categoria, errore, analisi, raw_sha from agente.messaggi
+  const messaggi = await sql<{ id: bigint; ricevuta: Date; mittente: string | null; oggetto: string | null; stato: string; categoria: string | null; errore: string | null; analisi: unknown; raw_sha: string | null; correzioni: Correzioni | null }[]>`
+    select id, ricevuta, mittente, oggetto, stato, categoria, errore, analisi, raw_sha, correzioni from agente.messaggi
     where ricevuta > now() - ${giorni + " days"}::interval and casella <> 'prova' order by ricevuta`;
   log("messaggi recenti", messaggi.map((m) => ({ id: String(m.id), ricevuta: m.ricevuta, mittente: m.mittente, oggetto: m.oggetto, stato: m.stato, categoria: m.categoria })));
   const amb = await ambiente().catch(() => null);
@@ -41,7 +41,7 @@ export async function diagnosi(cerca: string, giorni = 3) {
     if (!msg) continue;
     if (amb) {
       // Prova a secco con il codice attuale: nessuna scrittura, solo letture dal CRM.
-      const prova = await pianifica(msg, amb.ctx, lettura(amb), { caselle: config.caselle.map((c) => c.indirizzo), preferenze: { ora: amb.imp.ora_richiamo, anticipoGiorni: amb.imp.anticipo_giorni }, lotto: null }).catch((e) => ({ errore: (e as Error).message }));
+      const prova = await pianifica(msg, amb.ctx, lettura(amb), { caselle: config.caselle.map((c) => c.indirizzo), preferenze: { ora: amb.imp.ora_richiamo, anticipoGiorni: amb.imp.anticipo_giorni }, lotto: null, correzioni: m.correzioni ?? undefined }).catch((e) => ({ errore: (e as Error).message }));
       if ("errore" in prova) log(`prova ${m.id}`, prova);
       else {
         log(`prova ${m.id}`, { categoria: prova.categoria, segnali: prova.segnali, mandante: prova.mandante, grossista: prova.grossista, mittenteEffettivo: prova.mittenteEffettivo });
@@ -56,7 +56,8 @@ export async function diagnosi(cerca: string, giorni = 3) {
     for (const a of msg.allegati) {
       log(`allegato ${m.id}`, { nome: a.nome, mime: a.mime, dimensione: a.dimensione, leggibile: a.leggibile, motivo: a.motivoIlleggibile, righe: a.righe.length });
       log(`allegato ${m.id} testo`, a.testo.slice(0, 6000));
-      log(`allegato ${m.id} righe`, a.righe.slice(0, 60).map((r) => r.map((c) => c.testo)));
+      // Tutte le righe con la posizione delle celle (x-fine), per ricostruire le colonne della tabella.
+      for (let i = 0; i < a.righe.length; i += 50) log(`allegato ${m.id} righe ${i}`, a.righe.slice(i, i + 50).map((r) => r.map((c) => `${Math.round(c.x)}-${Math.round(c.fine)}|${c.testo}`)));
     }
   }
   log("fine", "ok");

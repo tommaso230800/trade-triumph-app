@@ -4,7 +4,7 @@
 // al pezzo o al cartone, la riga resta "da verificare" con il motivo preciso.
 
 import type { Prodotto } from "../tipi.ts";
-import type { RigaDoc } from "./documento.ts";
+import { treSconti, type RigaDoc } from "./documento.ts";
 import { normalizza } from "./testo.ts";
 
 export type RigaAmg = {
@@ -203,7 +203,7 @@ export function rigaAmg(doc: RigaDoc, catalogo: Prodotto[], scelti?: ReadonlyMap
     pezzi = Math.round(q - cartoni * ppc);
   }
   if (doc.unita === "cartoni" && !Number.isInteger(q)) problemi.push(`${p.nome}: ${q} cartoni non è un numero intero`);
-  const [sc1 = 0, sc2 = 0, sc3 = 0] = doc.sconti;
+  const [sc1, sc2, sc3] = treSconti(doc.sconti);
   return {
     doc,
     riga: {

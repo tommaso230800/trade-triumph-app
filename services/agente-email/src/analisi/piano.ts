@@ -11,7 +11,7 @@ import { eAllegatoDiServizio } from "./allegati.ts";
 import { improntaRighe, rigaAmg, testoRiga, totaleRighe, type EsitoRiga, type RigaAmg } from "./catalogo.ts";
 import { classifica, type Categoria, type Segnale } from "./classifica.ts";
 import { aggiungiGiorni, etichettaScadenza, leggiData, leggiScadenza, momentoRichiamo, senzaAccenti, ymdRoma, type PreferenzeRichiamo, type Scadenza } from "./date.ts";
-import { leggiDocumento, leggiRighe, numero, righeDaElenco, type DocCommerciale, type RigaDoc } from "./documento.ts";
+import { leggiDocumento, leggiRighe, numero, righeDaElenco, treSconti, type DocCommerciale, type RigaDoc } from "./documento.ts";
 import { eCollega, trovaGrossisti, trovaMandanti, unico, type Candidato } from "./ruoli.ts";
 import { dividiTesto, normalizza, stessoFilo } from "./testo.ts";
 import type { Azienda, Cliente } from "../tipi.ts";
@@ -154,7 +154,7 @@ function pdfRighe(esiti: EsitoRiga[]): PDFRiga[] {
     const q = e.doc.quantita ?? 0;
     const cartoni = e.doc.unita === "pezzi" ? q / ppc : q;
     const prezzoCartone = e.riga && !e.problemi.some((p) => /al pezzo o al cartone/.test(p)) ? e.riga.prezzo_unitario * ppc : (e.doc.prezzo ?? 0);
-    const [sc1 = 0, sc2 = 0, sc3 = 0] = e.doc.sconti;
+    const [sc1, sc2, sc3] = treSconti(e.doc.sconti);
     return {
       codice_prodotto: e.riga?.prodotto_codice ?? e.doc.codice,
       nome_prodotto: e.riga?.prodotto_nome ?? e.doc.descrizione,

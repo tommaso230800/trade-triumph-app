@@ -151,7 +151,14 @@ export function riepilogo(m: RigaMail, tutte: RigaAzione[], nomi: Nomi): MailRie
   const archivi = azioni.filter((a) => ARCHIVIO.test(a.chiave) && !collegataSha(a.allegato_sha) && (a.da_verificare || (a.risultato && "abbinata_con" in a.risultato)));
   const errore = m.stato === "errore" || azioni.some((a) => a.stato === "errore");
   const inElab = ["in_coda", "in_lavoro"].includes(m.stato);
-  const pendenti = azioni.filter((a) => !ARCHIVIO.test(a.chiave) && !a.visto_at && a.da_verificare && ["in_coda", "applicata", "simulata", "da_applicare"].includes(a.stato));
+  // Bozza (o PDF "per la bozza") nata da una lettura precedente: superata se è stata chiusa o
+  // sostituita, o se ora lo stesso PDF è collegato a un ordine. Non si propone più di completarla.
+  const bozzaSuperata = (a: RigaAzione) => {
+    const r = a.risultato ?? {};
+    if (a.tipo === "bozza_ordine" && (r.bozza_sostituita_da || r.bozza_chiusa === "chiusa")) return true;
+    return (a.tipo === "bozza_ordine" || a.chiave.startsWith("conferma-bozza:")) && collegataSha(a.allegato_sha);
+  };
+  const pendenti = azioni.filter((a) => !ARCHIVIO.test(a.chiave) && !a.visto_at && a.da_verificare && ["in_coda", "applicata", "simulata", "da_applicare"].includes(a.stato) && !bozzaSuperata(a));
   const conflitto = an?.conflittoCliente && cor.cliente_id === undefined ? an.conflittoCliente : null;
   const manca = (categorie.includes("conferma") || categorie.includes("ordine")) && !archivi.length
     ? !mandante ? "mandante" : !cliente ? "cliente" : null
@@ -199,7 +206,7 @@ export function riepilogo(m: RigaMail, tutte: RigaAzione[], nomi: Nomi): MailRie
     const r = a.risultato ?? {};
     const s = (k: string) => (typeof r[k] === "string" ? (r[k] as string) : null);
     if (s("ordine_id")) aggiungi({ tipo: "ordine", id: s("ordine_id")!, etichetta: `Ordine ${s("codice") ?? a.ordine_codice ?? ""}`.trim(), link: `/ordini?ordine=${s("ordine_id")}` });
-    if (s("bozza_id") && !s("bozza_sostituita_da") && !s("bozza_chiusa")) aggiungi({ tipo: "bozza", id: s("bozza_id")!, etichetta: "Bozza d'ordine", link: `/ordini?bozza=${s("bozza_id")}` });
+    if (s("bozza_id") && !s("bozza_chiusa") && !bozzaSuperata(a)) aggiungi({ tipo: "bozza", id: s("bozza_id")!, etichetta: "Bozza d'ordine", link: `/ordini?bozza=${s("bozza_id")}` });
     if (s("promemoria_id")) {
       const settimana = a.sc_tipo === "settimana" && a.sc_dal && a.sc_al;
       aggiungi({

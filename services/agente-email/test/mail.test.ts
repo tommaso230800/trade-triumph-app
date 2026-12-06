@@ -55,6 +55,19 @@ describe("riepilogo mail", () => {
     expect(p?.nota).toContain("23/11/2026");
   });
 
+  it("bozza della prima lettura superata dal collegamento della conferma: niente Completa bozza né link alla bozza", () => {
+    const bozza = az("bozza:ordine:-:-:2026-12-05:x", { tipo: "bozza_ordine", crm_tipo: "bozza_ordine", doc_tipo: null, da_verificare: "Mandante non identificata", risultato: { bozza_id: "b1" } });
+    const perBozza = az("conferma-bozza:b1:s1", { tipo: "documento", crm_tipo: "documento", da_verificare: "Conferma della bozza: completa la bozza", risultato: { documento_id: "d1" } });
+    // Prima del collegamento la bozza è ancora da completare.
+    expect(riepilogo(mail(), [bozza], nomi).azione).toMatchObject({ codice: "completa_bozza", link: "/ordini?bozza=b1" });
+    const r = riepilogo(mail(), [bozza, perBozza, az(`conferma:${ORD}:s1`, { da_verificare: "Quantità diversa su Chinotto", risultato: { ordine_id: ORD } })], nomi);
+    expect(r.azione).toMatchObject({ codice: "controlla", motivo: "Quantità diversa su Chinotto" });
+    expect(r.dubbi).not.toContain("Mandante non identificata");
+    expect(r.collegamenti.some((c) => c.tipo === "bozza")).toBe(false);
+    // Bozza chiusa (ordine nato dalla conferma): non si propone più.
+    expect(riepilogo(mail(), [{ ...bozza, risultato: { bozza_id: "b1", bozza_chiusa: "chiusa" } }], nomi).azione?.codice).not.toBe("completa_bozza");
+  });
+
   it("errore di elaborazione → Riprova con il motivo", () => {
     const r = riepilogo(mail({ stato: "errore", errore: "PDF protetto da password" }), [], nomi);
     expect(r.stato).toBe("errore");
