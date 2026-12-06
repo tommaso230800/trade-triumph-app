@@ -54,6 +54,8 @@ export type Indizi = {
   documento: string | null;
   /** Destinatari del messaggio originale quando l'ha scritto l'agente (es. ordine inviato alla mandante e poi inoltrato). */
   destinatari?: string[];
+  /** Chi ha inoltrato la mail (es. il cliente che gira la conferma della mandante). */
+  inoltratoDa?: string | null;
 };
 
 /** "polara.it" → "polara": il nome a dominio, se è una parola del nome dell'azienda. */
@@ -130,6 +132,10 @@ export function trovaGrossisti(ctx: Contesto, ind: Indizi, mandanteId: string | 
     if (ind.mittenteEmail && indirizzi.includes(ind.mittenteEmail.toLowerCase())) {
       p += 50;
       motivi.push("mittente è il cliente");
+    }
+    if (ind.inoltratoDa && indirizzi.includes(ind.inoltratoDa.toLowerCase())) {
+      p += 45;
+      motivi.push("ha inoltrato la mail il cliente");
     }
     const pivaC = [piva(c.partita_iva), ...c.alias.map((a) => piva(a.partita_iva))].filter(Boolean) as string[];
     if (pivaC.some((v) => pive.has(v))) {

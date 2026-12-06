@@ -78,24 +78,31 @@ describe("casi di accettazione (pianificazione)", () => {
     expect(a.mandante?.id).toBe(POLARA);
   });
 
-  it("3. conferma completa senza ordine precedente → un ordine creato dalla conferma, con conferma collegata", async () => {
+  it("3. conferma completa senza ordine precedente → nessun ordine creato: archiviata e Da abbinare; su richiesta l'ordine nasce dalla conferma", async () => {
     const a = await analizza("03-conferma-senza-ordine");
     expect(a.azioni).toHaveLength(1);
     const az = a.azioni[0];
-    expect(az.tipo).toBe("ordine");
-    expect(az.crm!.conferma).toBeTruthy();
-    expect((az.crm!.ordine as { righe: unknown[] }).righe).toHaveLength(2);
-    // Di nuovo, con l'ordine ormai in AMG: diventa una conferma collegata, non un secondo ordine.
-    const o = az.crm!.ordine as { id: string; data_ordine: string; righe: OrdineCrm["righe"] };
-    const ordine: OrdineCrm = { id: o.id, codice: "ORD-2026-0901", azienda_id: POLARA, cliente_id: MICHELOZZI, data_ordine: o.data_ordine, status: "in_attesa", totale: 202.5, note: null, data_consegna_prevista: null, fonti: [az.chiave], righe: o.righe };
-    // Stessa email rielaborata (riavvio): stessa azione, nessuna seconda conferma.
-    const b = await analizza("03-conferma-senza-ordine", [ordine]);
-    expect(b.azioni).toHaveLength(1);
-    expect(b.azioni[0].chiave).toBe(az.chiave);
-    // Conferma con altro numero e stesse righe (es. ristampa): si collega all'ordine, non ne crea un altro.
-    const c = await analizza("03-conferma-senza-ordine", [{ ...ordine, id: "f0000000-0000-4000-8000-000000000001", fonti: [] }]);
-    expect(c.azioni.some((x) => x.tipo === "ordine")).toBe(false);
-    expect(c.azioni[0].tipo).toBe("conferma");
+    expect(az.tipo).toBe("conferma");
+    expect(az.chiave).toMatch(/^conferma-archivio:/);
+    expect(az.daVerificare).toMatch(/Resta da abbinare/);
+    expect(az.crm!.ordine).toBeUndefined();
+    const doc = az.crm!.documento as { entita: string; entita_id: string | null; customer_id: string | null; tipo: string };
+    expect([doc.tipo, doc.entita, doc.entita_id, doc.customer_id]).toEqual(["conferma_ordine", "azienda", null, MICHELOZZI]);
+    // Solo se Tommaso lo chiede ("nessun ordine in AMG: crealo dalla conferma") nasce l'ordine.
+    const msg = await leggiMessaggio(campione("03-conferma-senza-ordine"));
+    const b = await pianifica(msg, contesto, crmFinto([]), { caselle: CASELLE, preferenze: PREF, lotto: null, correzioni: { ordine_id: null } });
+    expect(b.azioni[0].tipo).toBe("ordine");
+    expect((b.azioni[0].crm!.ordine as { righe: unknown[] }).righe).toHaveLength(2);
+    // Stessa email rielaborata dopo la creazione: stessa azione, nessun secondo ordine.
+    const o = b.azioni[0].crm!.ordine as { id: string; data_ordine: string; righe: OrdineCrm["righe"] };
+    const ordine: OrdineCrm = { id: o.id, codice: "ORD-2026-0901", azienda_id: POLARA, cliente_id: MICHELOZZI, data_ordine: o.data_ordine, status: "in_attesa", totale: 202.5, note: null, data_consegna_prevista: null, fonti: [b.azioni[0].chiave], righe: o.righe };
+    const c = await analizza("03-conferma-senza-ordine", [ordine]);
+    expect(c.azioni).toHaveLength(1);
+    expect(c.azioni[0].chiave).toBe(b.azioni[0].chiave);
+    // Ordine inserito dopo (stesse righe, altro id): la conferma si collega, nessun nuovo ordine.
+    const d = await analizza("03-conferma-senza-ordine", [{ ...ordine, id: "f0000000-0000-4000-8000-000000000001", fonti: [] }]);
+    expect(d.azioni.some((x) => x.tipo === "ordine")).toBe(false);
+    expect((d.azioni[0].crm!.conferma as { ordine_id: string }).ordine_id).toBe("f0000000-0000-4000-8000-000000000001");
   });
 
   it("3-bis. conferma senza riferimento e righe quasi tutte diverse da un ordine vicino → Da verificare, mai collegata da sola", async () => {
@@ -105,9 +112,11 @@ describe("casi di accettazione (pianificazione)", () => {
     const excel: OrdineCrm = { id: ox.id, codice: "ORD-2026-0902", azienda_id: POLARA, cliente_id: MICHELOZZI, data_ordine: ox.data_ordine, status: "in_attesa", totale: 87.6, note: null, data_consegna_prevista: null, fonti: [x.azioni[0].chiave], righe: ox.righe };
     const a = await analizza("03-conferma-senza-ordine", [excel]);
     expect(a.azioni).toHaveLength(1);
-    expect(a.azioni[0].crm).toBeNull();
-    expect(a.azioni[0].soloCoda).toBe(true);
+    expect(a.azioni[0].chiave).toMatch(/^conferma-archivio:/);
+    expect(a.azioni[0].crm!.conferma).toBeUndefined();
     expect(a.azioni[0].candidati?.[0].id).toBe(excel.id);
+    expect(a.azioni[0].candidati?.[0].motivi?.join(" ")).toMatch(/stesso cliente/);
+    expect(a.azioni[0].candidati?.[0].differenze?.length).toBeGreaterThan(0);
     expect(a.azioni[0].daVerificare).toMatch(/Nessun riferimento/);
     // Tommaso sceglie "nessun ordine": si crea l'ordine dalla conferma.
     const msg = await leggiMessaggio(campione("03-conferma-senza-ordine"));

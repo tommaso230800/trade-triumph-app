@@ -140,7 +140,12 @@ export async function leggiAllegato(nome: string, mime: string, contenuto: Buffe
     if (eImmagine(nome, mime)) return { ...base, motivoIlleggibile: "Immagine (foto o scansione)" };
     return { ...base, motivoIlleggibile: "Formato non letto" };
   } catch (e) {
-    return { ...base, motivoIlleggibile: `File non leggibile: ${(e as Error).message.slice(0, 120)}` };
+    // Mai messaggi tecnici grezzi: cosa è successo e cosa fare.
+    const m = (e as Error).message ?? "";
+    const motivo = /password/i.test(m) ? "PDF protetto da password"
+      : /pdf|xref|structure|stream|trailer/i.test(m) ? "PDF danneggiato o non valido: il bot non riesce ad aprirlo"
+      : "File danneggiato o in un formato non riconosciuto";
+    return { ...base, motivoIlleggibile: motivo };
   }
 }
 

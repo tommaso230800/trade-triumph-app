@@ -4,7 +4,7 @@
 // Dati di prova, nessun dato reale.
 import { describe, expect, it } from "vitest";
 import { createHash } from "node:crypto";
-import { ordineDaVerificare, pianifica, type Filo } from "../src/analisi/piano.ts";
+import { ordineDaVerificare, pianifica, type Correzioni, type Filo } from "../src/analisi/piano.ts";
 import { stessoFilo } from "../src/analisi/testo.ts";
 import type { Cella, Contesto, Messaggio, OrdineCrm } from "../src/tipi.ts";
 import { CASELLE, PREF, contesto as base, crmFinto } from "./fixture.ts";
@@ -36,7 +36,7 @@ const RIGHE_CONFERMA = [
   ["TE LIMONE ARS", "5", "0,69", "41,40"],
 ];
 
-function conferma(opz: { oggetto?: string; nomeFile?: string; titolo?: string; righe?: string[][]; ricevuta?: string } = {}): Messaggio {
+function conferma(opz: { oggetto?: string; nomeFile?: string; titolo?: string; righe?: string[][]; ricevuta?: string; corpo?: string } = {}): Messaggio {
   const righe = opz.righe ?? RIGHE_CONFERMA;
   const titolo = opz.titolo ?? "CONFERMA D'ORDINE N. 456";
   const testo = [titolo, "Data: 07/12/2026", "Cliente: I TRE ARTIGIANI", ...righe.map((r) => r.join("  ")), "Totale imponibile 250,32"].join("\n");
@@ -44,7 +44,7 @@ function conferma(opz: { oggetto?: string; nomeFile?: string; titolo?: string; r
   return {
     messageId: `<conf-${opz.ricevuta ?? "1"}@esempio.it>`, ricevuta: new Date(opz.ricevuta ?? "2026-12-07T09:00:00Z"),
     da: { nome: "Ordini", email: "ordini@esempio.it" }, a: ["tommasosalti@gmail.com"], cc: [],
-    oggetto: opz.oggetto ?? "R: ORDINE I TRE ARTIGIANI 05/12/2026", testo: "Buongiorno, in allegato la conferma.\n\nCordiali saluti",
+    oggetto: opz.oggetto ?? "R: ORDINE I TRE ARTIGIANI 05/12/2026", testo: opz.corpo ?? "Buongiorno, in allegato la conferma.\n\nCordiali saluti",
     inReplyTo: null, references: [], intestazioni: {},
     allegati: [{
       nome: opz.nomeFile ?? "Conferma_456.pdf", mime: "application/pdf", dimensione: 48_000, sha256: createHash("sha256").update(contenuto).digest("hex"), contenuto,
@@ -58,7 +58,7 @@ const filoBozza: Filo = { chiave: "bozza:ordine:esempio:1", tipo: "bozza_ordine"
 function lettura(ordini: OrdineCrm[], fili: Filo[]) {
   return { ...crmFinto(ordini), fili: async () => fili };
 }
-const piano = (m: Messaggio, ordini: OrdineCrm[] = [], fili: Filo[] = []) => pianifica(m, ctx, lettura(ordini, fili), { caselle: CASELLE, preferenze: PREF, lotto: null });
+const piano = (m: Messaggio, ordini: OrdineCrm[] = [], fili: Filo[] = [], correzioni?: Correzioni) => pianifica(m, ctx, lettura(ordini, fili), { caselle: CASELLE, preferenze: PREF, lotto: null, correzioni });
 
 function ordine(id: string, fonti: string[], righe: [typeof P.med, number, number][]): OrdineCrm {
   return {
@@ -138,12 +138,12 @@ describe("conferma dopo un ordine mandato per email", () => {
     expect((c?.crm?.conferma as { ordine_id: string } | undefined)?.ordine_id).toBe(o.id);
   });
 
-  it("nessun ordine e nessuna bozza → ordine creato dalla conferma (senza chiudere nulla)", async () => {
+  it("nessun ordine e nessuna bozza → nessun ordine creato: conferma archiviata e Da abbinare", async () => {
     const a = await piano(conferma({ oggetto: "Conferma d'ordine 456" }), [], []);
-    const o = a.azioni.find((x) => x.tipo === "ordine");
-    expect(o?.titolo).toMatch(/^Nuovo ordine dalla conferma/);
-    expect(o?.crm?.chiudi_bozza).toBeUndefined();
-    expect(ordineDaVerificare(o!.crm!)).toBe((o!.crm!.ordine as { id: string }).id);
+    expect(a.azioni.some((x) => x.tipo === "ordine" || x.tipo === "bozza_ordine")).toBe(false);
+    const c = a.azioni.find((x) => x.tipo === "conferma");
+    expect(c?.chiave).toMatch(/^conferma-archivio:/);
+    expect(ordineDaVerificare(c!.crm!)).toBeNull();
   });
 
   it("verifica: azioni salvate prima del campo verifica_ordine riconosciute dal documento; mai nelle prove né senza documento sull'ordine", () => {
@@ -193,5 +193,66 @@ describe("conferma scritta nel testo, senza allegato", () => {
   it("nessuna conversazione nota → nessun avviso di conferma", async () => {
     const a = await piano(aParole(), [], []);
     expect(a.azioni.some((x) => x.tipo === "conferma")).toBe(false);
+  });
+});
+
+describe("scenari pagina Mail", () => {
+  const TUTTE: [typeof P.med, number, number][] = [[P.med, 5, 0.59], [P.bot, 5, 0.59], [P.timo, 2, 0.59], [P.ars, 5, 0.65], [P.te, 5, 0.69]];
+
+  it("due ordini simili dello stesso cliente e conferma senza riferimento → nessun abbinamento automatico, candidati con motivi", async () => {
+    const a1 = { ...ordine("f0000000-0000-4000-8000-0000000000a1", [], TUTTE), codice: "ORD-2026-0901", data_ordine: "2026-12-04" };
+    const a2 = { ...ordine("f0000000-0000-4000-8000-0000000000a2", [], TUTTE), codice: "ORD-2026-0902", data_ordine: "2026-12-05" };
+    const a = await piano(conferma({ oggetto: "Conferma d'ordine 456" }), [a1, a2], []);
+    const c = a.azioni.find((x) => x.tipo === "conferma")!;
+    expect(c.chiave).toMatch(/^conferma-archivio:/);
+    expect((c.candidati ?? []).map((x) => x.id).sort()).toEqual([a1.id, a2.id]);
+    expect(c.candidati?.[0].motivi?.join(" ")).toMatch(/stesso cliente/);
+
+    // Tommaso sceglie il secondo: la conferma va su quell'ordine e resta lì a ogni rielaborazione.
+    const b = await piano(conferma({ oggetto: "Conferma d'ordine 456" }), [a1, a2], [], { ordine_id: a2.id });
+    const l = b.azioni.find((x) => x.tipo === "conferma")!;
+    expect((l.crm?.conferma as { ordine_id: string }).ordine_id).toBe(a2.id);
+    const again = await piano(conferma({ oggetto: "Conferma d'ordine 456" }), [a1, a2], [], { ordine_id: a2.id });
+    expect(again.azioni.find((x) => x.tipo === "conferma")!.chiave).toBe(l.chiave);
+  });
+
+  it("conferma + richiesta con scadenza nella stessa mail → ordine collegato e un solo promemoria, stessa chiave a ogni giro", async () => {
+    const o = ordine("f0000000-0000-4000-8000-000000000005", [], TUTTE);
+    const m = conferma({ oggetto: "Conferma d'ordine 456", corpo: "Buongiorno, in allegato la conferma.\nVi chiediamo di verificare l'indirizzo di consegna entro venerdì.\n\nCordiali saluti" });
+    const a = await piano(m, [o], []);
+    expect((a.azioni.find((x) => x.tipo === "conferma")?.crm?.conferma as { ordine_id: string }).ordine_id).toBe(o.id);
+    const prom = a.azioni.filter((x) => x.tipo === "promemoria" || x.tipo === "attivita");
+    expect(prom).toHaveLength(1);
+    // Venerdì rispetto alla data della mail (lunedì 7/12/2026) → 11/12/2026.
+    expect(JSON.stringify(prom[0].crm)).toContain("2026-12-11");
+    const b = await piano(m, [o], []);
+    expect(b.azioni.filter((x) => x.tipo === "promemoria" || x.tipo === "attivita").map((x) => x.chiave)).toEqual(prom.map((x) => x.chiave));
+  });
+
+  it("\"Lascia da abbinare\": con la mail sospesa nessun abbinamento automatico, anche con un solo ordine compatibile", async () => {
+    const o = ordine("f0000000-0000-4000-8000-000000000006", [], TUTTE);
+    const a = await piano(conferma({ oggetto: "Conferma d'ordine 456" }), [o], [], { sospesa: true });
+    expect(a.azioni.find((x) => x.tipo === "conferma")!.chiave).toMatch(/^conferma-archivio:/);
+  });
+
+  it("il cliente inoltra la conferma della mandante e chiede conferma → mandante e cliente distinti, si risponde al cliente", async () => {
+    const conMail: Contesto = { ...ctx, clienti: ctx.clienti.map((c) => (c.id === CLIENTE ? { ...c, email: "ordini@treartigiani.example" } : c)) };
+    const o = ordine("f0000000-0000-4000-8000-000000000007", [], TUTTE);
+    const base = conferma({ oggetto: "Conferma d'ordine 456" });
+    const m: Messaggio = {
+      ...base,
+      messageId: "<inoltro-cliente@treartigiani.example>",
+      da: { nome: "I Tre Artigiani", email: "ordini@treartigiani.example" },
+      oggetto: "I: Conferma d'ordine 456",
+      testo: "Ciao Tommaso, ti giro la conferma, mi confermi che è tutto ok?\n\n---------- Forwarded message ---------\nDa: Ordini <ordini@esempio.it>\nDate: lun 7 dic 2026 alle ore 09:00\nSubject: Conferma d'ordine 456\nTo: <ordini@treartigiani.example>\n\nBuongiorno, in allegato la conferma.\n",
+    };
+    const a = await pianifica(m, conMail, lettura([o], []), { caselle: CASELLE, preferenze: PREF, lotto: null });
+    expect(a.mittenteEffettivo).toBe("ordini@esempio.it");
+    expect(a.inoltratoDa).toBe("ordini@treartigiani.example");
+    expect(a.mandante?.id).toBe(MANDANTE);
+    expect(a.grossista?.id).toBe(CLIENTE);
+    expect((a.azioni.find((x) => x.tipo === "conferma")?.crm?.conferma as { ordine_id: string }).ordine_id).toBe(o.id);
+    const p = a.azioni.find((x) => x.tipo === "promemoria");
+    expect(p?.titolo ?? (p?.crm?.promemoria as { titolo: string }).titolo).toMatch(/rispondere a I TRE ARTIGIANI/);
   });
 });

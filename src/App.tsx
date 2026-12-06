@@ -21,6 +21,7 @@ import { defaultShouldDehydrateQuery } from "@tanstack/react-query";
 // riduce il bundle iniziale, soprattutto rilevante per l'avvio dell'app mobile.
 const Aziende = lazy(() => import("./pages/Aziende"));
 const AgenteEmail = lazy(() => import("./pages/AgenteEmail"));
+const Mail = lazy(() => import("./pages/Mail"));
 const AziendaDettaglio = lazy(() => import("./pages/AziendaDettaglio"));
 const Clienti = lazy(() => import("./pages/Clienti"));
 const ClienteDettaglio = lazy(() => import("./pages/ClienteDettaglio"));
@@ -84,6 +85,7 @@ const App = () => (
                 <Route path="/clienti/:id" element={<ClienteDettaglio />} />
                 <Route path="/clienti/consorzio/:slug" element={<ConsorzioDettaglio />} />
                 <Route path="/ordini" element={<Ordini />} />
+                <Route path="/mail" element={<Mail />} />
                 <Route path="/pannello-dati" element={<PannelloDati />} />
                 <Route path="/proposte" element={<Navigate to="/" replace />} />
                 {/* Pagina "File e documenti" rimossa: i documenti restano nelle schede cliente/azienda. */}

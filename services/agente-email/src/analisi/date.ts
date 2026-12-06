@@ -91,6 +91,9 @@ export type Scadenza =
 // Frasi che parlano di consegne o decorrenze: hanno un significato proprio e
 // non sono la scadenza della richiesta.
 const NON_SCADENZA = /\b(consegn\w*|decorr\w*|in vigore|validit\w*|valid[oi] dal|a partire dal|spedizion\w*|arrivo merce|data ordine|del \d{1,2}[/.-]\d{1,2})/;
+// …salvo quando la frase chiede esplicitamente di fare qualcosa: "verificare l'indirizzo di
+// consegna entro venerdì" è una richiesta con scadenza, non una data di consegna.
+const RICHIESTA = /\b(vi chiediamo|vi preghiamo|si prega|ti chiedo|vi chiedo|(verific|controll|conferm|invi|mand|comunic|segnal)(are|arci|ate|aci)|rispondere|rispondete|fateci sapere|farci sapere)\b/;
 
 function prossimoGiorno(oggi: string, giorno: number): string {
   const g = giornoSettimana(oggi);
@@ -119,7 +122,7 @@ export function leggiScadenza(testo: string, ricevuta: Date): Scadenza {
     .map((f) => f.trim())
     .filter(Boolean);
   for (const frase of frasi) {
-    if (NON_SCADENZA.test(frase)) continue;
+    if (NON_SCADENZA.test(frase) && !RICHIESTA.test(frase)) continue;
     const ora = oraIn(frase);
     const giorno = (ymd: string): Scadenza => ({ tipo: "giorno", dal: ymd, al: ymd, ora, frase });
     if (/\b(la |nella |in )?settimana prossima\b|\bprossima settimana\b/.test(frase)) {

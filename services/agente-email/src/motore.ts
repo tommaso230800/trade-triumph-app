@@ -10,6 +10,7 @@
 
 import { createHash } from "node:crypto";
 import { config, type ConfigCasella } from "./config.ts";
+import { interprete } from "./ai.ts";
 import { Crm } from "./crm.ts";
 import { impostazioni, salvaFile, sql, leggiFile, type Impostazioni } from "./db.ts";
 import { leggiMessaggio } from "./analisi/mime.ts";
@@ -130,6 +131,8 @@ export async function ambiente(): Promise<Ambiente | null> {
   const abb = await sql<{ azienda_id: string; testo: string; prodotto_id: string }[]>`select azienda_id::text, testo, prodotto_id::text from agente.abbinamenti`;
   ctx.abbinamenti = {};
   for (const r of abb) (ctx.abbinamenti[r.azienda_id] ??= {})[r.testo] = r.prodotto_id;
+  // Riferimenti esterni già confermati (numero di conferma della mandante, rif. del cliente → ordine).
+  ctx.riferimenti = await sql<NonNullable<Contesto["riferimenti"]>>`select azienda_id::text, tipo, valore, ordine_id::text from agente.riferimenti`;
   return { imp, crm, ctx };
 }
 
@@ -162,6 +165,7 @@ export async function analizzaGrezzo(raw: Buffer, ricevuta: Date, amb: Ambiente,
     preferenze: { ora: amb.imp.ora_richiamo, anticipoGiorni: amb.imp.anticipo_giorni },
     lotto,
     correzioni,
+    ai: interprete(),
   });
   return { msg, analisi };
 }
@@ -304,9 +308,36 @@ export async function verificaArretrati(crm: Crm) {
   }
 }
 
+/** Dopo un collegamento conferma → ordine: riferimenti esterni ricordati, PDF sull'ordine, archivio "da abbinare" chiuso. */
+async function dopoCollegamento(crm: Crm, a: { chiave: string; messaggio_id: bigint; allegato_sha: string | null; payload: Record<string, unknown> }, risultato: Record<string, unknown>) {
+  const conf = a.payload.conferma as { ordine_id?: string } | undefined;
+  const ordine = (typeof risultato.ordine_id === "string" ? risultato.ordine_id : null) ?? conf?.ordine_id ?? null;
+  if (!ordine || !conf) return;
+  const azienda = typeof a.payload.azienda_id === "string" ? a.payload.azienda_id : null;
+  const rif = Array.isArray(a.payload.riferimenti_esterni) ? (a.payload.riferimenti_esterni as { tipo: string; valore: string }[]) : [];
+  if (azienda && !a.payload.lotto) {
+    for (const r of rif) {
+      if (!["conferma_mandante", "rif_cliente"].includes(r.tipo) || !r.valore) continue;
+      // Una scelta a mano non viene mai sovrascritta da un abbinamento automatico.
+      await sql`insert into agente.riferimenti (azienda_id, tipo, valore, ordine_id, messaggio_id) values (${azienda}, ${r.tipo}, ${r.valore}, ${ordine}, ${a.messaggio_id})
+        on conflict (azienda_id, tipo, valore) do update set ordine_id = excluded.ordine_id, messaggio_id = excluded.messaggio_id, creato_at = now()
+        where not agente.riferimenti.manuale`;
+    }
+  }
+  const doc = a.payload.documento as { entita?: string } | undefined;
+  if (doc?.entita === "ordine" && typeof risultato.documento_id === "string") {
+    risultato.documento_spostato = await crm.spostaDocumento(risultato.documento_id, ordine).catch((e) => `errore: ${(e as Error).message.slice(0, 120)}`);
+  }
+  // La conferma era "da abbinare": ora è collegata, l'archivio esce dalla coda.
+  await sql`update agente.azioni set da_verificare = null, risultato = coalesce(risultato, '{}'::jsonb) || ${sql.json({ abbinata_con: a.chiave } as never)}
+    where messaggio_id = ${a.messaggio_id} and chiave <> ${a.chiave}
+      and (chiave like 'conferma-archivio:%' or chiave like 'illeggibile:%' or chiave like 'conferma-da-abbinare:%' or chiave like 'conferma-ambigua:%')
+      and (${a.allegato_sha}::text is null or allegato_sha is null or allegato_sha = ${a.allegato_sha})`;
+}
+
 export async function applicaAzioni(crm: Crm, messaggioId?: bigint, soloProva = false) {
-  const azioni = await sql<{ chiave: string; payload: Record<string, unknown> }[]>`
-    select chiave, payload from agente.azioni
+  const azioni = await sql<{ chiave: string; messaggio_id: bigint; allegato_sha: string | null; payload: Record<string, unknown> }[]>`
+    select chiave, messaggio_id, allegato_sha, payload from agente.azioni
     where (stato = 'da_applicare' or (stato = 'errore' and tentativi < ${config.maxTentativi})) and payload is not null
       ${messaggioId != null ? sql`and messaggio_id = ${messaggioId}` : sql``}
       ${soloProva ? sql`and lotto is not null` : sql``}
@@ -329,6 +360,7 @@ export async function applicaAzioni(crm: Crm, messaggioId?: bigint, soloProva = 
       // Conferma o proforma della mandante abbinata all'ordine: l'ordine è verificato.
       const daVerificare = ordineDaVerificare(a.payload);
       if (daVerificare) risultato.verificato = await verifica(crm, daVerificare);
+      if (a.payload.conferma) await dopoCollegamento(crm, a, risultato).catch((e) => log("dopo collegamento", a.chiave, (e as Error).message));
       // La bozza precedente esce dalla coda "Da verificare": ora vale la nuova (o l'ordine).
       const vecchia = sostituita ?? bozza;
       if (vecchia) {
@@ -343,6 +375,57 @@ export async function applicaAzioni(crm: Crm, messaggioId?: bigint, soloProva = 
     } catch (e) {
       await sql`update agente.azioni set stato = 'errore', tentativi = tentativi + 1, errore = ${(e as Error).message.slice(0, 300)} where chiave = ${a.chiave}`;
     }
+  }
+}
+
+/**
+ * Elabora subito UN messaggio (dopo una scelta di Tommaso dalla pagina Mail): lo stato
+ * cambia prima della risposta. Se il giro lo sta già elaborando, si attende che finisca.
+ */
+export async function elaboraSubito(id: bigint, amb: Ambiente): Promise<void> {
+  for (let i = 0; i < 60; i++) {
+    const [m] = await sql<RigaMessaggio[]>`
+      update agente.messaggi set stato = 'in_lavoro', lease_fino = now() + ${config.leaseSecondi + " seconds"}::interval, tentativi = tentativi + 1, aggiornato_at = now()
+      where id = ${id} and (stato in ('in_coda','errore') or (stato = 'in_lavoro' and lease_fino < now()))
+      returning id, casella, raw_sha, ricevuta, correzioni, lotto, tentativi`;
+    if (m) return elaboraUno(m, amb);
+    const [r] = await sql<{ stato: string }[]>`select stato from agente.messaggi where id = ${id}`;
+    if (!r || !["in_coda", "in_lavoro"].includes(r.stato)) return;
+    await new Promise((ok) => setTimeout(ok, 500));
+  }
+}
+
+/**
+ * Conferme rimaste "da abbinare": quando fra gli ordini compatibili (stessa mandante e,
+ * se noto, stesso cliente) compare qualcosa di nuovo, la mail si rielabora e l'abbinamento
+ * si ripropone (automatico solo con prove sufficienti). Le scelte a mano non si toccano.
+ */
+let ultimaRiproposta = 0;
+export async function riproponiConferme(amb: Ambiente) {
+  if (Date.now() - ultimaRiproposta < 5 * 60_000) return;
+  ultimaRiproposta = Date.now();
+  const sospese = await sql<{ id: bigint; azienda_id: string | null; cliente_id: string | null; ricevuta: Date; impronta_ordini: string | null }[]>`
+    select m.id, coalesce(m.correzioni->>'mandante_id', m.analisi->'mandante'->>'id') as azienda_id,
+      coalesce(m.correzioni->>'cliente_id', m.analisi->'grossista'->>'id') as cliente_id, m.ricevuta, m.impronta_ordini
+    from agente.messaggi m
+    where m.stato = 'fatto' and m.lotto is null and not (m.correzioni ? 'ordine_id') and m.ricevuta > now() - interval '120 days'
+      and exists (select 1 from agente.azioni a where a.messaggio_id = m.id and a.stato in ('applicata','in_coda','simulata')
+        and a.da_verificare is not null
+        and (a.chiave like 'conferma-archivio:%' or a.chiave like 'illeggibile:%' or a.chiave like 'conferma-da-abbinare:%' or a.chiave like 'conferma-ambigua:%'))
+    limit 50`;
+  for (const m of sospese) {
+    if (!m.azienda_id) continue;
+    const dal = aggiungiGiorni(m.ricevuta.toISOString().slice(0, 10), -60);
+    const ordini = await amb.crm.ordini({ azienda: m.azienda_id, cliente: m.cliente_id, dal, al: null, codice: null });
+    const impronta = createHash("sha256").update(ordini.map((o) => `${o.id}:${o.totale}:${o.righe.length}`).sort().join("|")).digest("hex").slice(0, 32);
+    if (impronta === m.impronta_ordini) continue;
+    // Prima volta: si ripropone solo se ci sono già ordini compatibili (possono essere arrivati
+    // fra l'elaborazione della mail e questo controllo); poi solo quando l'elenco cambia.
+    const riproponi = m.impronta_ordini != null || ordini.length > 0;
+    await sql`update agente.messaggi set impronta_ordini = ${impronta}, controllo_ordini_at = now(),
+      stato = case when ${riproponi} then 'in_coda' else stato end, tentativi = case when ${riproponi} then 0 else tentativi end,
+      prossimo_tentativo = now() where id = ${m.id}`;
+    if (riproponi) log("conferma da abbinare: ordini compatibili cambiati, la ripropongo", String(m.id));
   }
 }
 
@@ -373,6 +456,7 @@ export async function giro(opz: { forza?: boolean } = {}): Promise<void> {
     }
     await applicaAzioni(amb.crm, undefined, imp.in_pausa);
     if (!imp.in_pausa) await verificaArretrati(amb.crm).catch((e) => log("verifica arretrati", (e as Error).message));
+    if (!imp.in_pausa) await riproponiConferme(amb).catch((e) => log("riproposta conferme", (e as Error).message));
   } finally {
     inCorso = false;
   }

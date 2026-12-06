@@ -126,6 +126,21 @@ function Controlli({ stato }: { stato: StatoAgente }) {
           </span>
           <Switch checked={stato.modalita_prova} disabled={imposta.isPending} onCheckedChange={(v) => imposta.mutate({ modalita_prova: v })} />
         </label>
+        {stato.ai && (
+          <div className="flex min-h-11 items-center justify-between gap-3 p-4">
+            <span className="min-w-0">
+              <span className="block text-sm">AI per i casi dubbi</span>
+              <span className="block break-words text-xs text-muted-foreground">
+                {stato.ai.attiva
+                  ? stato.ai.ultimo_errore && stato.ai.ultimo_errore_at && Date.now() - new Date(stato.ai.ultimo_errore_at).getTime() < 86_400_000
+                    ? `Ultimo problema: ${stato.ai.ultimo_errore}`
+                    : "Propone mandante, cliente o scadenza con la frase della mail: confermi tu"
+                  : "Non attiva: il bot usa solo le regole. Si attiva con la chiave sul server"}
+              </span>
+            </span>
+            <StatusBadge tone={stato.ai.attiva ? "success" : "neutral"} label={stato.ai.attiva ? "Attiva" : "Spenta"} />
+          </div>
+        )}
         <div className="flex flex-wrap items-center justify-between gap-3 p-4">
           <div className="min-w-0">
             <Label htmlFor="ora-richiamo" className="block text-sm font-normal">Ora dei promemoria</Label>

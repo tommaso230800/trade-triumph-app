@@ -135,6 +135,27 @@ export class Crm implements CrmLettura {
       throw e;
     }
   }
+  /**
+   * Abbinamento corretto a mano: toglie la conferma dal vecchio ordine (migrazione 0049).
+   * "scollegata" | "non_collegata" | "assente" | "non_disponibile" (0049 mancante).
+   */
+  async scollegaConferma(chiave: string): Promise<string> {
+    try {
+      return String(await rpc("agente_email_scollega_conferma", { p_token: this.token, p_chiave: chiave }));
+    } catch (e) {
+      if (e instanceof ErroreCrm && e.stato === 503) return "non_disponibile";
+      throw e;
+    }
+  }
+  /** Documento della mail (già archiviato sulla mandante) spostato sull'ordine abbinato (migrazione 0049). */
+  async spostaDocumento(documento: string, ordine: string): Promise<string> {
+    try {
+      return String(await rpc("agente_email_sposta_documento", { p_token: this.token, p_documento: documento, p_ordine: ordine }));
+    } catch (e) {
+      if (e instanceof ErroreCrm && e.stato === 503) return "non_disponibile";
+      throw e;
+    }
+  }
   async annullaLotto(lotto: string): Promise<Record<string, unknown>> {
     return (await rpc("agente_email_annulla_lotto", { p_token: this.token, p_lotto: lotto })) as Record<string, unknown>;
   }
