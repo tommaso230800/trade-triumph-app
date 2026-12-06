@@ -136,8 +136,8 @@ export class Crm implements CrmLettura {
     }
   }
   /**
-   * Abbinamento corretto a mano: toglie la conferma dal vecchio ordine (migrazione 0048).
-   * "scollegata" | "non_collegata" | "assente" | "non_disponibile" (0048 mancante).
+   * Abbinamento corretto a mano: toglie la conferma dal vecchio ordine (migrazione 0049).
+   * "scollegata" | "non_collegata" | "assente" | "non_disponibile" (0049 mancante).
    */
   async scollegaConferma(chiave: string): Promise<string> {
     try {
@@ -147,7 +147,7 @@ export class Crm implements CrmLettura {
       throw e;
     }
   }
-  /** Documento della mail (già archiviato sulla mandante) spostato sull'ordine abbinato (migrazione 0048). */
+  /** Documento della mail (già archiviato sulla mandante) spostato sull'ordine abbinato (migrazione 0049). */
   async spostaDocumento(documento: string, ordine: string): Promise<string> {
     try {
       return String(await rpc("agente_email_sposta_documento", { p_token: this.token, p_documento: documento, p_ordine: ordine }));

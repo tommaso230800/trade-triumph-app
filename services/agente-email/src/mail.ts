@@ -415,7 +415,7 @@ export async function abbinaMail(id: bigint, b: { ordine_id?: unknown; mandante_
     if (f.ordine === ordineId) continue;
     if (f.chiave.startsWith("ordine-da-conferma:")) throw new ErroreMail(409, "Da questa conferma è nato un ordine: correggilo o annullalo da Ordini");
     const esito = await amb.crm.scollegaConferma(f.chiave);
-    if (esito === "non_disponibile") throw new ErroreMail(409, "Per spostare una conferma già collegata serve la migrazione 0048: falla applicare da Lovable, poi riprova");
+    if (esito === "non_disponibile") throw new ErroreMail(409, "Per spostare una conferma già collegata serve la migrazione 0049: falla applicare da Lovable, poi riprova");
     await sql`update agente.azioni set stato = 'scartata', risultato = coalesce(risultato, '{}'::jsonb) || ${sql.json({ scollegata_at: new Date().toISOString(), esito_scollega: esito } as never)} where chiave = ${f.chiave}`;
   }
   // Collegamenti tolti: la loro chiave si libera (come la fonte nel CRM), così se Tommaso torna

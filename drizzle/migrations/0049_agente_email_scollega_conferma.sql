@@ -1,4 +1,4 @@
--- 0048 · Agente email, pagina Mail: correggere un abbinamento conferma → ordine.
+-- 0049 · Agente email, pagina Mail: correggere un abbinamento conferma → ordine.
 -- SOLO AGGIUNTE: due funzioni nuove, nessuna tabella o regola cambia.
 --
 -- agente_email_scollega_conferma: quando Tommaso sceglie un altro ordine per una
