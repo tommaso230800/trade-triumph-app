@@ -80,6 +80,7 @@ export type FonteEmail = {
   email_oggetto: string | null;
   documento_nome: string | null;
   da_verificare: string | null;
+  messaggio_rif: string | null;
 };
 
 // Local contract for the pending 0040 migration; do not alter generated types.
@@ -109,7 +110,7 @@ export function useFontiEmail(campo: "ordine_id" | "promemoria_id" | "conferma_i
       for (let i = 0; i < unici.length; i += 150) {
         const { data, error } = await agenteEmailClient
           .from("agente_email_fonti")
-          .select("id, tipo, ordine_id, conferma_id, promemoria_id, documento_id, azienda_id, cliente_id, email_data, email_mittente, email_oggetto, documento_nome, da_verificare")
+          .select("id, tipo, ordine_id, conferma_id, promemoria_id, documento_id, azienda_id, cliente_id, email_data, email_mittente, email_oggetto, documento_nome, da_verificare, messaggio_rif")
           .in(campo, unici.slice(i, i + 150));
         // Prima che la migrazione 0040 sia applicata la tabella non esiste: nessuna origine da mostrare.
         if (error) return [];

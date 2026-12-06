@@ -9,7 +9,8 @@ import http from "node:http";
 import { config, formaPasswordApp } from "./config.ts";
 import { Crm, ErroreCrm, abbina, eTitolare, leggiComeUtente, utenteDaJwt } from "./crm.ts";
 import { impostazioni, leggiFile, sql } from "./db.ts";
-import { ambiente, analizzaGrezzo, giro, guasti, registra } from "./motore.ts";
+import { ambiente, analizzaGrezzo, elaboraSubito, giro, guasti, registra } from "./motore.ts";
+import { abbinaMail, allegatoMail, dettaglioMail, elencoMail, idDaRif, vistoMail } from "./mail.ts";
 import { descriviErroreImap, ultimi } from "./sorgenti/imap.ts";
 import type { Analisi } from "./analisi/piano.ts";
 
@@ -260,8 +261,59 @@ async function instrada(req: http.IncomingMessage, res: http.ServerResponse, h: 
     } else {
       await sql`update agente.messaggi set stato = 'in_coda', tentativi = 0, prossimo_tentativo = now() where id = ${id} and stato = 'errore'`;
     }
+    // Dalla pagina Mail: la mail si rielabora subito e torna il dettaglio aggiornato.
+    if (url.searchParams.get("risposta") === "mail") {
+      const amb = await ambiente();
+      if (!amb) throw new Errore(409, "Agente non collegato al CRM");
+      await elaboraSubito(id, amb);
+      return invia(res, h, 200, await dettaglioMail(id, amb));
+    }
     await giro();
     return invia(res, h, 200, await coda());
+  }
+
+  // ── Pagina Mail ──
+  if (p === "/mail" && metodo === "GET") {
+    const f = Object.fromEntries(["vista", "q", "mandante", "cliente", "categoria", "dal", "al"].map((k) => [k, url.searchParams.get(k) ?? undefined]));
+    return invia(res, h, 200, await elencoMail(f, await ambiente()));
+  }
+
+  if (p === "/mail/rif" && metodo === "GET") {
+    const rif = url.searchParams.get("rif") ?? "";
+    const id = rif ? await idDaRif(rif) : null;
+    if (!id) throw new Errore(404, "Mail non trovata");
+    return invia(res, h, 200, { id });
+  }
+
+  const mm = /^\/mail\/(\d+)(?:\/(abbina|visto|allegati\/(\d+)))?$/.exec(p);
+  if (mm) {
+    const id = BigInt(mm[1]);
+    if (!mm[2] && metodo === "GET") return invia(res, h, 200, await dettaglioMail(id, await ambiente()));
+    if (mm[3] && metodo === "GET") {
+      const a = await allegatoMail(id, Number(mm[3]));
+      const nome = a.nome.replace(/[\r\n"]/g, "_");
+      // In linea solo PDF e immagini; il resto si scarica (mai HTML eseguito dal dominio del worker).
+      const sicuro = /^(application\/pdf|image\/(png|jpeg|gif|webp))$/i.test(a.mime);
+      res.writeHead(200, {
+        "Content-Type": sicuro ? a.mime : "application/octet-stream",
+        "Content-Security-Policy": "sandbox; default-src 'none'; img-src 'self' data:; style-src 'unsafe-inline'",
+        "Content-Length": String(a.contenuto.length),
+        "Content-Disposition": `${sicuro ? "inline" : "attachment"}; filename="${nome.replace(/[^\x20-\x7e]/g, "_")}"; filename*=UTF-8''${encodeURIComponent(a.nome)}`,
+        "X-Content-Type-Options": "nosniff",
+        "Cache-Control": "private, max-age=300",
+        ...h,
+      });
+      return res.end(a.contenuto);
+    }
+    if (mm[2] === "abbina" && metodo === "POST") {
+      const amb = await ambiente();
+      if (!amb) throw new Errore(409, "Agente non collegato al CRM");
+      return invia(res, h, 200, await abbinaMail(id, await corpo(req), amb));
+    }
+    if (mm[2] === "visto" && metodo === "POST") {
+      await vistoMail(id);
+      return invia(res, h, 200, await dettaglioMail(id, await ambiente()));
+    }
   }
 
   const mrip = /^\/azioni\/(.+)\/ripristina$/.exec(p);

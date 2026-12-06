@@ -1,5 +1,6 @@
 import { useQuery } from "@tanstack/react-query";
-import { CheckCircle2, AlertTriangle, Loader2, FileText, Pencil, Mail, FileCheck2 } from "lucide-react";
+import { CheckCircle2, AlertTriangle, Loader2, FileText, Pencil, Mail, FileCheck2, ArrowUpRight } from "lucide-react";
+import { Link } from "react-router-dom";
 import { supabase } from "@/integrations/supabase/client";
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { Button } from "@/components/ui/button";
@@ -7,7 +8,7 @@ import { Badge } from "@/components/ui/badge";
 import { Skeleton } from "@/components/ui/skeleton";
 import type { Ordine } from "@/hooks/useOrdini";
 import { formatEuro } from "@/lib/format";
-import { useFontiEmail } from "@/hooks/useAgenteEmail";
+import { useAgenteEmailAbilitato, useFontiEmail } from "@/hooks/useAgenteEmail";
 import { OrigineEmailRighe } from "@/components/agente-email/OrigineEmail";
 import { DocumentiOrdine } from "@/components/ordini/DocumentiOrdine";
 
@@ -34,6 +35,9 @@ export function OrdineDettaglioNotifica({ ordineId, onClose, onShowProforma, onE
   });
   const fonti = useFontiEmail("ordine_id", ordineId ? [ordineId] : []);
   const origine = fonti.data?.find((f) => f.tipo === "ordine") ?? fonti.data?.[0] ?? null;
+  const { abilitato: mailAbilitata } = useAgenteEmailAbilitato();
+  // Conferme arrivate per mail (anche abbinate a mano): ognuna apre la sua mail.
+  const confermeDaMail = (fonti.data ?? []).filter((f, i, tutte) => f.tipo === "conferma" && f.messaggio_rif && f.messaggio_rif !== origine?.messaggio_rif && tutte.findIndex((x) => x.messaggio_rif === f.messaggio_rif) === i);
   const o = q.data?.ordine as unknown as (Ordine & { clienti?: { nome: string } | null; aziende?: { nome: string } | null }) | null | undefined;
 
   return (
@@ -66,6 +70,18 @@ export function OrdineDettaglioNotifica({ ordineId, onClose, onShowProforma, onE
               <div className="grid grid-cols-2 gap-2 text-sm">
                 <OrigineEmailRighe origine={origine} labelClass="text-xs text-muted-foreground" valueClass="" />
               </div>
+            )}
+            {mailAbilitata && confermeDaMail.length > 0 && (
+              <ul className="space-y-2">
+                {confermeDaMail.map((f) => (
+                  <li key={f.id}>
+                    <Link to={`/mail?rif=${encodeURIComponent(f.messaggio_rif!)}`} className="flex min-h-11 items-center justify-between gap-2 rounded-lg border px-3 text-sm font-medium transition-colors hover:bg-muted/50">
+                      <span className="min-w-0 truncate">Mail della conferma{f.documento_nome ? ` · ${f.documento_nome}` : ""}</span>
+                      <ArrowUpRight className="h-4 w-4 shrink-0" />
+                    </Link>
+                  </li>
+                ))}
+              </ul>
             )}
             <section className="space-y-2">
               <h3 className="flex items-center gap-2 text-sm font-semibold"><FileCheck2 className="h-4 w-4" />Documenti azienda</h3>

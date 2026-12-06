@@ -28,6 +28,8 @@ export type DocCommerciale = {
   riferimentoAmg: string | null;
   riferimentoOrdine: string | null;
   consegna: string | null;
+  /** Destinazione della merce, se scritta (chi riceve, che può non essere chi acquista). */
+  destinazione: string | null;
   righe: RigaDoc[];
   imponibile: number | null;
 };
@@ -311,6 +313,7 @@ export function leggiDocumento(testo: string, righe: Cella[][], riferimentoData?
   const mRif = /(?:vs\.?|vostro|v\/s|rif\.?|riferimento|rif\. vs\.?)\s*(?:ordine|ord\.?)\s*(?:n\.?|nr\.?|n°|del)?\s*[:.]?\s*([A-Z0-9][A-Z0-9/\-.]{0,24})/i.exec(t);
   const mData = /data(?:\s+(?:ordine|documento|conferma|doc\.?|emissione))?\s*[:.]?\s*(\d{1,2}[/.-]\d{1,2}[/.-]\d{2,4})/i.exec(t);
   const mCons = /consegna(?:\s+(?:prevista|richiesta|il|entro))?\s*[:.]?\s*(?:il\s+)?(\d{1,2}[/.-]\d{1,2}[/.-]\d{2,4}|\d{1,2}\s+\w+(?:\s+\d{4})?)/i.exec(t);
+  const mDest = /(?:destinazione(?:\s+merce|\s+diversa)?|luogo di consegna|indirizzo di consegna|consegnare (?:a|presso)|merce da consegnare a)\s*[:.]?\s*([^\n]{5,90})/i.exec(t);
   const mImp = /(?:totale imponibile|imponibile|totale merce|totale ordine|totale netto|totale documento)\s*[:€]?\s*(?:eur|€)?\s*([\d.,]+)/i.exec(t);
   return {
     tipo,
@@ -320,6 +323,7 @@ export function leggiDocumento(testo: string, righe: Cella[][], riferimentoData?
     riferimentoAmg: mAmg ? mAmg[0].toUpperCase() : null,
     riferimentoOrdine: mRif ? mRif[1].replace(/[.\-/]$/, "") : null,
     consegna: mCons ? leggiData(mCons[1], riferimentoData) : null,
+    destinazione: mDest ? mDest[1].replace(/\s+/g, " ").trim().slice(0, 90) : null,
     righe: leggiRighe(righe),
     imponibile: mImp ? numero(mImp[1]) : null,
   };

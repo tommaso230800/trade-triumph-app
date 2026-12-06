@@ -27,8 +27,8 @@ export type Azione = {
   daVerificare: string | null;
   /** Correzioni possibili dalla coda "Da verificare". */
   correggibile: ("mandante" | "cliente" | "ordine" | "categoria")[];
-  /** Ordini candidati (conferme ambigue). */
-  candidati?: { id: string; codice: string | null; data: string; totale: number; punteggio: number }[];
+  /** Ordini candidati (conferme da abbinare), con i motivi concreti del suggerimento. */
+  candidati?: CandidatoOrdine[];
   /** Righe del documento senza prodotto: le abbina Tommaso dalla coda (la scelta resta per le mail successive). */
   abbinare?: RigaDaAbbinare[];
   /** Se true l'azione resta solo nella coda: nessuna scrittura nel CRM finché non la correggi. */
@@ -38,12 +38,30 @@ export type Azione = {
   crm: Record<string, unknown> | null;
 };
 
+export type CandidatoOrdine = {
+  id: string;
+  codice: string | null;
+  data: string;
+  totale: number;
+  punteggio: number;
+  azienda_id?: string | null;
+  cliente_id?: string | null;
+  /** "stesso cliente e 3 prodotti coincidenti", "riferimento n. 4512"… */
+  motivi?: string[];
+  /** "quantità diversa: Tonica 10 ct ordinati, 8 confermati"… */
+  differenze?: string[];
+  /** Riepilogo prodotti dell'ordine: "5 ct Aranciata, 3 ct Chinotto". */
+  prodotti?: string;
+};
+
 export type RigaDaAbbinare = { testo: string; originale: string; quantita: string; motivo: string; candidati: { id: string; nome: string }[] };
 
 export type Correzioni = {
   categoria?: Categoria; mandante_id?: string | null; cliente_id?: string | null; ordine_id?: string | null;
   /** Prodotti scelti a mano per questa mail: testo riga → prodotto_id. */
   prodotti?: Record<string, string>;
+  /** "Lascia da abbinare": nessun abbinamento automatico per questa mail (scelta di Tommaso). */
+  sospesa?: boolean;
 };
 
 export type Analisi = {
@@ -55,10 +73,22 @@ export type Analisi = {
   inoltratoDa: string | null;
   mandante: { id: string; nome: string; motivi: string[] } | null;
   grossista: { id: string; nome: string; motivi: string[] } | null;
-  documenti: { indice: number; nome: string; tipo: string | null; numero: string | null; data: string | null; righe: number; leggibile: boolean; nota: string | null }[];
-  scadenza: { etichetta: string; dal: string | null; al: string | null } | null;
+  documenti: {
+    indice: number; nome: string; tipo: string | null; numero: string | null; data: string | null; righe: number; leggibile: boolean; nota: string | null;
+    /** Tre numeri diversi: ordine CRM (ORD-…), riferimento del cliente, numero della mandante (numero). */
+    riferimentoAmg?: string | null; riferimentoOrdine?: string | null; destinazione?: string | null; imponibile?: number | null;
+  }[];
+  scadenza: { etichetta: string; dal: string | null; al: string | null; tipo?: string; frase?: string | null } | null;
+  /** Dubbi da mostrare (conflitti fra testo e allegato, dati mancanti). */
+  dubbi?: string[];
+  /** Chi scrive, chi inoltra, chi vende, chi acquista, dove va la merce. */
+  ruoli?: { scrive: string; inoltra: string | null; vende: string | null; acquista: string | null; consegna: string | null };
+  conflittoCliente?: { testo: { id: string; nome: string }; documento: { id: string; nome: string } } | null;
   azioni: Azione[];
 };
+
+/** Riferimento esterno confrontabile: maiuscolo, solo lettere e cifre. */
+export const normRif = (v: string | null | undefined) => (v ?? "").toUpperCase().replace(/[^A-Z0-9]/g, "") || null;
 
 /** Un ordine o una bozza che il bot ha già creato da una mail (memoria locale del worker). */
 export type Filo = {
@@ -277,7 +307,8 @@ export async function pianifica(msg: Messaggio, ctx: Contesto, crm: CrmLettura, 
   // Messaggio originale scritto dall'agente (es. ordine mandato alla mandante e poi inoltrato al bot):
   // la mandante si riconosce dai destinatari.
   const scrittoDaAgente = !!inoltro?.email && eCollega(ctx, inoltro.email, opz.caselle);
-  const indizi = { mittenteEmail: mittenteEffettivo, testi: [msg.oggetto, testoAnalisi, ...docs.map((d) => d.a.testo)], documento: docPrincipale, destinatari: scrittoDaAgente ? inoltro!.destinatari : [] };
+  const inoltratoDa = mittenteEffettivo !== mittente ? mittente : null;
+  const indizi = { mittenteEmail: mittenteEffettivo, testi: [msg.oggetto, testoAnalisi, ...docs.map((d) => d.a.testo)], documento: docPrincipale, destinatari: scrittoDaAgente ? inoltro!.destinatari : [], inoltratoDa };
   const candMandanti = trovaMandanti(ctx, indizi);
   let mandante: Candidato<Azienda> | null = unico(candMandanti);
   if (cor.mandante_id !== undefined) {
@@ -289,6 +320,18 @@ export async function pianifica(msg: Messaggio, ctx: Contesto, crm: CrmLettura, 
   if (cor.cliente_id !== undefined) {
     const c = ctx.clienti.find((x) => x.id === cor.cliente_id);
     grossista = c ? { voce: c, punteggio: 100, motivi: ["corretto a mano"] } : null;
+  }
+  // Testo e allegato indicano clienti diversi: nessuna scelta, lo decide Tommaso.
+  const dubbi: string[] = [];
+  let conflittoCliente: Analisi["conflittoCliente"] = null;
+  if (cor.cliente_id === undefined && docPrincipale) {
+    const daTesto = unico(trovaGrossisti(ctx, { mittenteEmail: null, testi: [msg.oggetto, testoAnalisi], documento: null }, mandante?.voce.id ?? null), 30);
+    const daDoc = unico(trovaGrossisti(ctx, { mittenteEmail: null, testi: [], documento: docPrincipale }, mandante?.voce.id ?? null), 40);
+    if (daTesto && daDoc && daTesto.voce.id !== daDoc.voce.id) {
+      conflittoCliente = { testo: { id: daTesto.voce.id, nome: daTesto.voce.nome }, documento: { id: daDoc.voce.id, nome: daDoc.voce.nome } };
+      dubbi.push(`Clienti diversi: il testo della mail indica ${daTesto.voce.nome}, il documento allegato ${daDoc.voce.nome}. Scegli il cliente giusto.`);
+      grossista = null;
+    }
   }
   // Risposta della mandante a un ordine mandato per email (conferma, proforma): la conversazione
   // porta all'ordine o alla bozza che il bot ha già creato. Prima di tutto: mandante e cliente.
@@ -306,7 +349,7 @@ export async function pianifica(msg: Messaggio, ctx: Contesto, crm: CrmLettura, 
     const az = ctx.aziende.find((a) => a.id === fili[0].azienda_id);
     if (az && fili.every((f) => f.azienda_id === az.id)) mandante = { voce: az, punteggio: 90, motivi: ["stessa conversazione dell'ordine mandato"] };
   }
-  if (fili.length && cor.cliente_id === undefined && !grossista) {
+  if (fili.length && cor.cliente_id === undefined && !grossista && !conflittoCliente) {
     const cl = ctx.clienti.find((c) => c.id === fili[0].cliente_id);
     if (cl && fili.every((f) => f.cliente_id === cl.id)) grossista = { voce: cl, punteggio: 90, motivi: ["stessa conversazione dell'ordine mandato"] };
   }
@@ -333,7 +376,7 @@ export async function pianifica(msg: Messaggio, ctx: Contesto, crm: CrmLettura, 
     segnali,
     mittente,
     mittenteEffettivo: mittenteEffettivo !== mittente ? mittenteEffettivo : null,
-    inoltratoDa: mittenteEffettivo !== mittente ? mittente : null,
+    inoltratoDa,
     mandante: mandante ? { id: mandante.voce.id, nome: mandante.voce.nome, motivi: mandante.motivi } : null,
     grossista: grossista ? { id: grossista.voce.id, nome: grossista.voce.nome, motivi: grossista.motivi } : null,
     documenti: docs.map((d) => ({
@@ -345,8 +388,21 @@ export async function pianifica(msg: Messaggio, ctx: Contesto, crm: CrmLettura, 
       righe: d.doc?.righe.length ?? 0,
       leggibile: d.a.leggibile,
       nota: d.a.motivoIlleggibile,
+      riferimentoAmg: d.doc?.riferimentoAmg ?? null,
+      riferimentoOrdine: d.doc?.riferimentoOrdine ?? null,
+      destinazione: d.doc?.destinazione ?? null,
+      imponibile: d.doc?.imponibile ?? null,
     })),
     scadenza: null,
+    dubbi,
+    ruoli: {
+      scrive: mittenteEffettivo,
+      inoltra: inoltratoDa,
+      vende: mandante?.voce.nome ?? null,
+      acquista: grossista?.voce.nome ?? null,
+      consegna: docs.find((d) => d.doc?.destinazione)?.doc?.destinazione ?? null,
+    },
+    conflittoCliente,
     azioni: [],
   };
   if (categoria !== "lavoro") return analisi;
@@ -493,158 +549,227 @@ export async function pianifica(msg: Messaggio, ctx: Contesto, crm: CrmLettura, 
     }
   };
 
+  const dataIt = (iso: string) => iso.slice(0, 10).split("-").reverse().join("/");
+  const prodottiOrdine = (o: OrdineCrm) => o.righe.slice(0, 4).map((r) => `${Number(r.quantita_cartoni) || 0} ct ${r.prodotto_nome ?? "prodotto"}`).join(", ") + (o.righe.length > 4 ? ` e altri ${o.righe.length - 4}` : "");
+  /** Motivi concreti del suggerimento e differenze, come li legge Tommaso. */
+  const spiega = (o: OrdineCrm, esito: ConfrontoEsito | null, extra: string[], dataDoc: string, imponibile: number | null): { motivi: string[]; differenze: string[] } => {
+    const motivi = [...extra];
+    const stessoCliente = !!grossista && o.cliente_id === grossista.voce.id;
+    const ok = esito?.righe_ok ?? 0;
+    if (stessoCliente && ok) motivi.push(`stesso cliente e ${ok} prodott${ok === 1 ? "o coincidente" : "i coincidenti"}`);
+    else if (stessoCliente) motivi.push("stesso cliente");
+    else if (ok) motivi.push(`${ok} prodott${ok === 1 ? "o coincidente" : "i coincidenti"}`);
+    if (grossista && o.cliente_id && o.cliente_id !== grossista.voce.id) motivi.push("cliente diverso da quello della mail");
+    const giorni = Math.round((Date.parse(dataDoc) - Date.parse(o.data_ordine)) / 86_400_000);
+    motivi.push(giorni === 0 ? "ordine dello stesso giorno" : giorni > 0 ? `ordine del ${dataIt(o.data_ordine)}, ${giorni} giorn${giorni === 1 ? "o" : "i"} prima` : `ordine del ${dataIt(o.data_ordine)}, dopo il documento`);
+    const differenze: string[] = [];
+    if (esito) {
+      if (esito.righe_diff) differenze.push(`quantità o prezzo divers${esito.righe_diff === 1 ? "o" : "i"} su ${esito.righe_diff} prodott${esito.righe_diff === 1 ? "o" : "i"}`);
+      if (esito.righe_mancanti) differenze.push(`${esito.righe_mancanti} prodott${esito.righe_mancanti === 1 ? "o" : "i"} dell'ordine non in conferma (conferma parziale?)`);
+      if (esito.righe_extra) differenze.push(`${esito.righe_extra} prodott${esito.righe_extra === 1 ? "o" : "i"} in conferma non nell'ordine`);
+      differenze.push(...scostamenti(esito).slice(0, 3));
+    }
+    if (imponibile != null && Math.abs(Number(o.totale) - imponibile) >= 0.05) {
+      differenze.push(`importo ordine ${euro(Number(o.totale))}, imponibile documento ${euro(imponibile)} (può includere trasporto o essere parziale)`);
+    }
+    return { motivi, differenze: [...new Set(differenze)] };
+  };
+  const rifNoto = (doc: DocCommerciale) => {
+    if (!mandante) return null;
+    const valori = [{ tipo: "conferma_mandante", v: normRif(doc.numero) }, { tipo: "rif_cliente", v: normRif(doc.riferimentoOrdine) }];
+    for (const x of valori) {
+      const r = x.v ? (ctx.riferimenti ?? []).find((y) => y.azienda_id === mandante!.voce.id && y.tipo === x.tipo && y.valore === x.v) : null;
+      if (r) return { ...r, etichetta: x.tipo === "conferma_mandante" ? `numero di conferma ${doc.numero}` : `riferimento cliente ${doc.riferimentoOrdine}` };
+    }
+    return null;
+  };
+  const riferimentiEsterni = (doc: DocCommerciale) =>
+    [{ tipo: "conferma_mandante", valore: normRif(doc.numero) }, { tipo: "rif_cliente", valore: normRif(doc.riferimentoOrdine) }].filter((x) => x.valore);
+
+  /** Conferma riconosciuta ma senza ordine sicuro: archiviata sulla mandante (e sul cliente), "Da abbinare". */
+  const archivia = (d: (typeof docs)[number], doc: DocCommerciale | null, a: Allegato, tipoDoc: string, motivo: string, cands: CandidatoOrdine[], chiaveFissa?: string) => {
+    const chiave = chiaveFissa ?? `conferma-archivio:${mandante?.voce.id ?? "-"}:${a.sha256}`;
+    const motivoPieno = mandante ? motivo : `${motivo} · mandante non riconosciuta: indicala nell'abbinamento`;
+    azioni.push({
+      chiave,
+      tipo: "conferma",
+      titolo: `${tipoDoc} ${doc?.numero ?? ""} ${nomeM}${nomeG ? ` · ${nomeG}` : ""}: da abbinare a un ordine`.replace(/\s+/g, " "),
+      dove: "Mail → Da abbinare",
+      daVerificare: motivoPieno,
+      correggibile: ["ordine", "mandante", "cliente"],
+      candidati: cands,
+      soloCoda: !mandante,
+      allegato: d.indice,
+      crm: mandante
+        ? {
+            ...base,
+            chiave,
+            tipo: "documento",
+            da_verificare: motivoPieno,
+            motivo: { ...base.motivo, da_abbinare: true, candidati: cands.map((c) => c.id) },
+            documento: documentoCrm(a, { tipo: "conferma_ordine", categoria: "Ordini e proforme", entita: "azienda", entita_id: null, customer_id: grossista?.voce.id ?? null, numero_documento: doc?.numero ?? null, data_documento: doc?.data ?? null, titolo: `${tipoDoc} ${doc?.numero ?? ""} ${nomeM}`.replace(/\s+/g, " ").trim(), riepilogo: motivoPieno.slice(0, 400) }),
+            notifica: {
+              evento: `agente_email:da-abbinare:${a.sha256}`,
+              titolo: `${tipoDoc} da abbinare · ${nomeM}${nomeG ? ` · ${nomeG}` : ""}`,
+              testo: motivoPieno.slice(0, 180),
+              link: `/mail?rif=${encodeURIComponent(msg.messageId)}`,
+            },
+          }
+        : null,
+    });
+  };
+
+  /** Collegamento a un ordine scelto (a mano o con prove sufficienti). */
+  const collega = (d: (typeof docs)[number], doc: DocCommerciale | null, a: Allegato, tipoDoc: string, o: OrdineCrm, esito: ConfrontoEsito, diff: string[], motiviScelta: string[], punteggio: number, chiave: string, nota: string | null) => {
+    const confId = idDa(chiave);
+    azioni.push({
+      chiave,
+      tipo: "conferma",
+      titolo: `${tipoDoc} collegata a ${o.codice ?? "ordine"}${diff.length ? ` · ${diff.length} differenz${diff.length === 1 ? "a" : "e"}` : doc?.righe.length ? " · righe coincidenti" : ""}`,
+      dove: `Ordini → ${o.codice ?? "ordine"} → Documenti azienda`,
+      daVerificare: diff.length ? diff.join(" · ") : null,
+      correggibile: ["ordine"],
+      soloCoda: false,
+      allegato: d.indice,
+      crm: {
+        ...base,
+        chiave,
+        tipo: "conferma",
+        azienda_id: o.azienda_id,
+        cliente_id: o.cliente_id,
+        da_verificare: diff.length ? diff.join("\n") : null,
+        motivo: { ...base.motivo, ordine: { id: o.id, codice: o.codice, punteggio, motivi: motiviScelta } },
+        // Abbinata all'ordine: l'ordine si segna verificato, come caricando la conferma dall'app.
+        verifica_ordine: o.id,
+        riferimenti_esterni: doc ? riferimentiEsterni(doc) : [],
+        documento: documentoCrm(a, { tipo: "conferma_ordine", categoria: "Ordini e proforme", entita: "ordine", entita_id: o.id, numero_documento: doc?.numero ?? null, data_documento: doc?.data ?? null, titolo: `${tipoDoc} ${doc?.numero ?? ""} ${nomeM}`.replace(/\s+/g, " ").trim(), riepilogo: nota ?? (diff.join("\n") || "Righe coincidenti con l'ordine") }),
+        conferma: {
+          id: confId,
+          ordine_id: o.id,
+          nome_sorgente: a.nome,
+          esito,
+          score: esito.score,
+          righe_ok: esito.righe_ok,
+          righe_diff: esito.righe_diff,
+          righe_mancanti: esito.righe_mancanti,
+          righe_extra: esito.righe_extra,
+          note: nota ?? (diff.length ? diff.join("\n") : "Ricevuta da email: righe coincidenti."),
+        },
+        notifica: {
+          evento: `agente_email:conferma:${o.id}:${a.sha256}`,
+          titolo: `${tipoDoc} ricevuta · ${o.codice ?? nomeM}`,
+          testo: nota ?? (diff.length ? diff.slice(0, 2).join(" · ") : "Righe, quantità e prezzi coincidono."),
+          link: `/ordini?ordine=${o.id}&conferma=${confId}`,
+        },
+      },
+    });
+  };
+
   const trattaConferma = async (d: (typeof docs)[number], doc: DocCommerciale, a: Allegato) => {
     const esiti = doc.righe.map((r) => rigaAmg(r, catalogo, scelti));
     const dataDoc = doc.data ?? riferimento;
-    let candidati: { o: OrdineCrm; punteggio: number; motivi: string[] }[] = [];
+    const tipoDoc = doc.tipo === "proforma" ? "Proforma" : "Conferma";
+    type Cand = { o: OrdineCrm; punteggio: number; motivi: string[]; copertura: number; certo: boolean };
+    let candidati: Cand[] = [];
     let bozzaAperta: Filo | null = null;
     // Ordine già creato da QUESTA conferma (rielaborazione): niente seconda conferma sullo stesso ordine.
     const chiaveDaConferma = mandante ? `ordine-da-conferma:${mandante.voce.id}:${doc.numero ? normalizza(doc.numero).replace(/ /g, "") : a.sha256}` : null;
     const giaDaQuesta = chiaveDaConferma && !cor.ordine_id
       ? (await crm.ordini({ azienda: null, cliente: null, dal: null, al: null, codice: null, id: idDa(chiaveDaConferma) })).length > 0
       : false;
+    const perId = async (id: string) => (await crm.ordini({ azienda: null, cliente: null, dal: null, al: null, codice: null, id })).find((x) => x.id === id) ?? null;
     if (giaDaQuesta) {
       // prosegue sotto come "ordine dalla conferma": stessa chiave, il CRM risponde "già applicata"
     } else if (cor.ordine_id) {
-      const o = (await crm.ordini({ azienda: null, cliente: null, dal: null, al: null, codice: null, id: cor.ordine_id })).find((x) => x.id === cor.ordine_id);
-      if (o) candidati = [{ o, punteggio: 100, motivi: ["ordine scelto a mano"] }];
-    } else if (doc.riferimentoAmg) {
-      candidati = (await crm.ordini({ azienda: null, cliente: null, dal: null, al: null, codice: doc.riferimentoAmg })).map((o) => ({ o, punteggio: 100, motivi: [`riferimento ${doc.riferimentoAmg}`] }));
+      const o = await perId(cor.ordine_id);
+      if (o) candidati = [{ o, punteggio: 100, motivi: ["ordine scelto a mano"], copertura: 1, certo: true }];
+      else dubbi.push("L'ordine scelto a mano non esiste più: scegline un altro.");
+    } else if (doc.riferimentoAmg && !cor.sospesa) {
+      candidati = (await crm.ordini({ azienda: null, cliente: null, dal: null, al: null, codice: doc.riferimentoAmg })).map((o) => ({ o, punteggio: 100, motivi: [`riferimento al numero d'ordine CRM ${doc.riferimentoAmg}`], copertura: 1, certo: true }));
+    }
+    // Riferimento esterno già confermato (numero di conferma della mandante o rif. del cliente).
+    if (!giaDaQuesta && !candidati.length && cor.ordine_id === undefined && !cor.sospesa) {
+      const r = rifNoto(doc);
+      const o = r ? await perId(r.ordine_id) : null;
+      if (r && o) candidati = [{ o, punteggio: 100, motivi: [`riferimento: ${r.etichetta}, già collegato a ${o.codice ?? "questo ordine"}`], copertura: 1, certo: true }];
     }
     // Stessa conversazione dell'ordine mandato: l'ordine creato dal bot, quello salvato dalla sua
     // bozza, oppure la bozza ancora aperta (l'ordine nasce dalla conferma e la sostituisce).
-    if (!giaDaQuesta && !candidati.length && cor.ordine_id === undefined) {
+    if (!giaDaQuesta && !candidati.length && cor.ordine_id === undefined && !cor.sospesa) {
       for (const f of fili) {
         const ordineId = f.ordine_id
           ? f.ordine_id
           : (await crm.ordini({ azienda: f.azienda_id, cliente: f.cliente_id, dal: aggiungiGiorni(f.data, -60), al: aggiungiGiorni(f.data, 60), codice: null })).find((o) => o.fonti.includes(f.chiave))?.id ?? null;
-        const o = ordineId ? (await crm.ordini({ azienda: null, cliente: null, dal: null, al: null, codice: null, id: ordineId })).find((x) => x.id === ordineId) : null;
+        const o = ordineId ? await perId(ordineId) : null;
         if (o) {
-          candidati = [{ o, punteggio: 100, motivi: [`riferimento: stessa conversazione «${f.oggetto.slice(0, 80)}»`] }];
+          candidati = [{ o, punteggio: 100, motivi: [`riferimento: stessa conversazione «${f.oggetto.slice(0, 80)}»`], copertura: 1, certo: true }];
           break;
         }
         if (f.tipo === "bozza_ordine" && f.bozza_id && !bozzaAperta) bozzaAperta = f;
       }
     }
-    // ordine_id: null corretto a mano = "nessun ordine in AMG": si crea dalla conferma.
+    // Ordini compatibili per mandante (e cliente): prodotti, quantità, date. La data vicina
+    // o l'importo simile, da soli, non bastano.
+    const prodottiDoc = new Set(esiti.filter((e) => e.riga).map((e) => e.riga!.prodotto_id));
     if (!giaDaQuesta && !candidati.length && !bozzaAperta && mandante && cor.ordine_id !== null) {
       const lista = await crm.ordini({ azienda: mandante.voce.id, cliente: grossista?.voce.id ?? null, dal: aggiungiGiorni(dataDoc, -45), al: aggiungiGiorni(dataDoc, 5), codice: null });
-      const prodottiDoc = new Set(esiti.filter((e) => e.riga).map((e) => e.riga!.prodotto_id));
       candidati = lista
+        .filter((o) => o.status !== "annullato")
         .map((o) => {
           const motivi: string[] = [];
           const prodottiOrd = new Set(o.righe.map((r) => r.prodotto_id));
           const comuni = [...prodottiDoc].filter((p) => prodottiOrd.has(p)).length;
           const copertura = prodottiDoc.size && prodottiOrd.size ? comuni / Math.max(prodottiDoc.size, prodottiOrd.size) : 0;
           let p = copertura * 60;
-          if (copertura) motivi.push(`${comuni} prodotti su ${Math.max(prodottiDoc.size, prodottiOrd.size)} in comune`);
-          if (grossista && o.cliente_id === grossista.voce.id) {
-            p += 20;
-            motivi.push("stesso grossista");
-          }
+          if (grossista && o.cliente_id === grossista.voce.id) p += 20;
           const giorni = Math.abs((Date.parse(dataDoc) - Date.parse(o.data_ordine)) / 86_400_000);
           p += Math.max(0, 15 - giorni);
-          if (giorni <= 15) motivi.push(`data ordine a ${Math.round(giorni)} giorni`);
           if (doc.riferimentoOrdine && (o.note ?? "").toLowerCase().includes(doc.riferimentoOrdine.toLowerCase())) {
             p += 40;
-            motivi.push(`riferimento ${doc.riferimentoOrdine}`);
+            motivi.push(`riferimento cliente ${doc.riferimentoOrdine} nelle note dell'ordine`);
           }
-          // Il solo totale uguale non basta: conta solo insieme ai prodotti.
-          if (copertura >= 0.5 && doc.imponibile != null && Math.abs(Number(o.totale) - doc.imponibile) < 0.05) {
-            p += 5;
-            motivi.push("stesso imponibile");
-          }
-          return { o, punteggio: Math.round(p), motivi, copertura };
+          return { o, punteggio: Math.round(p), motivi, copertura, certo: false };
         })
-        .filter((c) => c.copertura >= 0.5 || c.motivi.some((m) => m.startsWith("riferimento")))
+        .filter((c) => c.copertura >= 0.5 || c.motivi.length > 0)
         .sort((x, y) => y.punteggio - x.punteggio);
     }
-    const scelto = candidati.length && (candidati.length === 1 || candidati[0].punteggio - candidati[1].punteggio >= 15) ? candidati[0] : null;
-    const tipoDoc = doc.tipo === "proforma" ? "Proforma" : "Conferma";
+
+    // Confronto righe per ogni candidato: serve sia alla scelta sia a spiegarla.
+    const confrontati = candidati.slice(0, 6).map((c) => {
+      const esito = confronta(crmRighe(c.o), pdfRighe(esiti));
+      const { motivi, differenze } = spiega(c.o, doc.righe.length ? esito : null, c.motivi, dataDoc, doc.imponibile);
+      const righeTot = esito.righe_ok + esito.righe_diff + esito.righe_mancanti + esito.righe_extra;
+      const perfetto = doc.righe.length > 0 && esito.righe_ok > 0 && esito.righe_ok === righeTot;
+      const maggioranza = esito.righe_ok * 2 >= righeTot && esito.righe_ok > 0;
+      const stessoCliente = !grossista || c.o.cliente_id === grossista.voce.id;
+      return { ...c, esito, motiviTesto: motivi, differenze, perfetto, plausibile: c.certo || (c.copertura >= 0.5 && stessoCliente), maggioranza };
+    });
+    const suggeriti: CandidatoOrdine[] = confrontati.map((c) => ({
+      id: c.o.id, codice: c.o.codice, data: c.o.data_ordine, totale: Number(c.o.totale), punteggio: c.punteggio,
+      azienda_id: c.o.azienda_id, cliente_id: c.o.cliente_id, motivi: c.motiviTesto, differenze: c.differenze, prodotti: prodottiOrdine(c.o),
+    }));
+    // Abbinamento automatico SOLO con prove che indicano un unico ordine:
+    //  - riferimento esplicito, scelta a mano o stessa conversazione (un solo ordine);
+    //  - oppure un solo ordine compatibile con la maggioranza delle righe coincidenti;
+    //  - oppure, fra più compatibili, uno solo con tutte le righe identiche.
+    const certi = confrontati.filter((c) => c.certo);
+    const plausibili = confrontati.filter((c) => !c.certo && c.plausibile);
+    const perfetti = plausibili.filter((c) => c.perfetto);
+    const scelto =
+      certi.length === 1 ? certi[0]
+      : certi.length > 1 || cor.sospesa ? null
+      : plausibili.length === 1 && plausibili[0].maggioranza ? plausibili[0]
+      : perfetti.length === 1 ? perfetti[0]
+      : null;
 
     if (scelto) {
-      const esito = confronta(crmRighe(scelto.o), pdfRighe(esiti));
-      const diff = scostamenti(esito);
-      // Senza un riferimento esplicito l'abbinamento si basa solo su mandante, grossista,
-      // prodotti e date: se poi la maggior parte delle righe non coincide, potrebbe essere
-      // un altro ordine (es. telefonico). Lo decide Tommaso, non il bot.
-      const conRiferimento = scelto.motivi.some((m) => m.startsWith("riferimento") || m === "ordine scelto a mano");
-      const righeTot = esito.righe_ok + esito.righe_diff + esito.righe_mancanti + esito.righe_extra;
-      if (!conRiferimento && !giaDaQuesta && esito.righe_ok * 2 < righeTot) {
-        azioni.push({
-          chiave: `conferma-da-abbinare:${a.sha256}`,
-          tipo: "conferma",
-          titolo: `${tipoDoc} ${doc.numero ?? ""} ${nomeM}: forse ${scelto.o.codice ?? "un ordine esistente"}`.replace(/\s+/g, " "),
-          dove: "Impostazioni → Agente email → Da verificare",
-          daVerificare: `Nessun riferimento all'ordine e ${righeTot - esito.righe_ok} righe su ${righeTot} diverse da ${scelto.o.codice ?? "l'ordine trovato"}: scegli l'ordine giusto o correggi`,
-          correggibile: ["ordine", "mandante", "cliente"],
-          candidati: candidati.slice(0, 5).map((c) => ({ id: c.o.id, codice: c.o.codice, data: c.o.data_ordine, totale: Number(c.o.totale), punteggio: c.punteggio })),
-          soloCoda: true,
-          allegato: d.indice,
-          crm: null,
-        });
-        return;
-      }
-      const chiave = `conferma:${scelto.o.id}:${a.sha256}`;
-      const confId = idDa(chiave);
-      azioni.push({
-        chiave,
-        tipo: "conferma",
-        titolo: `${tipoDoc} collegata a ${scelto.o.codice ?? "ordine"}${diff.length ? ` · ${diff.length} differenz${diff.length === 1 ? "a" : "e"}` : " · righe coincidenti"}`,
-        dove: `Ordini → ${scelto.o.codice ?? "ordine"} → Conferme`,
-        daVerificare: diff.length ? diff.join(" · ") : null,
-        correggibile: ["ordine"],
-        soloCoda: false,
-        allegato: d.indice,
-        crm: {
-          ...base,
-          chiave,
-          tipo: "conferma",
-          azienda_id: scelto.o.azienda_id,
-          cliente_id: scelto.o.cliente_id,
-          da_verificare: diff.length ? diff.join("\n") : null,
-          motivo: { ...base.motivo, ordine: { id: scelto.o.id, codice: scelto.o.codice, punteggio: scelto.punteggio, motivi: scelto.motivi } },
-          // Abbinata all'ordine: l'ordine si segna verificato, come caricando la conferma dall'app.
-          verifica_ordine: scelto.o.id,
-          documento: documentoCrm(a, { tipo: "conferma_ordine", categoria: "Ordini e proforme", entita: "ordine", entita_id: scelto.o.id, numero_documento: doc.numero, data_documento: doc.data, titolo: `${tipoDoc} ${doc.numero ?? ""} ${nomeM}`.trim(), riepilogo: diff.join("\n") || "Righe coincidenti con l'ordine" }),
-          conferma: {
-            id: confId,
-            ordine_id: scelto.o.id,
-            nome_sorgente: a.nome,
-            esito,
-            score: esito.score,
-            righe_ok: esito.righe_ok,
-            righe_diff: esito.righe_diff,
-            righe_mancanti: esito.righe_mancanti,
-            righe_extra: esito.righe_extra,
-            note: diff.length ? diff.join("\n") : "Ricevuta da email: righe coincidenti.",
-          },
-          notifica: {
-            evento: `agente_email:conferma:${scelto.o.id}:${a.sha256}`,
-            titolo: `${tipoDoc} ricevuta · ${scelto.o.codice ?? nomeM}`,
-            testo: diff.length ? diff.slice(0, 2).join(" · ") : "Righe, quantità e prezzi coincidono.",
-            link: `/ordini?ordine=${scelto.o.id}&conferma=${confId}`,
-          },
-        },
-      });
+      const diff = scostamenti(scelto.esito);
+      collega(d, doc, a, tipoDoc, scelto.o, scelto.esito, diff, scelto.motiviTesto, scelto.punteggio, `conferma:${scelto.o.id}:${a.sha256}`, null);
+      // Altri ordini plausibili restano visibili per correggere l'abbinamento.
+      azioni[azioni.length - 1].candidati = suggeriti;
       return;
     }
-    if (candidati.length > 1) {
-      azioni.push({
-        chiave: `conferma-ambigua:${a.sha256}`,
-        tipo: "conferma",
-        titolo: `${tipoDoc} ${nomeM}: ${candidati.length} ordini possibili`,
-        dove: "Impostazioni → Agente email → Da verificare",
-        daVerificare: "Più ordini compatibili: scegli quello giusto",
-        correggibile: ["ordine", "mandante", "cliente"],
-        candidati: candidati.slice(0, 5).map((c) => ({ id: c.o.id, codice: c.o.codice, data: c.o.data_ordine, totale: Number(c.o.totale), punteggio: c.punteggio })),
-        soloCoda: true,
-        allegato: d.indice,
-        crm: null,
-      });
-      return;
-    }
-    // Nessun ordine in AMG (al più la bozza nata dalla mail dell'ordine).
+    // ordine_id: null corretto a mano = "nessun ordine in AMG: crea l'ordine dalla conferma".
     const righeOk = esiti.filter((e) => e.riga && e.problemi.length === 0).map((e) => e.riga!);
     const completa = mandante && grossista && doc.righe.length > 0 && righeOk.length === doc.righe.length;
     const dataBozza = bozzaAperta ? bozzaAperta.data.split("-").reverse().join("/") : null;
@@ -676,8 +801,10 @@ export async function pianifica(msg: Messaggio, ctx: Contesto, crm: CrmLettura, 
       });
       return;
     }
-    if ((doc.tipo === "conferma" || bozzaAperta) && completa) {
-      const chiave = `ordine-da-conferma:${mandante!.voce.id}:${doc.numero ? normalizza(doc.numero).replace(/ /g, "") : a.sha256}`;
+    // L'ordine nasce dalla conferma SOLO se sostituisce la bozza nata dalla mail dell'ordine (stesso
+    // ordine) o se Tommaso lo chiede esplicitamente. Una conferma da sola non crea un altro ordine.
+    if ((giaDaQuesta || bozzaAperta || cor.ordine_id === null) && completa) {
+      const chiave = chiaveDaConferma!;
       const ordineId = idDa(chiave);
       const totale = totaleRighe(righeOk);
       const righeOrdine = righeOk.map((r, i) => ({ ...r, id: idDa(`${chiave}:riga:${i}`) }));
@@ -698,9 +825,10 @@ export async function pianifica(msg: Messaggio, ctx: Contesto, crm: CrmLettura, 
           ...base,
           chiave,
           tipo: "ordine",
-          motivo: { ...base.motivo, origine: bozzaAperta ? `${tipoDoc.toLowerCase()} della bozza nata dalla mail dell'ordine` : "conferma senza ordine precedente in AMG", numero_documento: doc.numero },
+          motivo: { ...base.motivo, origine: bozzaAperta ? `${tipoDoc.toLowerCase()} della bozza nata dalla mail dell'ordine` : "ordine creato dalla conferma su richiesta", numero_documento: doc.numero },
           ...(bozzaAperta ? { chiudi_bozza: bozzaAperta.bozza_id } : {}),
           verifica_ordine: ordineId,
+          riferimenti_esterni: riferimentiEsterni(doc),
           documento: documentoCrm(a, { tipo: "conferma_ordine", categoria: "Ordini e proforme", entita: "ordine", entita_id: ordineId, numero_documento: doc.numero, data_documento: doc.data, titolo: `Conferma ${doc.numero ?? ""} ${nomeM}`.trim() }),
           ordine: { id: ordineId, data_ordine: dataDoc, data_consegna_prevista: doc.consegna, note: `Da conferma email${doc.numero ? ` ${nomeM} n. ${doc.numero}` : ""}`, righe: righeOrdine },
           conferma: { id: idDa(`${chiave}:conferma`), nome_sorgente: a.nome, esito, score: esito.score, righe_ok: esito.righe_ok, righe_diff: esito.righe_diff, righe_mancanti: esito.righe_mancanti, righe_extra: esito.righe_extra, note: "Ordine creato dalla conferma ricevuta per email." },
@@ -712,34 +840,17 @@ export async function pianifica(msg: Messaggio, ctx: Contesto, crm: CrmLettura, 
       });
       return;
     }
-    // Proforma senza ordine effettivo (o conferma incompleta): bozza collegata al documento.
-    await trattaOrdine(d, { ...doc, numero: doc.numero ? `${doc.tipo ?? "doc"}-${doc.numero}` : null }, a);
-    const ultima = azioni[azioni.length - 1];
-    if (ultima && ultima.tipo === "ordine" && ultima.crm) {
-      // trattaOrdine ha trovato tutto completo: per una proforma resta comunque una bozza.
-      azioni.pop();
-      const chiave = `bozza:proforma:${a.sha256}`;
-      const o = ultima.crm.ordine as { righe: RigaAmg[]; data_ordine: string; data_consegna_prevista: string | null };
-      azioni.push({
-        chiave,
-        tipo: "bozza_ordine",
-        titolo: `Bozza dalla proforma ${doc.numero ?? ""}: ${nomeM} → ${nomeG}`.replace(/\s+/g, " "),
-        dove: "Ordini → Bozze",
-        daVerificare: "Proforma senza ordine effettivo in AMG: conferma tu l'ordine",
-        correggibile: ["ordine", "mandante", "cliente"],
-        soloCoda: false,
-        allegato: d.indice,
-        crm: {
-          ...base,
-          chiave,
-          tipo: "bozza_ordine",
-          da_verificare: "Proforma senza ordine effettivo in AMG",
-          documento: documentoCrm(a, { tipo: "conferma_ordine", categoria: "Ordini e proforme", entita: "azienda", entita_id: mandante?.voce.id ?? null, numero_documento: doc.numero, data_documento: doc.data, titolo: `Proforma ${doc.numero ?? ""} ${nomeM}`.trim() }),
-          bozza: { id: idDa(chiave), payload: payloadBozza({ mandante: mandante?.voce.id ?? null, cliente: grossista?.voce.id ?? null, data: o.data_ordine, consegna: o.data_consegna_prevista, note: `Da proforma ${doc.numero ?? ""}`.trim(), righe: o.righe }), righe_count: o.righe.length, totale: Math.round(totaleRighe(o.righe) * 100) / 100 },
-          notifica: { evento: `agente_email:verifica:${chiave}`, titolo: `Proforma da verificare · ${nomeM}`, testo: "Nessun ordine in AMG: bozza pronta da confermare.", link: `/ordini?bozza=${idDa(chiave)}` },
-        },
-      });
-    }
+    // Nessun ordine sicuro: la conferma resta riconosciuta (mandante, cliente, documento) e
+    // archiviata; Tommaso sceglie l'ordine (o lo sceglie il bot quando l'ordine arriva).
+    const motivo = cor.sospesa
+      ? "Lasciata da abbinare: scegli l'ordine quando è presente"
+      : !mandante ? "Mandante non riconosciuta"
+      : certi.length > 1 ? `Più ordini con lo stesso riferimento: ${certi.map((c) => c.o.codice ?? c.o.id.slice(0, 8)).join(", ")}`
+      : plausibili.length > 1 ? `${plausibili.length} ordini compatibili e nessun riferimento univoco: scegli quello giusto`
+      : plausibili.length === 1 ? `Nessun riferimento all'ordine e righe troppo diverse da ${plausibili[0].o.codice ?? "l'ordine trovato"}: scegli l'ordine giusto`
+      : confrontati.length ? "Nessun ordine convincente: scegli l'ordine o lascia da abbinare"
+      : `Nessun ordine ${nomeM}${nomeG ? ` per ${nomeG}` : ""} in AMG: forse non è ancora stato inserito. Resta da abbinare.`;
+    archivia(d, doc, a, tipoDoc, motivo, suggeriti);
   };
 
   // Le righe senza prodotto vanno sulle azioni nate dal documento: Tommaso le abbina dalla coda.
@@ -753,6 +864,17 @@ export async function pianifica(msg: Messaggio, ctx: Contesto, crm: CrmLettura, 
   for (const d of docs) {
     const tipo = d.doc?.tipo && d.doc.righe.length ? d.doc.tipo : (d.daNome ?? (d.doc?.righe.length ? d.doc.tipo : null));
     if (!d.a.leggibile) {
+      const confermaIlleggibile = tipo === "conferma" || tipo === "proforma" || (!tipo && (segnali.includes("conferma") || segnali.includes("proforma")));
+      if (confermaIlleggibile) {
+        // Conferma che il bot non sa leggere: si archivia comunque (PDF consultabile) e si abbina a mano.
+        usati.add(d.indice);
+        const tipoDoc = tipo === "proforma" || segnali.includes("proforma") ? "Proforma" : "Conferma";
+        const motivo = `${d.a.motivoIlleggibile ?? "Allegato non leggibile"}: apri il PDF e scegli l'ordine`;
+        const o = cor.ordine_id ? (await crm.ordini({ azienda: null, cliente: null, dal: null, al: null, codice: null, id: cor.ordine_id })).find((x) => x.id === cor.ordine_id) : null;
+        if (o) collega(d, null, d.a, tipoDoc, o, confronta([], []), [], ["ordine scelto a mano"], 100, `conferma-manuale:${o.id}:${d.a.sha256}`, "Documento non leggibile dal bot: abbinato a mano all'ordine.");
+        else archivia(d, null, d.a, tipoDoc, motivo, [], `illeggibile:${d.a.sha256}`);
+        continue;
+      }
       if (tipo && ["ordine", "conferma", "proforma"].includes(tipo) || segnali.some((s) => ["ordine", "conferma", "proforma"].includes(s))) {
         usati.add(d.indice);
         azioni.push({
@@ -986,10 +1108,16 @@ export async function pianifica(msg: Messaggio, ctx: Contesto, crm: CrmLettura, 
       const imp = sollecito ? /(?:importo|di|per)\s*(?:€|eur)?\s*([\d.]+,\d{2})\s*(?:€|eur)?/i.exec(testoAnalisi) : null;
       const fatt = sollecito ? /fattur\w*\s*(?:n\.?|nr\.?|numero|n°)\s*([A-Z0-9/-]+)/i.exec(testoAnalisi) : null;
       const chi = analisi.mittenteEffettivo ?? mittente;
+      // Domanda scritta da chi ha inoltrato (es. il cliente che gira la conferma della mandante):
+      // si risponde a lui, non a chi ha scritto il messaggio inoltrato.
+      const nuovoNorm = diviso.nuovo.replace(/\s+/g, " ");
+      const domandaDiChiInoltra = !!inoltratoDa && !scrittoDaAgente && !eCollega(ctx, inoltratoDa, opz.caselle) && frasi.some((f) => nuovoNorm.includes(f.replace(/\s+/g, " ").slice(0, 40)));
+      const clienteInoltra = !!grossista && [grossista.voce.email, grossista.voce.pec, ...(grossista.voce.email_aggiuntive ?? [])].some((e) => e && e.toLowerCase() === inoltratoDa);
+      const destinatario = domandaDiChiInoltra ? (clienteInoltra ? nomeG! : inoltratoDa!) : mandante ? nomeM : chi;
       const scadenzaCrm = fatt ? (await crm.scadenze(fatt[1]))[0] ?? null : null;
       const titolo = scrittoDaAgente
         ? `Risposta attesa da ${mandante ? nomeM : (inoltro?.destinatari[0] ?? "destinatario")}${nomeG ? ` · ${nomeG}` : ""}`
-        : `${label}${nomeG ? ` · ${nomeG}` : ""}${toccaA === "agente" ? ` — rispondere a ${mandante ? nomeM : chi}` : ""}`;
+        : `${label}${nomeG ? ` · ${nomeG}` : ""}${toccaA === "agente" ? ` — rispondere a ${destinatario}` : ""}`;
       const descr = [
         frasi.length ? frasi.map((f) => `«${f.slice(0, 220)}»`).join("\n") : null,
         fatt ? `Fattura n. ${fatt[1]}${imp ? ` · ${imp[1]} €` : ""}` : null,

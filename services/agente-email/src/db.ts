@@ -119,6 +119,26 @@ CREATE TABLE IF NOT EXISTS agente.abbinamenti (
   PRIMARY KEY (azienda_id, testo)
 );
 
+-- Riferimenti esterni confermati (a mano o dal bot): numero di conferma della mandante e
+-- riferimento del cliente → ordine CRM. Servono a riconoscere le comunicazioni successive.
+CREATE TABLE IF NOT EXISTS agente.riferimenti (
+  azienda_id uuid NOT NULL,
+  tipo text NOT NULL CHECK (tipo IN ('conferma_mandante','rif_cliente')),
+  valore text NOT NULL,
+  ordine_id uuid NOT NULL,
+  messaggio_id bigint,
+  manuale boolean NOT NULL DEFAULT false,
+  creato_at timestamptz NOT NULL DEFAULT now(),
+  PRIMARY KEY (azienda_id, tipo, valore)
+);
+
+-- Conferme in sospeso: impronta degli ordini compatibili all'ultimo controllo
+-- (quando cambia, la conferma si rielabora e l'abbinamento si ripropone).
+ALTER TABLE agente.messaggi ADD COLUMN IF NOT EXISTS impronta_ordini text;
+ALTER TABLE agente.messaggi ADD COLUMN IF NOT EXISTS controllo_ordini_at timestamptz;
+-- Differenze o avvisi già visti da Tommaso: escono da "Da verificare".
+ALTER TABLE agente.azioni ADD COLUMN IF NOT EXISTS visto_at timestamptz;
+
 CREATE TABLE IF NOT EXISTS agente.esecuzioni (
   id bigserial PRIMARY KEY,
   casella text NOT NULL,

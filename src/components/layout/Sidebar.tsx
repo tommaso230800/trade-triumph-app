@@ -21,6 +21,7 @@ import {
   PieChart,
   Bell,
   Stethoscope,
+  Mail,
 } from "lucide-react";
 
 import { cn } from "@/lib/utils";
@@ -35,6 +36,8 @@ import {
   CollapsibleTrigger,
 } from "@/components/ui/collapsible";
 import { esciDallAccount } from "@/lib/esci";
+import { useAgenteEmailAbilitato } from "@/hooks/useAgenteEmail";
+import { useConteggiMail } from "@/hooks/useMail";
 
 type NavChild = {
   name: string;
@@ -48,6 +51,8 @@ type NavItem = {
   href: string;
   icon: React.ComponentType<{ className?: string }>;
   children?: NavChild[];
+  /** Numero discreto accanto alla voce (es. mail da sistemare). */
+  badge?: number;
 };
 
 const baseNavigation: NavItem[] = [
@@ -91,6 +96,8 @@ export function Sidebar({ mobileOpen, onMobileOpenChange }: SidebarProps) {
   const navigate = useNavigate();
   const [openMenus, setOpenMenus] = useState<string[]>([]);
   const { data: aziende } = useAziende();
+  const { abilitato: mailAbilitata } = useAgenteEmailAbilitato();
+  const daSistemare = useConteggiMail(mailAbilitata).data?.intervento ?? 0;
 
   // Analytics ha una sottopagina per ogni azienda: l'elenco è generato dal
   // database, quindi ogni nuova azienda compare qui automaticamente.
@@ -102,8 +109,10 @@ export function Sidebar({ mobileOpen, onMobileOpenChange }: SidebarProps) {
     const items = baseNavigation.map((item) =>
       item.href === "/analytics" && children.length > 0 ? { ...item, children } : item
     );
+    // Mail: solo per il profilo che usa l'agente email, subito dopo Ordini.
+    if (mailAbilitata) items.splice(2, 0, { name: "Mail", href: "/mail", icon: Mail, badge: daSistemare || undefined });
     return items;
-  }, [aziende]);
+  }, [aziende, mailAbilitata, daSistemare]);
 
 
   const closeMobile = () => onMobileOpenChange(false);
@@ -214,6 +223,7 @@ export function Sidebar({ mobileOpen, onMobileOpenChange }: SidebarProps) {
           className={cn("h-5 w-5 flex-shrink-0", isActive ? "text-sidebar-primary" : "text-sidebar-item-icon")}
         />
         <span className="truncate text-sm">{item.name}</span>
+        {!!item.badge && <span className="ml-auto text-xs font-semibold tabular-nums text-muted-foreground" aria-label={`${item.badge} da sistemare`}>{item.badge}</span>}
       </Link>
     );
   };
@@ -235,7 +245,7 @@ export function Sidebar({ mobileOpen, onMobileOpenChange }: SidebarProps) {
         )}
       >
         <item.icon className={cn("h-5 w-5 shrink-0", isActive ? "text-sidebar-primary" : "text-sidebar-item-icon")} />
-        <span className="w-full truncate">{item.short ?? item.name}</span>
+        <span className="w-full truncate">{item.short ?? item.name}{item.badge ? <span className="tabular-nums text-muted-foreground"> {item.badge}</span> : null}</span>
       </Link>
     );
   };

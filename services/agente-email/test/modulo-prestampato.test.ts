@@ -4,7 +4,7 @@
 import { describe, expect, it } from "vitest";
 import { createHash } from "node:crypto";
 import { leggiRighe } from "../src/analisi/documento.ts";
-import { pianifica } from "../src/analisi/piano.ts";
+import { pianifica, type Correzioni } from "../src/analisi/piano.ts";
 import type { Cella, Contesto, Messaggio, OrdineCrm } from "../src/tipi.ts";
 import { CASELLE, PREF, contesto as base, crmFinto } from "./fixture.ts";
 
@@ -52,7 +52,7 @@ function messaggio(righe: Cella[][], nome = "verdi.pdf"): Messaggio {
     allegati: [{ nome, mime: "application/pdf", dimensione: 93_688, sha256: createHash("sha256").update(contenuto).digest("hex"), contenuto, testo, righe, leggibile: true, motivoIlleggibile: null }],
   };
 }
-const piano = (m: Messaggio, ordini: OrdineCrm[] = []) => pianifica(m, ctx, crmFinto(ordini), { caselle: CASELLE, preferenze: PREF, lotto: null });
+const piano = (m: Messaggio, ordini: OrdineCrm[] = [], correzioni: Correzioni = {}) => pianifica(m, ctx, crmFinto(ordini), { caselle: CASELLE, preferenze: PREF, lotto: null, correzioni });
 
 describe("modulo prestampato senza intestazione leggibile", () => {
   it("legge le due righe, la descrizione a capo e gli sconti; ignora indirizzi, note e totali", () => {
@@ -69,10 +69,12 @@ describe("modulo prestampato senza intestazione leggibile", () => {
     expect(leggiRighe(l).map((x) => x.descrizione)).toEqual(["0,75 COLLEFIORITO SPUMANTE BRUT"]);
   });
 
-  it("mandata dalla mandante, nessun ordine in AMG → ordine creato dalla conferma con le righe giuste", async () => {
-    const a = await piano(messaggio(linee()));
-    expect(a.mandante?.id).toBe(CANTINA);
-    expect(a.grossista?.id).toBe(CLIENTE);
+  it("mandata dalla mandante, nessun ordine in AMG → Da abbinare; su richiesta ordine dalla conferma con le righe giuste", async () => {
+    const a0 = await piano(messaggio(linee()));
+    expect(a0.mandante?.id).toBe(CANTINA);
+    expect(a0.grossista?.id).toBe(CLIENTE);
+    expect(a0.azioni.find((x) => x.tipo === "conferma")?.chiave).toMatch(/^conferma-archivio:/);
+    const a = await piano(messaggio(linee()), [], { ordine_id: null });
     const o = a.azioni.find((x) => x.tipo === "ordine");
     expect(o, JSON.stringify(a.azioni.map((x) => [x.tipo, x.titolo, x.daVerificare]))).toBeTruthy();
     const righe = (o!.crm!.ordine as { righe: { prodotto_id: string; quantita_cartoni: number; prezzo_unitario: number; sc1: number }[] }).righe;

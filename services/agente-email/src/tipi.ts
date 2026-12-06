@@ -27,6 +27,8 @@ export type Contesto = {
   titolare: string; owner: string; aziende: Azienda[]; clienti: Cliente[]; prodotti: Prodotto[]; membri: Membro[];
   /** Abbinamenti scelti a mano, per mandante: azienda_id → (testo riga → prodotto_id). */
   abbinamenti?: Record<string, Record<string, string>>;
+  /** Riferimenti esterni già confermati: numero conferma della mandante / rif. cliente → ordine. */
+  riferimenti?: { azienda_id: string; tipo: "conferma_mandante" | "rif_cliente"; valore: string; ordine_id: string }[];
 };
 
 export type RigaCrm = {
