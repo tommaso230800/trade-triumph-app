@@ -11,9 +11,12 @@ import { toNumber, orderRevenue as sharedOrderRevenue } from "../../supabase/fun
  *    fallback finale `created_at` — stessa regola di useKPIYoY, così un ordine
  *    finisce sempre nello stesso mese in tutta l'app. Mai `created_at` prima
  *    di `data_ordine`.
- *  - Stati esclusi dagli aggregati economici: 'bozza', 'da_confermare',
- *    'stand_by', 'annullato'. Contano: 'confermato', 'evaso' (+ eventuali
- *    stati custom non riconosciuti — trattati come contati per retro-compatibilità).
+ *  - Esclusi dagli aggregati economici: gli ordini nel cestino (`deleted_at`)
+ *    e gli stati 'annullato' e 'stand_by'. Contano 'in_attesa', 'spedito',
+ *    'completato' (+ eventuali stati non riconosciuti, per retro-compatibilità).
+ *    Le bozze vivono in una tabella a parte e non sono mai ordini.
+ *  - Il caricamento dal database segue la stessa regola in
+ *    src/lib/ordiniContabili.ts (paginato) e nella vista `ordini_contabili`.
  *  - Righe con `is_omaggio = true` NON contribuiscono al fatturato e vengono
  *    escluse dall'allocazione (peso 0).
  *  - Allocazione per riga = subtotale riga / somma subtotali righe non-omaggio
@@ -30,6 +33,7 @@ export type OrdineLike = {
   data_ordine?: string | null;
   data_conferma?: string | null;
   created_at?: string | null;
+  deleted_at?: string | null;
   ordini_righe?: RigaLike[] | null;
 };
 
@@ -51,10 +55,9 @@ export type RigaLike = {
   } | null;
 };
 
-// Stati esclusi dagli aggregati economici.
-// Allineati a useKPIYoY: solo annullato e stand_by restano fuori, così bozze e
-// ordini "da confermare" vengono contati in modo uniforme in tutta l'app.
-const EXCLUDED_STATUSES = new Set(["stand_by", "annullato"]);
+// Stati esclusi dagli aggregati economici: UNICO elenco dell'app.
+export const STATI_ESCLUSI = ["annullato", "stand_by"] as const;
+const EXCLUDED_STATUSES = new Set<string>(STATI_ESCLUSI);
 
 const num = toNumber;
 
@@ -66,7 +69,8 @@ export const orderDate = (o: OrdineLike): string | null =>
   o.data_ordine || o.data_conferma || o.created_at || null;
 
 /** Vero se l'ordine deve entrare negli aggregati economici. */
-export const isCounted = (o: OrdineLike): boolean => {
+export const isCounted = (o: Pick<OrdineLike, "status" | "deleted_at">): boolean => {
+  if (o.deleted_at) return false;
   const s = (o.status || "").toLowerCase();
   return !EXCLUDED_STATUSES.has(s);
 };

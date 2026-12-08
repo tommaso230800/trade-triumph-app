@@ -3,8 +3,8 @@ import { caricaVociStatistiche } from "@/lib/statisticheLoader";
 import { filtraVoci, isVoceStatistica } from "@/lib/statisticheEsterne";
 import { supabase } from "@/integrations/supabase/client";
 import { allocateRevenueByRiga, orderDate, isCounted, type OrdineLike } from "@/lib/metricsEngine";
-import { toLocalISODate } from "@/lib/periodRange";
-import { applyOrdiniFilters, filterOrdiniByBrand, filteredOrderRevenue, SENZA_MARCHIO_ID, RIGHE_SELECT } from "@/lib/analyticsFilters";
+import { caricaOrdiniContabili, leggiTutto } from "@/lib/ordiniContabili";
+import { filterOrdiniByBrand, filteredOrderRevenue, SENZA_MARCHIO_ID, RIGHE_SELECT } from "@/lib/analyticsFilters";
 
 
 export type AdvancedKPIFilters = {
@@ -65,12 +65,12 @@ export function useAdvancedKPIStats(filters: AdvancedKPIFilters) {
     queryKey: ["advanced_kpi_stats", filters],
     queryFn: async () => {
       // Fetch all clients
-      const { data: clienti, error: clientiError } = await supabase
-        .from("clienti")
-        .select("*")
-        .order("fatturato", { ascending: false });
-
-      if (clientiError) throw clientiError;
+      // Anagrafiche lette a blocchi: oltre 1.000 righe (es. catalogo prodotti
+      // dopo gli import) una lettura singola perdeva nomi e marchi.
+      const clienti = await leggiTutto<any>((from, to) =>
+        supabase.from("clienti").select("*").order("id").range(from, to),
+      );
+      clienti.sort((a, b) => (Number(b.fatturato) || 0) - (Number(a.fatturato) || 0));
 
       // Fetch all companies
       const { data: aziende, error: aziendeError } = await supabase
@@ -87,16 +87,14 @@ export function useAdvancedKPIStats(filters: AdvancedKPIFilters) {
       if (brandsError) throw brandsError;
 
       // Fetch all products
-      const { data: prodotti, error: prodottiError } = await supabase
-        .from("prodotti")
-        .select("*, aziende(nome), brands(name)");
+      const prodotti = await leggiTutto<any>((from, to) =>
+        supabase.from("prodotti").select("*, aziende(nome), brands(name)").order("id").range(from, to),
+      );
 
-      if (prodottiError) throw prodottiError;
-
-      // Build orders query with filters
-      let ordiniQuery = supabase
-        .from("ordini")
-        .select(`
+      // Ordini contabili del periodo (regola unica + paginazione completa:
+      // senza blocchi, oltre 1.000 ordini spariva in silenzio la parte più vecchia).
+      const ordiniRaw = await caricaOrdiniContabili<any>({
+        select: `
           *,
           clienti (id, nome, consorzio, citta),
           aziende (id, nome, settore),
@@ -112,32 +110,14 @@ export function useAdvancedKPIStats(filters: AdvancedKPIFilters) {
             is_omaggio,
             prodotti (id, nome, pezzi_per_cartone, prezzo_listino, costo_acquisto, azienda_id, brand_id)
           )
-        `)
-        .not("status","in","(annullato,stand_by)")
-        .order("data_ordine", { ascending: false });
-
-      // Apply date filters
-      if (filters.startDate) {
-        ordiniQuery = ordiniQuery.gte("data_ordine", toLocalISODate(filters.startDate));
-      }
-      if (filters.endDate) {
-        ordiniQuery = ordiniQuery.lte("data_ordine", toLocalISODate(filters.endDate));
-      }
-
-
-      // Apply client filter
-      if (filters.clienteIds.length > 0) {
-        ordiniQuery = ordiniQuery.in("cliente_id", filters.clienteIds);
-      }
-
-      // Apply company filter
-      if (filters.aziendaIds.length > 0) {
-        ordiniQuery = ordiniQuery.in("azienda_id", filters.aziendaIds);
-      }
-
-      const { data: ordiniRaw, error: ordiniError } = await ordiniQuery;
-
-      if (ordiniError) throw ordiniError;
+        `,
+        dal: filters.startDate,
+        al: filters.endDate,
+        clienteIds: filters.clienteIds,
+        aziendaIds: filters.aziendaIds,
+      });
+      // Stesso ordine di prima (dal più recente) per elenchi e "ultimi ordini".
+      ordiniRaw.sort((a, b) => String(b.data_ordine ?? "").localeCompare(String(a.data_ordine ?? "")));
 
       // Further filter by brand if needed
       let ordini = ordiniRaw || [];
@@ -475,10 +455,10 @@ export function useAdvancedKPIStats(filters: AdvancedKPIFilters) {
         const previousEnd = new Date(filters.startDate.getTime() - 1);
         const previousStart = new Date(previousEnd.getTime() - periodLength);
 
-        const { data: previousOrdini } = await applyOrdiniFilters(
-          supabase.from("ordini").select(`id, totale, ${RIGHE_SELECT}`).not("status", "in", "(annullato,stand_by)"),
-          filters, previousStart, previousEnd
-        );
+        const previousOrdini = await caricaOrdiniContabili<any>({
+          select: `id, totale, ${RIGHE_SELECT}`,
+          dal: previousStart, al: previousEnd, clienteIds: filters.clienteIds, aziendaIds: filters.aziendaIds,
+        });
         const previousFatturato = filterOrdiniByBrand((previousOrdini || []) as any[], filters.brandIds)
           .reduce((sum, o) => sum + filteredOrderRevenue(o, filters.brandIds), 0)
           + filtraVoci(await caricaVociStatistiche(), { ...filters, start: previousStart, end: previousEnd }).reduce((t, v) => t + v.totale, 0);
@@ -501,10 +481,10 @@ export function useAdvancedKPIStats(filters: AdvancedKPIFilters) {
       if (filters.startDate && filters.endDate) {
         const ys = new Date(filters.startDate); ys.setFullYear(ys.getFullYear() - 1);
         const ye = new Date(filters.endDate); ye.setFullYear(ye.getFullYear() - 1);
-        const { data: yoyOrdini } = await applyOrdiniFilters(
-          supabase.from("ordini").select(`id, totale, ${RIGHE_SELECT}`).not("status", "in", "(annullato,stand_by)"),
-          filters, ys, ye
-        );
+        const yoyOrdini = await caricaOrdiniContabili<any>({
+          select: `id, totale, ${RIGHE_SELECT}`,
+          dal: ys, al: ye, clienteIds: filters.clienteIds, aziendaIds: filters.aziendaIds,
+        });
         yoyPrevFatturato = filterOrdiniByBrand((yoyOrdini || []) as any[], filters.brandIds)
           .reduce((s, o) => s + filteredOrderRevenue(o, filters.brandIds), 0)
           + filtraVoci(await caricaVociStatistiche(), { ...filters, start: ys, end: ye }).reduce((t, v) => t + v.totale, 0);

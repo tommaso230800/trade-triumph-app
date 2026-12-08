@@ -64,6 +64,9 @@ export function OrdineCard({
 }: OrdineCardProps) {
   const [open, setOpen] = useState(false);
   const verificato = Boolean(ordine.verificato_conferma);
+  // Stralcio: uno o più prodotti arriveranno dopo → card ambra finché la merce non parte.
+  const righeStralcio = Number(ordine.righe_stralcio) || 0;
+  const inStralcio = righeStralcio > 0 && !muted;
   const aziendaNome = ordine.aziende?.nome;
   const aziendaLogo = ordine.aziende?.logo_url;
   const aziendaColorMap = useAziendaColorMap();
@@ -81,16 +84,19 @@ export function OrdineCard({
       {aziendaLogo ? <img src={aziendaLogo} alt="" className="h-full w-full object-cover" /> : getIniziali(aziendaNome)}
     </span>
   );
-  const stato = verificato ? (
-    <StatusBadge tone="success" label="Verificato" />
-  ) : (
-    <OrderStatusBadge status={ordine.status} />
+  const stato = (
+    <span className="flex flex-shrink-0 items-center gap-1">
+      {inStralcio && <StatusBadge tone="warning" label={`Stralcio · ${righeStralcio}`} />}
+      {verificato ? <StatusBadge tone="success" label="Verificato" /> : <OrderStatusBadge status={ordine.status} />}
+    </span>
   );
   const strike = muted ? "text-scatto-muted line-through" : "text-scatto-ink";
 
   return (
     <div
-      className={`overflow-hidden rounded-xl border border-scatto-line bg-scatto-surface shadow-card ${muted ? "opacity-70" : ""} ${
+      className={`overflow-hidden rounded-xl shadow-card ${
+        inStralcio ? "border-2 border-scatto-warning bg-scatto-warning/10" : "border border-scatto-line bg-scatto-surface"
+      } ${muted ? "opacity-70" : ""} ${
         selected ? "ring-2 ring-scatto-accent ring-offset-2 ring-offset-background" : ""
       }`}
     >
@@ -176,6 +182,14 @@ export function OrdineCard({
                   <span className="text-scatto-muted">Data prevista</span>
                   <span className="text-right text-scatto-ink">
                     {format(parseLocalDate(ordine.stand_by_data_prevista) ?? new Date(ordine.stand_by_data_prevista), "dd/MM/yyyy")}
+                  </span>
+                </>
+              )}
+              {inStralcio && (
+                <>
+                  <span className="text-scatto-muted">Stralcio</span>
+                  <span className="text-right font-semibold text-scatto-warning">
+                    {righeStralcio} {righeStralcio === 1 ? "prodotto arriva" : "prodotti arrivano"} dopo
                   </span>
                 </>
               )}
