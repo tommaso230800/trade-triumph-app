@@ -167,3 +167,17 @@ describe("dopo aver creato i prodotti", () => {
     expect(r.get("1013074")).toEqual({ prodottoId: "creato", pezzi: 10 });
   });
 });
+
+describe("clienti da creare", () => {
+  it("dati per sedi del file; sedi già scelte escluse; stessa partita IVA = cliente esistente", async () => {
+    const { CLIENTI_RICOLA_DA_CREARE } = await import("@/data/clientiRicolaDaCreare");
+    const { clientiDaCreare } = await import("@/lib/importOrdiniRicola");
+    const sediFile = new Set(sedi);
+    for (const c of CLIENTI_RICOLA_DA_CREARE) for (const s of c.sedi) expect(sediFile.has(s)).toBe(true);
+    const clienti = [{ id: "ser", nome: "Serenissima", citta: "Vicenza", partita_iva: "IT01617950249" }];
+    const out = clientiDaCreare(CLIENTI_RICOLA_DA_CREARE, clienti, { "MAURONE SRL|PISA": "c1" });
+    expect(out.find((x) => x.dati.nome === "MAURONE SRL")).toBeUndefined();
+    expect(out.find((x) => x.dati.nome === "SERENISSIMA RISTORAZIONE SPA")?.esistente?.id).toBe("ser");
+    expect(out.find((x) => x.dati.nome === "FINESCHI MICHELE")?.esistente).toBeNull();
+  });
+});

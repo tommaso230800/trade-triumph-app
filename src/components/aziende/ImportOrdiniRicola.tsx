@@ -20,12 +20,14 @@ import {
 import { formatEuro } from "@/lib/format";
 import { invalidaVociStatistiche } from "@/lib/statisticheLoader";
 import type { ArticoloRicola, OrdineRicola } from "@/data/ordiniRicola2026";
-import type { AliasClienteCrm, ClienteCrm } from "@/lib/importOrdiniZuegg";
+import type { AliasClienteCrm } from "@/lib/importOrdiniZuegg";
+import type { ClienteRicolaDaCreare } from "@/data/clientiRicolaDaCreare";
 import {
   PRODOTTO_DA_CREARE,
   abbinaArticoli,
   abbinaClientiRicola,
   chiaveSedeRicola,
+  clientiDaCreare,
   daNotaAnnullato,
   fatturatoPerMeseRicola,
   notaAnnullato,
@@ -37,6 +39,7 @@ import {
   risolviArticoli,
   testataOrdineRicola,
   type AbbinamentoArticolo,
+  type ClienteConPiva,
   type EsitoOrdineRicola,
   type OrdineRicolaCrm,
   type OrdineRicolaPianificato,
@@ -68,7 +71,8 @@ type Stato = {
   ordiniFile: OrdineRicola[];
   articoliFile: ArticoloRicola[];
   prodotti: ProdottoRicolaCrm[];
-  clienti: ClienteCrm[];
+  clienti: ClienteConPiva[];
+  daCreare: ClienteRicolaDaCreare[];
   alias: AliasClienteCrm[];
   esistenti: OrdineRicolaCrm[];
   /** null: migrazione 0037 non ancora applicata (partirebbero le notifiche). */
@@ -76,18 +80,19 @@ type Stato = {
 };
 
 async function caricaStato(aziendaId: string): Promise<Stato> {
-  const [{ ORDINI_RICOLA_2026, ARTICOLI_RICOLA }, prodotti, clienti, alias, esistenti, senzaNotifiche] = await Promise.all([
+  const [{ ORDINI_RICOLA_2026, ARTICOLI_RICOLA }, { CLIENTI_RICOLA_DA_CREARE }, prodotti, clienti, alias, esistenti, senzaNotifiche] = await Promise.all([
     import("@/data/ordiniRicola2026"),
+    import("@/data/clientiRicolaDaCreare"),
     leggiTutti<ProdottoRicolaCrm>((f, t) =>
       db.from("prodotti").select("id, codice, nome, pezzi_per_cartone, prezzo_listino, prezzo_vendita").eq("azienda_id", aziendaId).is("deleted_at", null).order("id").range(f, t)),
-    leggiTutti<ClienteCrm>((f, t) => db.from("clienti").select("id, nome, citta").is("deleted_at", null).order("id").range(f, t)),
+    leggiTutti<ClienteConPiva>((f, t) => db.from("clienti").select("id, nome, citta, partita_iva").is("deleted_at", null).order("id").range(f, t)),
     leggiTutti<AliasClienteCrm>((f, t) =>
       db.from("clienti_alias").select("cliente_id, denominazione_alternativa, azienda_id").order("id").range(f, t)).catch(() => [] as AliasClienteCrm[]),
     leggiTutti<OrdineRicolaCrm>((f, t) =>
       db.from("ordini").select("id, codice, cliente_id, data_ordine, totale, deleted_at, note, status").eq("azienda_id", aziendaId).order("id").range(f, t)),
     db.rpc("import_storico_ordini_pronto").then((r: { data: boolean | null; error: unknown }) => (r.error ? null : r.data === true)),
   ]);
-  return { ordiniFile: ORDINI_RICOLA_2026, articoliFile: ARTICOLI_RICOLA, prodotti, clienti, alias, esistenti, senzaNotifiche };
+  return { ordiniFile: ORDINI_RICOLA_2026, articoliFile: ARTICOLI_RICOLA, daCreare: CLIENTI_RICOLA_DA_CREARE, prodotti, clienti, alias, esistenti, senzaNotifiche };
 }
 
 const ETICHETTE: Record<Exclude<EsitoOrdineRicola, "pronto" | "gia_presente">, string> = {
@@ -148,6 +153,9 @@ export function ImportOrdiniRicola({ azienda }: { azienda: { id: string; nome: s
   const [avanzamento, setAvanzamento] = useState<string | null>(null);
   const [rifai, setRifai] = useState(false);
   const [testoRifai, setTestoRifai] = useState("");
+  /** Clienti da creare che l'agente preferisce scegliere a mano (nome del cliente nel file). */
+  const [nonCreare, setNonCreare] = useState<Set<string>>(new Set());
+  const [confermaClienti, setConfermaClienti] = useState(false);
 
   const { data: stato, isLoading, error, refetch } = useQuery({
     queryKey: ["import-ordini-ricola", azienda.id],
@@ -222,8 +230,48 @@ export function ImportOrdiniRicola({ azienda }: { azienda: { id: string; nome: s
     .map((c) => ({ value: c.id, label: c.citta ? `${c.nome} · ${c.citta}` : c.nome }))
     .sort((a, b) => a.label.localeCompare(b.label, "it"));
   const nomeCliente = new Map(stato.clienti.map((c) => [c.id, c.citta ? `${c.nome} · ${c.citta}` : c.nome]));
-  const clientiDaScegliere = abbinamenti.filter((a) => !clientiScelti[`${a.cliente}|${a.localita}`]);
-  const clientiAbbinati = abbinamenti.filter((a) => !clientiDaScegliere.includes(a));
+  const nuovi = clientiDaCreare(stato.daCreare, stato.clienti, clientiScelti).filter((x) => !nonCreare.has(x.dati.nome));
+  const sediNuovi = new Set(nuovi.flatMap((x) => x.sediAperte));
+  const daCreareDavvero = nuovi.filter((x) => !x.esistente);
+  const clientiDaScegliere = abbinamenti.filter((a) => !clientiScelti[`${a.cliente}|${a.localita}`] && !sediNuovi.has(`${a.cliente}|${a.localita}`));
+  const clientiAbbinati = abbinamenti.filter((a) => clientiScelti[`${a.cliente}|${a.localita}`]);
+  const valoreSedi = (sedi: string[]) => {
+    const xs = abbinamenti.filter((a) => sedi.includes(`${a.cliente}|${a.localita}`));
+    return { ordini: xs.reduce((s, a) => s + a.ordini, 0), totale: Math.round(xs.reduce((s, a) => s + a.totale * 100, 0)) / 100 };
+  };
+  const usaCliente = (sedi: string[], id: string) => setScelte((s) => ({ ...s, ...Object.fromEntries(sedi.map((k) => [k, id])) }));
+
+  /** Crea i clienti mancanti con i dati trovati online e li assegna alle loro sedi. Ricontrolla la partita IVA sullo stato di adesso. */
+  const creaClienti = async () => {
+    setConfermaClienti(false);
+    setAvanzamento("Clienti…");
+    let fatti = 0;
+    try {
+      const { data: { user } } = await supabase.auth.getUser();
+      if (!user) throw new Error("Accesso scaduto: rientra e riprova");
+      const fresco = await caricaStato(azienda.id);
+      const nuoveScelte: Record<string, string> = {};
+      for (const x of clientiDaCreare(fresco.daCreare, fresco.clienti, clientiScelti).filter((y) => !nonCreare.has(y.dati.nome))) {
+        if (x.esistente) { for (const k of x.sediAperte) nuoveScelte[k] = x.esistente.id; continue; }
+        setAvanzamento(`Cliente ${fatti + 1}`);
+        const d = x.dati;
+        const { data, error: e } = await supabase.from("clienti")
+          .insert({ nome: d.nome, partita_iva: d.partita_iva, indirizzo: d.indirizzo, cap: d.cap, citta: d.citta, provincia: d.provincia, telefono: d.telefono, user_id: user.id } as never)
+          .select("id").single();
+        if (e || !data) throw new Error(`${d.nome}: ${e?.message ?? "non salvato"}`);
+        for (const k of x.sediAperte) nuoveScelte[k] = (data as { id: string }).id;
+        fatti++;
+      }
+      setScelte((s) => ({ ...s, ...nuoveScelte }));
+      toast.success(`${fatti} clienti creati e abbinati alle loro sedi.`);
+    } catch (e) {
+      toast.error(`Creazione clienti interrotta dopo ${fatti}: ${messaggio(e)}. Puoi ripremere: quelli già creati si riconoscono dalla partita IVA.`);
+    } finally {
+      setAvanzamento(null);
+      await qc.invalidateQueries();
+      void refetch();
+    }
+  };
   const gruppiFuori = (Object.keys(ETICHETTE) as (keyof typeof ETICHETTE)[])
     .map((e) => ({ e, lista: fuori.filter((p) => p.esito === e) }))
     .filter((g) => g.lista.length);
@@ -472,6 +520,45 @@ export function ImportOrdiniRicola({ azienda }: { azienda: { id: string; nome: s
 
       <div className="space-y-2">
         <h3 className="text-sm font-medium">Clienti</h3>
+        {nuovi.length > 0 && (
+          <Elenco titolo={`Non nel CRM, dati trovati online: ${nuovi.length}`} aperto>
+            {nuovi.map((x) => {
+              const v = valoreSedi(x.sediAperte);
+              const d = x.dati;
+              return (
+                <li key={d.nome} className="space-y-2">
+                  <div className="flex items-baseline justify-between gap-3">
+                    <span className="min-w-0 font-medium">{d.nome}</span>
+                    <span className="shrink-0 text-right text-xs tabular-nums text-muted-foreground">{v.ordini} ord. · {formatEuro(v.totale)}</span>
+                  </div>
+                  <p className="text-xs text-muted-foreground">
+                    <span className="tabular-nums">P.IVA {d.partita_iva ?? "N/D"}</span> · {[d.indirizzo, [d.cap, d.citta].filter(Boolean).join(" "), d.provincia].filter(Boolean).join(", ")}
+                    {d.telefono ? ` · ${d.telefono}` : ""}
+                  </p>
+                  <p className="text-xs text-muted-foreground">
+                    {x.sediAperte.length > 1 ? `${x.sediAperte.length} sedi di consegna (${x.sediAperte.map((k) => k.split("|")[1]).join(", ")}) · ` : ""}Fonte: {d.fonte}
+                  </p>
+                  {x.esistente ? (
+                    <Button variant="outline" size="sm" className="h-auto min-h-11 w-full justify-start whitespace-normal text-left" onClick={() => usaCliente(x.sediAperte, x.esistente!.id)}>
+                      Stessa partita IVA già nel CRM: usa {x.esistente.nome}
+                    </Button>
+                  ) : (
+                    <Button variant="ghost" size="sm" className="h-11 w-full justify-start text-muted-foreground" onClick={() => setNonCreare((s) => new Set(s).add(d.nome))}>
+                      Già nel CRM con altro nome: scelgo io
+                    </Button>
+                  )}
+                </li>
+              );
+            })}
+            {daCreareDavvero.length > 0 && (
+              <li>
+                <Button className="h-11 w-full sm:w-auto" disabled={!!avanzamento} onClick={() => setConfermaClienti(true)}>
+                  {avanzamento?.startsWith("Client") ? `Creazione in corso: ${avanzamento}` : `Crea ${daCreareDavvero.length} clienti`}
+                </Button>
+              </li>
+            )}
+          </Elenco>
+        )}
         {clientiDaScegliere.length > 0 && (
           <Elenco titolo={`Da scegliere o confermare: ${clientiDaScegliere.length}`} aperto>
             {clientiDaScegliere.map((a) => {
@@ -591,7 +678,7 @@ export function ImportOrdiniRicola({ azienda }: { azienda: { id: string; nome: s
 
       {(pronti.length > 0 || daAnnullare.length > 0) && (
         <Button className="h-11 w-full sm:w-auto" disabled={!!avanzamento || stato.senzaNotifiche !== true || !pronti.length} onClick={() => setConferma(true)}>
-          {avanzamento && !avanzamento.startsWith("Annullamento") && !avanzamento.startsWith("Ripristino")
+          {avanzamento && !/^(Annullamento|Ripristino|Client)/.test(avanzamento)
             ? `Import in corso: ${avanzamento}`
             : `Importa ${pronti.length} ordini · ${formatEuro(somma(pronti))}`}
         </Button>
@@ -625,6 +712,22 @@ export function ImportOrdiniRicola({ azienda }: { azienda: { id: string; nome: s
             <Button variant="destructive" className="h-11" disabled={testoRifai.trim().toUpperCase() !== "RIFAI"} onClick={annullaImport}>
               Elimina e rifai
             </Button>
+          </AlertDialogFooter>
+        </AlertDialogContent>
+      </AlertDialog>
+
+      <AlertDialog open={confermaClienti} onOpenChange={setConfermaClienti}>
+        <AlertDialogContent>
+          <AlertDialogHeader>
+            <AlertDialogTitle>Creare {daCreareDavvero.length} clienti?</AlertDialogTitle>
+            <AlertDialogDescription>
+              {daCreareDavvero.map((x) => x.dati.nome).join(", ")}. Con ragione sociale, partita IVA e indirizzo trovati online (N/D dove non trovati):
+              controllali nella scheda cliente. Ogni cliente viene abbinato alle sue sedi di consegna nel file Ricola.
+            </AlertDialogDescription>
+          </AlertDialogHeader>
+          <AlertDialogFooter>
+            <AlertDialogCancel className="h-11">Annulla</AlertDialogCancel>
+            <Button className="h-11" onClick={creaClienti}>Crea</Button>
           </AlertDialogFooter>
         </AlertDialogContent>
       </AlertDialog>
