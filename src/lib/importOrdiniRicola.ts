@@ -256,3 +256,24 @@ export function risolviArticoli(abbinamenti: AbbinamentoArticolo[], scelte: Reco
   }
   return out;
 }
+
+// ── Clienti da creare ───────────────────────────────────────────────────────
+
+export type ClienteConPiva = ClienteCrm & { partita_iva?: string | null };
+type DatiClienteNuovo = { sedi: string[]; nome: string; partita_iva: string | null };
+
+const soloCifre = (s?: string | null) => (s ?? "").replace(/\D/g, "").replace(/^0*(?=\d{11}$)/, "");
+
+/**
+ * Clienti da creare per le sedi ancora senza cliente. Se nel CRM c'è già un cliente
+ * con la stessa partita IVA si propone quello (niente doppioni).
+ */
+export function clientiDaCreare<T extends DatiClienteNuovo>(elenco: T[], clienti: ClienteConPiva[], clientiScelti: Record<string, string | null | undefined>) {
+  return elenco
+    .map((dati) => {
+      const piva = soloCifre(dati.partita_iva);
+      const esistente = piva.length === 11 ? clienti.find((c) => soloCifre(c.partita_iva) === piva) ?? null : null;
+      return { dati, sediAperte: dati.sedi.filter((s) => !clientiScelti[s]), esistente };
+    })
+    .filter((x) => x.sediAperte.length > 0);
+}
