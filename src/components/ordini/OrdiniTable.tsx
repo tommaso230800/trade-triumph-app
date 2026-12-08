@@ -18,8 +18,15 @@ import type { FonteEmail } from "@/hooks/useAgenteEmail";
 
 /** Stato in tabella: stessa pillola usata in card, dashboard e scheda cliente. */
 export function OrderStatusPill({ ordine }: { ordine: Ordine }) {
-  if (ordine.verificato_conferma) return <StatusBadge tone="success" label="Verificato" />;
-  return <OrderStatusBadge status={ordine.status} />;
+  const stato = ordine.verificato_conferma ? <StatusBadge tone="success" label="Verificato" /> : <OrderStatusBadge status={ordine.status} />;
+  const stralcio = Number(ordine.righe_stralcio) || 0;
+  if (stralcio <= 0 || ordine.status === "annullato") return stato;
+  return (
+    <span className="flex flex-wrap items-center gap-1">
+      <StatusBadge tone="warning" label={`Stralcio · ${stralcio}`} />
+      {stato}
+    </span>
+  );
 }
 
 export interface OrdiniTableGroup {
@@ -95,9 +102,11 @@ export function OrdiniTable({ rows, groups, onToggleDay, selectionMode, selected
             return (
               <tr
                 key={ordine.id}
-                className={`border-b border-scatto-line/60 last:border-0 transition-colors duration-150 hover:bg-scatto-bg/60 ${
-                  selected ? "bg-scatto-accent/5" : ""
-                } ${muted ? "opacity-60" : ""}`}
+                className={`border-b border-scatto-line/60 last:border-0 transition-colors duration-150 ${
+                  !muted && (Number(ordine.righe_stralcio) || 0) > 0
+                    ? "border-l-4 border-l-scatto-warning bg-scatto-warning/10 hover:bg-scatto-warning/15"
+                    : "hover:bg-scatto-bg/60"
+                } ${selected ? "bg-scatto-accent/5" : ""} ${muted ? "opacity-60" : ""}`}
               >
                 {selectionMode && (
                   <td className="px-4 py-3">

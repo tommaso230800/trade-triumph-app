@@ -1,6 +1,7 @@
 import { useQuery } from "@tanstack/react-query";
 import { supabase } from "@/integrations/supabase/client";
 import { caricaVociStatistiche } from "@/lib/statisticheLoader";
+import { caricaOrdiniContabili, leggiTutto } from "@/lib/ordiniContabili";
 import {
   computePriceControl,
   computeRFM,
@@ -14,12 +15,12 @@ export function useCommercialIntelligence(aziendaFilter?: string) {
     queryKey: ["commercial-intelligence", aziendaFilter || "all"],
     queryFn: async () => {
       // Ordini
-      let oq = supabase
-        .from("ordini")
-        .select("id, cliente_id, azienda_id, data_ordine, totale, status, provvigione_prevista");
-      if (aziendaFilter && aziendaFilter !== "all") oq = oq.eq("azienda_id", aziendaFilter);
-      const { data: ordini, error: oe } = await oq;
-      if (oe) throw oe;
+      // Tutti gli ordini contabili, a blocchi: prima una sola lettura
+      // restituiva al massimo 1.000 ordini, scelti senza un ordine preciso.
+      const ordini = await caricaOrdiniContabili<any>({
+        select: "id, cliente_id, azienda_id, data_ordine, totale, status, provvigione_prevista",
+        aziendaIds: aziendaFilter && aziendaFilter !== "all" ? [aziendaFilter] : [],
+      });
 
       const ordiniIC: OrdineIC[] = (ordini || []).map((o: any) => ({
         id: o.id,
@@ -41,12 +42,15 @@ export function useCommercialIntelligence(aziendaFilter?: string) {
       }
 
       // Righe
-      const { data: righe, error: re } = await supabase
-        .from("ordini_righe")
-        .select(
-          "ordine_id, prodotto_id, quantita_pezzi, quantita_cartoni, prezzo_unitario, sc1, sc2, sc3, is_omaggio, prodotti(nome, codice, prezzo_listino)"
-        );
-      if (re) throw re;
+      const righe = await leggiTutto<any>((from, to) =>
+        supabase
+          .from("ordini_righe")
+          .select(
+            "id, ordine_id, prodotto_id, quantita_pezzi, quantita_cartoni, prezzo_unitario, sc1, sc2, sc3, is_omaggio, prodotti(nome, codice, prezzo_listino)"
+          )
+          .order("id")
+          .range(from, to),
+      );
 
       const righeIC: RigaOrdineIC[] = (righe || [])
         .filter((r: any) => ordineDate.has(r.ordine_id))
@@ -67,10 +71,10 @@ export function useCommercialIntelligence(aziendaFilter?: string) {
         }));
 
       // Prodotti/clienti/aziende lookup
-      const [{ data: prodotti }, { data: clienti }, { data: aziende }] = await Promise.all([
-        supabase.from("prodotti").select("id, nome, codice, prezzo_listino, azienda_id"),
-        supabase.from("clienti").select("id, nome, azienda, citta, provincia"),
-        supabase.from("aziende").select("id, nome"),
+      const [prodotti, clienti, aziende] = await Promise.all([
+        leggiTutto<any>((from, to) => supabase.from("prodotti").select("id, nome, codice, prezzo_listino, azienda_id").order("id").range(from, to)),
+        leggiTutto<any>((from, to) => supabase.from("clienti").select("id, nome, azienda, citta, provincia").order("id").range(from, to)),
+        leggiTutto<any>((from, to) => supabase.from("aziende").select("id, nome").order("id").range(from, to)),
       ]);
 
       const prodMap = new Map<string, any>((prodotti || []).map((p: any) => [p.id, p]));

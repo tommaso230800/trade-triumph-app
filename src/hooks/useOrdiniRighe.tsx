@@ -18,6 +18,10 @@ export type OrdineRiga = {
   pezzi_per_cartone?: number | null;
   /** Accisa € a pezzo al momento della vendita (solo prodotti con accisa). */
   accisa_pezzo?: number | null;
+  /** Prodotto a stralcio: l'azienda lo spedirà dopo (vedi useStralcio). */
+  stralcio?: boolean | null;
+  stralcio_dal?: string | null;
+  stralcio_note?: string | null;
   created_at: string;
   prodotti?: { nome: string; pezzi_per_cartone: number; prezzo_listino: number } | null;
 };

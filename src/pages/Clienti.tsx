@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useState } from "react";
 import { Link, useSearchParams } from "react-router-dom";
 import { MainLayout } from "@/components/layout/MainLayout";
 import { Button } from "@/components/ui/button";
@@ -43,7 +43,7 @@ import { supabase } from "@/integrations/supabase/client";
 import { toast } from "sonner";
 import { formatEuroInt } from "@/lib/format";
 import { usePersistentState, oneOf } from "@/hooks/usePersistentState";
-import { useStatisticheEsterne } from "@/hooks/useStatisticheEsterne";
+import { useFatturatoClientiAnno } from "@/hooks/useFatturatoClientiAnno";
 
 const statusConfig = {
   premium: { label: "Premium", className: "bg-primary/10 text-primary hover:bg-primary/20" },
@@ -146,15 +146,15 @@ const Clienti = () => {
   }, [searchParams, setSearchParams]);
 
   const { data: clientiDb, isLoading, isError, refetch } = useClienti(searchTerm, statusFilter);
-  // Il fatturato del cliente include le statistiche delle aziende (solo la
-  // quota non coperta dagli ordini dell'app: nessun doppio conteggio).
-  const { data: statisticheAziende } = useStatisticheEsterne();
-  const clienti = useMemo(() => {
-    const perCliente = new Map<string, number>();
-    (statisticheAziende?.voci ?? []).forEach((v) => perCliente.set(v.cliente_id, (perCliente.get(v.cliente_id) ?? 0) + v.totale));
-    if (!clientiDb || perCliente.size === 0) return clientiDb;
-    return clientiDb.map((c) => (perCliente.has(c.id) ? { ...c, fatturato: Number(c.fatturato) + perCliente.get(c.id)! } : c));
-  }, [clientiDb, statisticheAziende]);
+  const clienti = clientiDb;
+  // Fatturato e ordini mostrati in elenco: anno in corso fino a oggi, con la
+  // regola unica (ordini contabili + statistiche aziende), come la scheda
+  // cliente. Il campo clienti.fatturato (somma di tutti gli anni) non si
+  // mostra più e non viene toccato.
+  const { data: perClienteAnno } = useFatturatoClientiAnno();
+  const annoCorrente = new Date().getFullYear();
+  const fatturatoAnno = (id: string) => perClienteAnno?.get(id)?.fatturato ?? 0;
+  const ordiniAnno = (id: string) => perClienteAnno?.get(id)?.ordini ?? 0;
   const filtersActive = searchTerm.trim() !== "" || statusFilter !== "tutti";
   const createCliente = useCreateCliente();
   const updateCliente = useUpdateCliente();
@@ -291,7 +291,7 @@ const Clienti = () => {
     premium: clienti?.filter((c) => c.status === "premium").length || 0,
     nuovi: clienti?.filter((c) => c.status === "nuovo").length || 0,
     fatturatoMedio: clienti?.length
-      ? clienti.reduce((sum, c) => sum + Number(c.fatturato), 0) / clienti.length
+      ? clienti.reduce((sum, c) => sum + fatturatoAnno(c.id), 0) / clienti.length
       : 0,
   };
 
@@ -632,8 +632,9 @@ const Clienti = () => {
                       </p>
                       <div className="mt-1 flex items-center gap-2">
                         <span className="text-sm font-semibold tabular-nums text-card-foreground">
-                          {formatCurrency(Number(cliente.fatturato))}
+                          {perClienteAnno ? formatCurrency(fatturatoAnno(cliente.id)) : "—"}
                         </span>
+                        <span className="text-xs text-muted-foreground">{annoCorrente}</span>
                         <Badge className={statusConfig[cliente.status].className}>
                           {statusConfig[cliente.status].label}
                         </Badge>
@@ -663,8 +664,8 @@ const Clienti = () => {
                     <TableHead>Cliente</TableHead>
                     <TableHead>Contatti</TableHead>
                     <TableHead className="hidden lg:table-cell">Consorzio</TableHead>
-                    <TableHead className="text-right">Fatturato</TableHead>
-                    <TableHead className="text-right">Ordini</TableHead>
+                    <TableHead className="text-right">Fatturato {annoCorrente}</TableHead>
+                    <TableHead className="text-right">Ordini {annoCorrente}</TableHead>
                     <TableHead>Stato</TableHead>
                     <TableHead className="w-12"><span className="sr-only">Azioni</span></TableHead>
                   </TableRow>
@@ -706,10 +707,10 @@ const Clienti = () => {
                       </TableCell>
                       <TableCell className="text-right">
                         <span className="text-sm font-semibold tabular-nums text-card-foreground">
-                          {formatCurrency(Number(cliente.fatturato))}
+                          {perClienteAnno ? formatCurrency(fatturatoAnno(cliente.id)) : "—"}
                         </span>
                       </TableCell>
-                      <TableCell className="text-right tabular-nums">{cliente.ordini_count}</TableCell>
+                      <TableCell className="text-right tabular-nums">{perClienteAnno ? ordiniAnno(cliente.id) : "—"}</TableCell>
                       <TableCell>
                         <Badge className={statusConfig[cliente.status].className}>
                           {statusConfig[cliente.status].label}

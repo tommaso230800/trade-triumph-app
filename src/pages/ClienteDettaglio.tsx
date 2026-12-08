@@ -158,18 +158,24 @@ const ClienteDettaglio = () => {
   const vociCliente = (statisticheAziende?.voci ?? []).filter((v) => v.cliente_id === cliente.id);
   const daStatisticheAnno = vociCliente.filter((v) => v.data_ordine.startsWith(String(annoCorrente))).reduce((t, v) => t + v.totale, 0);
   const vociAnnoPrec = vociCliente.filter((v) => v.data_ordine.startsWith(String(annoCorrente - 1)));
-  const fatturatoTotale = ordiniAnno.reduce((sum, o) => sum + Number(o.totale), 0) + daStatisticheAnno;
+  // Un solo calcolo: lo stesso motore del confronto (useKPIYoY, 1 gen → oggi).
+  // La somma locale serve solo finché quello non ha risposto.
+  const fatturatoTotale = clienteYoY
+    ? clienteYoY.curr.fatturato
+    : ordiniAnno.reduce((sum, o) => sum + Number(o.totale), 0) + daStatisticheAnno;
   const ordiniCompletati = ordini?.filter((o) => o.status === "completato").length || 0;
   const ordiniEsclusi = (ordini?.length ?? 0) - ordiniValidi.length;
   const ultimoOrdine = ordiniValidi.map((o) => orderDate(o)).filter((d): d is string => !!d).sort().at(-1) ?? null;
   // Il campo storico del cliente è il fatturato 2025: confronto solo quando l'anno precedente è il 2025.
   // Senza quel campo, se ci sono statistiche dell'anno prima: ordini + statistiche di quell'anno.
+  // Dal 2027 l'anno precedente è tutto nel CRM (ordini + statistiche aziende):
+  // il campo manuale vale solo per il 2025, finché non viene convertito.
+  const ordiniAnnoPrec = ordiniValidi.filter((o) => (orderDate(o) ?? "").startsWith(String(annoCorrente - 1)));
   const fatturatoAnnoPrec =
     annoCorrente - 1 === 2025 && cliente.fatturato_2025
       ? cliente.fatturato_2025
-      : vociAnnoPrec.length > 0
-        ? ordiniValidi.filter((o) => (orderDate(o) ?? "").startsWith(String(annoCorrente - 1))).reduce((t, o) => t + Number(o.totale), 0) +
-          vociAnnoPrec.reduce((t, v) => t + v.totale, 0)
+      : vociAnnoPrec.length > 0 || (annoCorrente - 1 > 2025 && ordiniAnnoPrec.length > 0)
+        ? ordiniAnnoPrec.reduce((t, o) => t + Number(o.totale), 0) + vociAnnoPrec.reduce((t, v) => t + v.totale, 0)
         : null;
 
   const ordiniOrdinati = [...(ordini ?? [])].sort((a, b) =>

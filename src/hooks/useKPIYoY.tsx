@@ -1,8 +1,8 @@
 import { useQuery } from "@tanstack/react-query";
-import { supabase } from "@/integrations/supabase/client";
+import { caricaOrdiniContabili } from "@/lib/ordiniContabili";
 import { toLocalISODate, parseLocalDate } from "@/lib/periodRange";
 import { allocateRevenueByRiga, type OrdineLike } from "@/lib/metricsEngine";
-import { applyOrdiniFilters, filterOrdiniByBrand, filteredOrderRevenue, rigaMatchesBrand, RIGHE_SELECT } from "@/lib/analyticsFilters";
+import { filterOrdiniByBrand, filteredOrderRevenue, rigaMatchesBrand, RIGHE_SELECT } from "@/lib/analyticsFilters";
 import { caricaVociStatistiche } from "@/lib/statisticheLoader";
 import { filtraVoci, isVoceStatistica } from "@/lib/statisticheEsterne";
 
@@ -61,15 +61,11 @@ const monthsIT = ["gen","feb","mar","apr","mag","giu","lug","ago","set","ott","n
 
 
 async function fetchAggregates(start: Date, end: Date, filters: KPIYoYFilters) {
-  const q = applyOrdiniFilters(
-    supabase
-      .from("ordini")
-      .select(`id, totale, data_ordine, cliente_id, azienda_id, ${RIGHE_SELECT}`)
-      .not("status", "in", "(annullato,stand_by)"),
-    filters, start, end
-  );
-  const { data, error } = await q;
-  if (error) throw error;
+  // Regola unica e lettura a blocchi (prima: una sola risposta, max 1.000 ordini).
+  const data = await caricaOrdiniContabili<any>({
+    select: `id, totale, data_ordine, cliente_id, azienda_id, ${RIGHE_SELECT}`,
+    dal: start, al: end, clienteIds: filters.clienteIds, aziendaIds: filters.aziendaIds,
+  });
   // Voci da statistiche delle aziende: fatturato sì, ordini no.
   const voci = filtraVoci(await caricaVociStatistiche(), { ...filters, start, end });
   const ordini = [...filterOrdiniByBrand((data || []) as any[], filters.brandIds), ...voci];
@@ -139,29 +135,13 @@ export function useKPIYoY(filters: KPIYoYFilters) {
       // è garantito: la risposta troncata poteva escludere ordini reali
       // recenti in modo silenzioso, nessun errore, nessun avviso. Si pagina
       // finché non arrivano meno righe di quelle richieste.
-      let yearOrdini: any[] = [];
-      {
-        const pageSize = 1000;
-        let from = 0;
-        while (true) {
-          const { data, error } = await applyOrdiniFilters(
-            supabase
-              .from("ordini")
-              .select(`id, totale, data_ordine, ${RIGHE_SELECT}`)
-              .not("status", "in", "(annullato,stand_by)"),
-            filters,
-            new Date(yearPrev, 0, 1),
-            new Date(yearCurr, 11, 31)
-          )
-            .order("data_ordine", { ascending: true })
-            .range(from, from + pageSize - 1);
-          if (error) throw error;
-          if (!data || data.length === 0) break;
-          yearOrdini = yearOrdini.concat(data);
-          if (data.length < pageSize) break;
-          from += pageSize;
-        }
-      }
+      let yearOrdini: any[] = await caricaOrdiniContabili<any>({
+        select: `id, totale, data_ordine, ${RIGHE_SELECT}`,
+        dal: new Date(yearPrev, 0, 1),
+        al: new Date(yearCurr, 11, 31),
+        clienteIds: filters.clienteIds,
+        aziendaIds: filters.aziendaIds,
+      });
 
       yearOrdini = yearOrdini.concat(
         filtraVoci(await caricaVociStatistiche(), { ...filters, start: new Date(yearPrev, 0, 1), end: new Date(yearCurr, 11, 31) }),

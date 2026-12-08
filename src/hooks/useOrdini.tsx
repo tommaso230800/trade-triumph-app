@@ -16,6 +16,8 @@ export type Ordine = {
   sconto_merce: number;
   tipo_pagamento: string;
   status: "in_attesa" | "spedito" | "completato" | "annullato" | "stand_by";
+  /** Righe in stralcio (prodotti che l'azienda spedirà dopo). Tenuto dal database. */
+  righe_stralcio?: number | null;
   stand_by_motivo?: string | null;
   stand_by_prodotto_bloccato?: string | null;
   stand_by_data_prevista?: string | null;
@@ -95,7 +97,11 @@ export function useOrdini(
           aziende (nome, logo_url),
           ordini_righe (count)
         `)
-        .order("data_ordine", { ascending: false });
+        .is("deleted_at", null) // gli ordini nel cestino si vedono solo nel Cestino
+        .order("data_ordine", { ascending: false })
+        // Secondo criterio stabile: a pari data, i blocchi da 1.000 non
+        // devono ripetere né saltare ordini.
+        .order("id", { ascending: true });
 
       if (restrictIds) {
         query = query.in("id", restrictIds);

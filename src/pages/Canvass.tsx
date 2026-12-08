@@ -1,4 +1,5 @@
 import { useState, useRef, useMemo } from "react";
+import { isCounted } from "@/lib/metricsEngine";
 import { PageSkeleton } from "@/components/ui/page-skeleton";
 import { MetricTile } from "@/components/ui/metric-tile";
 import { MainLayout } from "@/components/layout/MainLayout";
@@ -64,7 +65,7 @@ export default function CanvassPage() {
   
   const fatturatoData = useMemo(() => {
     const currentYear = today.getFullYear();
-    const validOrdini = ordini.filter(o => o.status !== "annullato" && o.status !== "stand_by");
+    const validOrdini = ordini.filter(isCounted);
     return validOrdini.reduce((acc, ordine) => {
       const orderDate = new Date(ordine.data_ordine || ordine.created_at || "");
       if (orderDate.getFullYear() !== currentYear) return acc;
@@ -77,7 +78,7 @@ export default function CanvassPage() {
 
   const fatturatoConsorzioData = useMemo(() => {
     const currentYear = today.getFullYear();
-    const validOrdini = ordini.filter(o => o.status !== "annullato" && o.status !== "stand_by");
+    const validOrdini = ordini.filter(isCounted);
     return validOrdini.reduce((acc, ordine) => {
       const orderDate = new Date(ordine.data_ordine || ordine.created_at || "");
       if (orderDate.getFullYear() !== currentYear) return acc;

@@ -6,6 +6,8 @@ interface OrdiniStatsRowProps {
     totale: number;
     inAttesa: number;
     daVerificare: number;
+    /** Ordini con prodotti a stralcio (arrivano dopo). */
+    inStralcio?: number;
     valoreTotale: number;
   };
   /** @deprecated Il confronto mese su mese confrontava un mese in corso con uno intero: non più mostrato. */
@@ -43,6 +45,12 @@ export function OrdiniStatsRow({ stats, periodo, isLoading }: OrdiniStatsRowProp
           <p className="flex items-baseline gap-1">
             <span className="font-semibold tabular-nums text-warning">{formatNumberIT(stats.inAttesa)}</span>
             <span className="text-scatto-muted">in attesa</span>
+          </p>
+        )}
+        {(stats.inStralcio ?? 0) > 0 && (
+          <p className="flex items-baseline gap-1">
+            <span className="font-semibold tabular-nums text-warning">{formatNumberIT(stats.inStralcio ?? 0)}</span>
+            <span className="text-scatto-muted">in stralcio</span>
           </p>
         )}
         {stats.daVerificare > 0 && (
