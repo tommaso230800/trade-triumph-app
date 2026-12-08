@@ -85,6 +85,7 @@ import { useProdottiMergeLog } from "@/hooks/useProdottiMerge";
 import { StatisticheAziendaSection } from "@/components/statistiche/StatisticheAziendaSection";
 import { ImportProdottiZuegg } from "@/components/aziende/ImportProdottiZuegg";
 import { ImportOrdiniZuegg } from "@/components/aziende/ImportOrdiniZuegg";
+import { ImportOrdiniRicola } from "@/components/aziende/ImportOrdiniRicola";
 import { format } from "date-fns";
 import { formatEuro } from "@/lib/format";
 import { PageSkeleton, ListSkeleton } from "@/components/ui/page-skeleton";
@@ -773,6 +774,8 @@ const AziendaDettaglio = () => {
         {/* Import una tantum Zuegg (prodotti e ordini 2026): in fondo alla pagina */}
         {/^zuegg/i.test(azienda.nome.trim()) && <ImportProdottiZuegg azienda={azienda} onUnifica={openMergeDialog} />}
         {/^zuegg/i.test(azienda.nome.trim()) && <ImportOrdiniZuegg azienda={azienda} />}
+        {/* Import una tantum Ricola: ordini 2026 dal portale agenti */}
+        {/^ricola/i.test(azienda.nome.trim()) && <ImportOrdiniRicola azienda={azienda} />}
       </div>
 
       {/* Edit Azienda Dialog */}

@@ -54,7 +54,7 @@ export type Abbinamento = {
   motivo: string;
 };
 
-export function abbinaClienti(ordini: OrdineZuegg[], clienti: ClienteCrm[], alias: AliasClienteCrm[], aziendaId: string): Abbinamento[] {
+export function abbinaClienti(ordini: Pick<OrdineZuegg, "cliente" | "localita" | "totale">[], clienti: ClienteCrm[], alias: AliasClienteCrm[], aziendaId: string): Abbinamento[] {
   const sedi = new Map<string, Abbinamento>();
   for (const o of ordini) {
     const k = chiaveSede(o);
