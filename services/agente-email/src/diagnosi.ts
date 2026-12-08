@@ -28,6 +28,18 @@ export async function diagnosi(cerca: string, giorni = 3) {
     const perAzienda = new Map<string, number>();
     for (const p of amb.ctx.prodotti) perAzienda.set(p.azienda_id, (perAzienda.get(p.azienda_id) ?? 0) + 1);
     log("prodotti per azienda", amb.ctx.aziende.map((a) => `${a.nome}: ${perAzienda.get(a.id) ?? 0}`));
+    // Aziende cercate: catalogo con i codici e ordini degli ultimi 13 mesi (testata), per preparare import e confronti.
+    for (const az of amb.ctx.aziende.filter((a) => re.test(a.nome)).slice(0, 3)) {
+      log(`catalogo ${az.nome}`, amb.ctx.prodotti.filter((p) => p.azienda_id === az.id).map((p) => `${p.codice ?? "-"} | ${p.nome}${p.formato ? ` [${p.formato}]` : ""} · ${p.pezzi_per_cartone}pz · ${p.prezzo_vendita ?? p.prezzo_listino}`));
+      const oggi = new Date();
+      const nomeCliente = new Map(amb.ctx.clienti.map((c) => [c.id, c.nome]));
+      for (let m = 12; m >= 0; m--) {
+        const dal = new Date(Date.UTC(oggi.getUTCFullYear(), oggi.getUTCMonth() - m, 1)).toISOString().slice(0, 10);
+        const al = new Date(Date.UTC(oggi.getUTCFullYear(), oggi.getUTCMonth() - m + 1, 0)).toISOString().slice(0, 10);
+        const ordini = await amb.crm.ordini({ azienda: az.id, cliente: null, dal, al, codice: null }).catch(() => []);
+        if (ordini.length) log(`ordini ${az.nome} ${dal.slice(0, 7)}`, ordini.map((o) => `${o.data_ordine} ${o.codice ?? "-"} ${o.status} ${o.totale} · ${nomeCliente.get(o.cliente_id ?? "") ?? o.cliente_id} · ${o.righe.length} righe${o.note ? ` · ${o.note.slice(0, 60)}` : ""}`));
+      }
+    }
   }
   for (const m of messaggi) {
     const file = m.raw_sha ? await leggiFile(m.raw_sha) : null;
