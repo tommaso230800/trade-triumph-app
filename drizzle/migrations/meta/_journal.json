@@ -365,6 +365,13 @@
       "when": 1796554040628,
       "tag": "0051_fatturato_unico_stralcio",
       "breakpoints": true
+    },
+    {
+      "idx": 52,
+      "version": "7",
+      "when": 1796769847271,
+      "tag": "0052_applica_fatturato_unico_stralcio_corretto",
+      "breakpoints": true
     }
   ]
 }
