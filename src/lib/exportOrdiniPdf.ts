@@ -1,6 +1,7 @@
 import type { Ordine } from "@/hooks/useOrdini";
 import { formatEuro, formatNumber } from "@/lib/format";
 import { ORDINI_EXPORT_STATUS_LABEL } from "./exportOrdiniCsv";
+import { STATI_ESCLUSI } from "./metricsEngine";
 import { dataIt, nomeFile, nuovoReport, nota, riepilogo, salva, tabella, type Report, type Tono } from "./pdfReport";
 
 // File separato da exportOrdiniCsv.ts e caricato solo su richiesta (import
@@ -22,7 +23,7 @@ const TONO_STATO: Record<Ordine["status"], Tono> = {
 
 /** Report "Ordini" (senza scaricarlo): usato dall'esportazione e dai test. */
 /** Annullati e stand-by: restano in elenco ma non contano nel valore (come nelle statistiche). */
-const fuori = (o: OrdinePdf) => o.status === "annullato" || o.status === "stand_by";
+const fuori = (o: OrdinePdf) => (STATI_ESCLUSI as readonly string[]).includes(o.status);
 
 export function reportOrdini(ordini: OrdinePdf[]): Report {
   const validi = ordini.filter((o) => !fuori(o));
