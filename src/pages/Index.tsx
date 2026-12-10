@@ -1,5 +1,6 @@
 // Dashboard principale — redesign "professional light"
 import { useMemo, useState, lazy, Suspense } from "react";
+import { isCounted } from "@/lib/metricsEngine";
 import { Link } from "react-router-dom";
 import { format } from "date-fns";
 import { it } from "date-fns/locale";
@@ -283,7 +284,7 @@ const Index = () => {
   const attivitaRecente = useMemo(() => {
     // Stessa regola di KPI/Ordini: esclusi annullato e stand_by, data_ordine come riferimento
     return [...(ordini || [])]
-      .filter((o) => o.status !== "annullato" && o.status !== "stand_by")
+      .filter(isCounted)
       .sort(
         (a, b) =>
           new Date(b.data_ordine || b.created_at).getTime() -

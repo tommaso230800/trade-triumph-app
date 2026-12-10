@@ -16,6 +16,8 @@ export type Ordine = {
   sconto_merce: number;
   tipo_pagamento: string;
   status: "in_attesa" | "spedito" | "completato" | "annullato" | "stand_by";
+  /** Righe in stralcio (prodotti che l'azienda spedirà dopo). Tenuto dal database. */
+  righe_stralcio?: number | null;
   stand_by_motivo?: string | null;
   stand_by_prodotto_bloccato?: string | null;
   stand_by_data_prevista?: string | null;
@@ -95,7 +97,11 @@ export function useOrdini(
           aziende (nome, logo_url),
           ordini_righe (count)
         `)
-        .order("data_ordine", { ascending: false });
+        .is("deleted_at", null) // gli ordini nel cestino si vedono solo nel Cestino
+        .order("data_ordine", { ascending: false })
+        // Secondo criterio stabile: a pari data, i blocchi da 1.000 non
+        // devono ripetere né saltare ordini.
+        .order("id", { ascending: true });
 
       if (restrictIds) {
         query = query.in("id", restrictIds);
@@ -315,21 +321,45 @@ export function useConfermaOrdineDaStandBy() {
 // aggiornati davvero: la differenza con gli id richiesti sono i "falliti"
 // (tipicamente RLS che filtra righe non di proprietà dell'utente), senza
 // dover indovinare il motivo.
+// Aggiornamenti di massa a blocchi: con "Seleziona tutto" gli id finivano
+// tutti in un'unica richiesta (URL di decine di KB, rifiutata) e in un'unica
+// istruzione (centinaia di righe con i trigger: oltre il tempo massimo).
+// A blocchi da 50 ogni richiesta resta piccola; se un blocco fallisce gli
+// ordini già aggiornati restano tali e il resto viene riportato come non fatto.
+const BLOCCO_MASSIVO = 50;
+async function aggiornaABlocchi(
+  ids: string[],
+  esegui: (blocco: string[]) => PromiseLike<{ data: any[] | null; error: { message: string } | null }>,
+) {
+  const updatedIds = new Set<string>();
+  let errore: string | null = null;
+  for (let i = 0; i < ids.length; i += BLOCCO_MASSIVO) {
+    const { data, error } = await esegui(ids.slice(i, i + BLOCCO_MASSIVO));
+    if (error) {
+      errore = error.message;
+      break;
+    }
+    (data || []).forEach((r: any) => updatedIds.add(r.id as string));
+  }
+  if (errore && updatedIds.size === 0) throw new Error(errore);
+  const failedIds = ids.filter((id) => !updatedIds.has(id));
+  return { updatedCount: updatedIds.size, failedIds, errore };
+}
+
 export function useBulkSetVerificatoConferma() {
   const queryClient = useQueryClient();
   return useMutation({
     mutationFn: async (ids: string[]) => {
-      if (ids.length === 0) return { updatedCount: 0, failedIds: [] as string[] };
-      const { data, error } = await supabase
-        .from("ordini")
-        .update({ verificato_conferma: true, verificato_conferma_at: new Date().toISOString() })
-        .in("id", ids)
-        .neq("status", "annullato")
-        .select("id");
-      if (error) throw error;
-      const updatedIds = new Set((data || []).map((r: any) => r.id as string));
-      const failedIds = ids.filter((id) => !updatedIds.has(id));
-      return { updatedCount: updatedIds.size, failedIds };
+      if (ids.length === 0) return { updatedCount: 0, failedIds: [] as string[], errore: null as string | null };
+      const at = new Date().toISOString();
+      return aggiornaABlocchi(ids, (blocco) =>
+        supabase
+          .from("ordini")
+          .update({ verificato_conferma: true, verificato_conferma_at: at })
+          .in("id", blocco)
+          .neq("status", "annullato")
+          .select("id"),
+      );
     },
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ["ordini"] });
@@ -348,16 +378,14 @@ export function useBulkUpdateOrdiniStatus() {
   const queryClient = useQueryClient();
   return useMutation({
     mutationFn: async ({ ids, status }: { ids: string[]; status: Ordine["status"] }) => {
-      if (ids.length === 0) return { updatedCount: 0, failedIds: [] as string[] };
-      const { data, error } = await supabase
-        .from("ordini")
-        .update(status === "in_attesa" ? { status, verificato_conferma: false, verificato_conferma_at: null } : { status })
-        .in("id", ids)
-        .select("id");
-      if (error) throw error;
-      const updatedIds = new Set((data || []).map((r: any) => r.id as string));
-      const failedIds = ids.filter((id) => !updatedIds.has(id));
-      return { updatedCount: updatedIds.size, failedIds };
+      if (ids.length === 0) return { updatedCount: 0, failedIds: [] as string[], errore: null as string | null };
+      return aggiornaABlocchi(ids, (blocco) =>
+        supabase
+          .from("ordini")
+          .update(status === "in_attesa" ? { status, verificato_conferma: false, verificato_conferma_at: null } : { status })
+          .in("id", blocco)
+          .select("id"),
+      );
     },
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ["ordini"] });

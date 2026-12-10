@@ -257,6 +257,13 @@ export type Database = {
             referencedColumns: ["id"]
           },
           {
+            foreignKeyName: "agente_email_fonti_ordine_id_fkey"
+            columns: ["ordine_id"]
+            isOneToOne: false
+            referencedRelation: "ordini_contabili"
+            referencedColumns: ["id"]
+          },
+          {
             foreignKeyName: "agente_email_fonti_promemoria_id_fkey"
             columns: ["promemoria_id"]
             isOneToOne: false
@@ -2335,6 +2342,13 @@ export type Database = {
             referencedRelation: "ordini"
             referencedColumns: ["id"]
           },
+          {
+            foreignKeyName: "email_ingest_ordine_id_fkey"
+            columns: ["ordine_id"]
+            isOneToOne: false
+            referencedRelation: "ordini_contabili"
+            referencedColumns: ["id"]
+          },
         ]
       }
       error_log: {
@@ -2652,6 +2666,13 @@ export type Database = {
             columns: ["ordine_id"]
             isOneToOne: false
             referencedRelation: "ordini"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "estratti_provvigioni_righe_ordine_id_fkey"
+            columns: ["ordine_id"]
+            isOneToOne: false
+            referencedRelation: "ordini_contabili"
             referencedColumns: ["id"]
           },
           {
@@ -3823,6 +3844,13 @@ export type Database = {
             referencedRelation: "ordini"
             referencedColumns: ["id"]
           },
+          {
+            foreignKeyName: "order_email_sends_ordine_id_fkey"
+            columns: ["ordine_id"]
+            isOneToOne: false
+            referencedRelation: "ordini_contabili"
+            referencedColumns: ["id"]
+          },
         ]
       }
       ordini: {
@@ -3861,6 +3889,7 @@ export type Database = {
           provvigione_stato: string
           riconciliazione_pagamento_id: string | null
           riferimento_pagamento_provvigione: string | null
+          righe_stralcio: number
           sconto: number | null
           sconto_merce: number | null
           stand_by_data_inizio: string | null
@@ -3917,6 +3946,7 @@ export type Database = {
           provvigione_stato?: string
           riconciliazione_pagamento_id?: string | null
           riferimento_pagamento_provvigione?: string | null
+          righe_stralcio?: number
           sconto?: number | null
           sconto_merce?: number | null
           stand_by_data_inizio?: string | null
@@ -3972,6 +4002,7 @@ export type Database = {
           provvigione_stato?: string
           riconciliazione_pagamento_id?: string | null
           riferimento_pagamento_provvigione?: string | null
+          righe_stralcio?: number
           sconto?: number | null
           sconto_merce?: number | null
           stand_by_data_inizio?: string | null
@@ -4161,6 +4192,13 @@ export type Database = {
             referencedRelation: "ordini"
             referencedColumns: ["id"]
           },
+          {
+            foreignKeyName: "ordini_conferme_ordine_id_fkey"
+            columns: ["ordine_id"]
+            isOneToOne: false
+            referencedRelation: "ordini_contabili"
+            referencedColumns: ["id"]
+          },
         ]
       }
       ordini_righe: {
@@ -4179,6 +4217,9 @@ export type Database = {
           sc1: number
           sc2: number
           sc3: number
+          stralcio: boolean
+          stralcio_dal: string | null
+          stralcio_note: string | null
           user_id: string
         }
         ComputedFields: never
@@ -4197,6 +4238,9 @@ export type Database = {
           sc1?: number
           sc2?: number
           sc3?: number
+          stralcio?: boolean
+          stralcio_dal?: string | null
+          stralcio_note?: string | null
           user_id: string
         }
         Update: {
@@ -4214,6 +4258,9 @@ export type Database = {
           sc1?: number
           sc2?: number
           sc3?: number
+          stralcio?: boolean
+          stralcio_dal?: string | null
+          stralcio_note?: string | null
           user_id?: string
         }
         Relationships: [
@@ -4222,6 +4269,13 @@ export type Database = {
             columns: ["ordine_id"]
             isOneToOne: false
             referencedRelation: "ordini"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "ordini_righe_ordine_id_fkey"
+            columns: ["ordine_id"]
+            isOneToOne: false
+            referencedRelation: "ordini_contabili"
             referencedColumns: ["id"]
           },
           {
@@ -4403,6 +4457,13 @@ export type Database = {
             columns: ["ordine_id"]
             isOneToOne: false
             referencedRelation: "ordini"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "posta_lavoro_ordine_id_fkey"
+            columns: ["ordine_id"]
+            isOneToOne: false
+            referencedRelation: "ordini_contabili"
             referencedColumns: ["id"]
           },
         ]
@@ -5457,6 +5518,13 @@ export type Database = {
             referencedColumns: ["id"]
           },
           {
+            foreignKeyName: "report_orders_ordine_id_fkey"
+            columns: ["ordine_id"]
+            isOneToOne: false
+            referencedRelation: "ordini_contabili"
+            referencedColumns: ["id"]
+          },
+          {
             foreignKeyName: "report_orders_report_id_fkey"
             columns: ["report_id"]
             isOneToOne: false
@@ -5525,6 +5593,13 @@ export type Database = {
             columns: ["ordine_id"]
             isOneToOne: false
             referencedRelation: "ordini"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "riconciliazioni_allocazioni_ordine_id_fkey"
+            columns: ["ordine_id"]
+            isOneToOne: false
+            referencedRelation: "ordini_contabili"
             referencedColumns: ["id"]
           },
         ]
@@ -5886,6 +5961,13 @@ export type Database = {
             columns: ["ordine_id"]
             isOneToOne: false
             referencedRelation: "ordini"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "segnalazioni_ordine_id_fkey"
+            columns: ["ordine_id"]
+            isOneToOne: false
+            referencedRelation: "ordini_contabili"
             referencedColumns: ["id"]
           },
         ]
@@ -6379,6 +6461,231 @@ export type Database = {
         }
         ComputedFields: never
         Relationships: []
+      }
+      ordini_contabili: {
+        Row: {
+          aliquota_prevista: number | null
+          anno_pagamento: number | null
+          azienda_id: string | null
+          cliente_id: string | null
+          codice: string | null
+          condizione_applicata_id: string | null
+          condizioni_commerciali: string | null
+          created_at: string | null
+          created_by: string | null
+          data_conferma: string | null
+          data_consegna_effettiva: string | null
+          data_consegna_prevista: string | null
+          data_incasso_provvigione: string | null
+          data_ordine: string | null
+          data_rif: string | null
+          deleted_at: string | null
+          destinazione_consegna: string | null
+          estratto_riga_id: string | null
+          fiscal_data: Json | null
+          fiscal_mandate_id: string | null
+          fiscal_subject_id: string | null
+          id: string | null
+          importo_provvigione_pagata: number | null
+          metodo_pagamento_provvigione: string | null
+          note: string | null
+          note_consegna: string | null
+          note_provvigione: string | null
+          problema_consegna: string | null
+          prodotti: number | null
+          provvigione_pagata: boolean | null
+          provvigione_prevista: number | null
+          provvigione_riconosciuta: number | null
+          provvigione_stato: string | null
+          riconciliazione_pagamento_id: string | null
+          riferimento_pagamento_provvigione: string | null
+          righe_stralcio: number | null
+          sconto: number | null
+          sconto_merce: number | null
+          stand_by_data_inizio: string | null
+          stand_by_data_prevista: string | null
+          stand_by_motivo: string | null
+          stand_by_note: string | null
+          stand_by_prodotto_bloccato: string | null
+          stato_consegna: string | null
+          stato_provvigione: string | null
+          status: Database["public"]["Enums"]["order_status"] | null
+          tipo_pagamento: string | null
+          totale: number | null
+          trimestre_pagamento: number | null
+          updated_at: string | null
+          updated_by: string | null
+          user_id: string | null
+          verificato_conferma: boolean | null
+          verificato_conferma_at: string | null
+          version: number | null
+        }
+        ComputedFields: never
+        Insert: {
+          aliquota_prevista?: number | null
+          anno_pagamento?: number | null
+          azienda_id?: string | null
+          cliente_id?: string | null
+          codice?: string | null
+          condizione_applicata_id?: string | null
+          condizioni_commerciali?: string | null
+          created_at?: string | null
+          created_by?: string | null
+          data_conferma?: string | null
+          data_consegna_effettiva?: string | null
+          data_consegna_prevista?: string | null
+          data_incasso_provvigione?: string | null
+          data_ordine?: string | null
+          data_rif?: never
+          deleted_at?: string | null
+          destinazione_consegna?: string | null
+          estratto_riga_id?: string | null
+          fiscal_data?: Json | null
+          fiscal_mandate_id?: string | null
+          fiscal_subject_id?: string | null
+          id?: string | null
+          importo_provvigione_pagata?: number | null
+          metodo_pagamento_provvigione?: string | null
+          note?: string | null
+          note_consegna?: string | null
+          note_provvigione?: string | null
+          problema_consegna?: string | null
+          prodotti?: number | null
+          provvigione_pagata?: boolean | null
+          provvigione_prevista?: number | null
+          provvigione_riconosciuta?: number | null
+          provvigione_stato?: string | null
+          riconciliazione_pagamento_id?: string | null
+          riferimento_pagamento_provvigione?: string | null
+          righe_stralcio?: number | null
+          sconto?: number | null
+          sconto_merce?: number | null
+          stand_by_data_inizio?: string | null
+          stand_by_data_prevista?: string | null
+          stand_by_motivo?: string | null
+          stand_by_note?: string | null
+          stand_by_prodotto_bloccato?: string | null
+          stato_consegna?: string | null
+          stato_provvigione?: string | null
+          status?: Database["public"]["Enums"]["order_status"] | null
+          tipo_pagamento?: string | null
+          totale?: number | null
+          trimestre_pagamento?: number | null
+          updated_at?: string | null
+          updated_by?: string | null
+          user_id?: string | null
+          verificato_conferma?: boolean | null
+          verificato_conferma_at?: string | null
+          version?: number | null
+        }
+        Update: {
+          aliquota_prevista?: number | null
+          anno_pagamento?: number | null
+          azienda_id?: string | null
+          cliente_id?: string | null
+          codice?: string | null
+          condizione_applicata_id?: string | null
+          condizioni_commerciali?: string | null
+          created_at?: string | null
+          created_by?: string | null
+          data_conferma?: string | null
+          data_consegna_effettiva?: string | null
+          data_consegna_prevista?: string | null
+          data_incasso_provvigione?: string | null
+          data_ordine?: string | null
+          data_rif?: never
+          deleted_at?: string | null
+          destinazione_consegna?: string | null
+          estratto_riga_id?: string | null
+          fiscal_data?: Json | null
+          fiscal_mandate_id?: string | null
+          fiscal_subject_id?: string | null
+          id?: string | null
+          importo_provvigione_pagata?: number | null
+          metodo_pagamento_provvigione?: string | null
+          note?: string | null
+          note_consegna?: string | null
+          note_provvigione?: string | null
+          problema_consegna?: string | null
+          prodotti?: number | null
+          provvigione_pagata?: boolean | null
+          provvigione_prevista?: number | null
+          provvigione_riconosciuta?: number | null
+          provvigione_stato?: string | null
+          riconciliazione_pagamento_id?: string | null
+          riferimento_pagamento_provvigione?: string | null
+          righe_stralcio?: number | null
+          sconto?: number | null
+          sconto_merce?: number | null
+          stand_by_data_inizio?: string | null
+          stand_by_data_prevista?: string | null
+          stand_by_motivo?: string | null
+          stand_by_note?: string | null
+          stand_by_prodotto_bloccato?: string | null
+          stato_consegna?: string | null
+          stato_provvigione?: string | null
+          status?: Database["public"]["Enums"]["order_status"] | null
+          tipo_pagamento?: string | null
+          totale?: number | null
+          trimestre_pagamento?: number | null
+          updated_at?: string | null
+          updated_by?: string | null
+          user_id?: string | null
+          verificato_conferma?: boolean | null
+          verificato_conferma_at?: string | null
+          version?: number | null
+        }
+        Relationships: [
+          {
+            foreignKeyName: "ordini_azienda_id_fkey"
+            columns: ["azienda_id"]
+            isOneToOne: false
+            referencedRelation: "aziende"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "ordini_cliente_id_fkey"
+            columns: ["cliente_id"]
+            isOneToOne: false
+            referencedRelation: "clienti"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "ordini_condizione_applicata_id_fkey"
+            columns: ["condizione_applicata_id"]
+            isOneToOne: false
+            referencedRelation: "provvigioni_condizioni"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "ordini_estratto_riga_id_fkey"
+            columns: ["estratto_riga_id"]
+            isOneToOne: false
+            referencedRelation: "estratti_provvigioni_righe"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "ordini_fiscal_mandate_id_fkey"
+            columns: ["fiscal_mandate_id"]
+            isOneToOne: false
+            referencedRelation: "fiscal_mandates"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "ordini_fiscal_subject_id_fkey"
+            columns: ["fiscal_subject_id"]
+            isOneToOne: false
+            referencedRelation: "fiscal_subjects"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "ordini_riconciliazione_pagamento_id_fkey"
+            columns: ["riconciliazione_pagamento_id"]
+            isOneToOne: false
+            referencedRelation: "riconciliazioni_pagamenti"
+            referencedColumns: ["id"]
+          },
+        ]
       }
     }
     Functions: {

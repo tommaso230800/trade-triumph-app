@@ -1,6 +1,7 @@
 import { useMemo } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { supabase } from "@/integrations/supabase/client";
+import { caricaOrdiniContabili, leggiTutto } from "@/lib/ordiniContabili";
 import { useAuth } from "./useAuth";
 
 export type StatoCommerciale = "attivo" | "a_rischio" | "inattivo" | "senza_ordini";
@@ -28,7 +29,6 @@ export type ClienteMappa = {
   stato: StatoCommerciale;
 };
 
-const ESCLUSI = ["annullato", "stand_by"];
 
 function giorniDa(data: string | null): number | null {
   if (!data) return null;
@@ -46,17 +46,19 @@ export function useMappaClienti() {
     enabled: !!user,
     staleTime: 60_000,
     queryFn: async () => {
-      const [clientiRes, ordiniRes, aziendeRes, visiteRes, scadenzeRes] = await Promise.all([
-        supabase
-          .from("clienti")
-          .select(
-            "id, nome, indirizzo, cap, citta, provincia, telefono, consorzio, latitudine, longitudine, fatturato, ordini_count",
-          )
-          .is("deleted_at", null),
-        supabase
-          .from("ordini")
-          .select("cliente_id, azienda_id, data_ordine, totale, status")
-          .is("deleted_at", null),
+      // Ordini e clienti a blocchi: una lettura singola si fermava a 1.000 righe.
+      const [clienti, ordini, aziendeRes, visiteRes, scadenzeRes] = await Promise.all([
+        leggiTutto<any>((from, to) =>
+          supabase
+            .from("clienti")
+            .select(
+              "id, nome, indirizzo, cap, citta, provincia, telefono, consorzio, latitudine, longitudine, fatturato, ordini_count",
+            )
+            .is("deleted_at", null)
+            .order("id")
+            .range(from, to),
+        ),
+        caricaOrdiniContabili<any>({ select: "id, cliente_id, azienda_id, data_ordine, totale, status" }),
         supabase.from("aziende").select("id, nome").is("deleted_at", null),
         supabase.from("client_visits").select("client_id, data_visita"),
         supabase
@@ -64,13 +66,12 @@ export function useMappaClienti() {
           .select("cliente_id, importo, data_scadenza, stato"),
       ]);
 
-      const err =
-        clientiRes.error || ordiniRes.error || aziendeRes.error || visiteRes.error || scadenzeRes.error;
+      const err = aziendeRes.error || visiteRes.error || scadenzeRes.error;
       if (err) throw new Error(err.message);
 
       return {
-        clienti: clientiRes.data ?? [],
-        ordini: (ordiniRes.data ?? []).filter((o) => !ESCLUSI.includes(String(o.status))),
+        clienti,
+        ordini, // già senza annullati, stand-by e cestino
         aziende: aziendeRes.data ?? [],
         visite: visiteRes.data ?? [],
         scadenze: scadenzeRes.data ?? [],

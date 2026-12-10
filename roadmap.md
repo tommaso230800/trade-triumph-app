@@ -1,5 +1,17 @@
 # Roadmap
 
+## Fatturato con una sola regola + Stralcio (8 dicembre)
+- [x] Regola unica in `src/lib/ordiniContabili.ts` (fuori cestino, annullati e stand-by) e lettura sempre a blocchi da 1.000: Dashboard, Analytics/KPI, confronto anno su anno, Intelligenza, Mappa
+- [x] Elenco Ordini e scheda cliente non mostrano più gli ordini nel cestino; `isCounted` esclude il cestino
+- [x] Elenco Clienti: fatturato e ordini dell'anno in corso (non più la somma di tutti gli anni)
+- [x] Scheda cliente: un solo calcolo del fatturato dell'anno; dal 2027 l'anno precedente intero viene da ordini + statistiche (non più legato al campo 2025)
+- [x] Stralcio: menu ordine → "Stralcio prodotti", spunta delle righe, card e riga in ambra con "Stralcio · N", "Merce partita" lo toglie; importi invariati
+- [x] Test: 10 nuovi (regola, paginazione con 2.500 ordini, errore a metà, coerenza dei totali)
+- [ ] In Lovable: applicare `drizzle/migrations/0051_fatturato_unico_stralcio.sql` dopo un backup (serve l'utente). Senza migrazione l'app funziona, ma lo Stralcio non si può salvare
+- [ ] Verifica sui dati veri con le query di `docs/piano-fatturato-unico.md` (sezione 6)
+- [ ] Da decidere: conversione del campo `clienti.fatturato_2025` in statistiche aziende (solo anteprima, poi OK dell'utente)
+- [ ] Da decidere: eliminare hook/componenti non usati (P7) e la sezione "Movimento clienti" di Analytics: `CLAUDE.md` vieta di rimuovere funzioni senza OK
+
 ## Revisione import ordini e accisa prodotti (17 novembre)
 - [x] Import singolo PDF/Excel: dopo l'analisi AI "Rivedi e modifica" apre il modulo ordine già compilato (data, cliente, azienda, pagamento, sconti, note, cartoni, prezzo a pezzo, sconti di riga, omaggi), con confronto col totale del documento; salvataggio con le stesse regole degli ordini manuali
 - [x] Accisa per prodotto (€ a bottiglia), attivata solo dall'agente: scheda prodotto, elenco prodotti, import listino (proposta letta dall'AI, "Applica a tutti", aggiornamento dei soli campi accisa sui prodotti già presenti)

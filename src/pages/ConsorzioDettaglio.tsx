@@ -1,4 +1,5 @@
 import { useMemo, useState } from "react";
+import { isCounted } from "@/lib/metricsEngine";
 import { formatNumber } from "@/lib/format";
 import { useParams, Link } from "react-router-dom";
 import { MetricTile } from "@/components/ui/metric-tile";
@@ -72,7 +73,7 @@ const ConsorzioDettaglio = () => {
     
     clientiConsorzio.forEach(cliente => {
       // Escludi ordini annullati dalle statistiche
-      const clienteOrdini = ordini.filter(o => o.cliente_id === cliente.id && o.status !== "annullato" && o.status !== "stand_by");
+      const clienteOrdini = ordini.filter(o => o.cliente_id === cliente.id && isCounted(o));
       
       clienteOrdini.forEach(ordine => {
         if (ordine.azienda_id) {

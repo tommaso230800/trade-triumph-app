@@ -38,6 +38,8 @@ import {
   Clock,
   ListChecks,
   X,
+  PackageX,
+  Truck,
 } from "lucide-react";
 import {
   useOrdini,
@@ -69,6 +71,8 @@ import { ProformaDialog, type ProformaData } from "@/components/ordini/ProformaD
 import { ImportPDFDialog } from "@/components/ordini/ImportPDFDialog";
 import { MultiFileImportDialog } from "@/components/ordini/MultiFileImportDialog";
 import { StandByDialog } from "@/components/ordini/StandByDialog";
+import { StralcioDialog } from "@/components/ordini/StralcioDialog";
+import { useTogliStralcio } from "@/hooks/useStralcio";
 import { ConfermaOrdineDialog } from "@/components/ordini/ConfermaOrdineDialog";
 import { formatCurrency } from "@/components/ordini/ordiniShared";
 import { exportOrdiniToCSV } from "@/lib/exportOrdiniCsv";
@@ -117,6 +121,8 @@ const Ordini = () => {
   const [isMultiImportOpen, setIsMultiImportOpen] = useState(false);
   const [standByTarget, setStandByTarget] = useState<{ id: string; codice?: string } | null>(null);
   const [confermaTarget, setConfermaTarget] = useState<{ id: string; codice?: string } | null>(null);
+  const [stralcioTarget, setStralcioTarget] = useState<{ id: string; codice?: string } | null>(null);
+  const togliStralcio = useTogliStralcio();
 
   // Selezione multipla
   const [selectionMode, setSelectionMode] = useState(false);
@@ -273,6 +279,7 @@ const Ordini = () => {
     inAttesa: ordiniAttivi.filter(isAwaitingVerification).length,
     completati: ordiniAttivi.filter((o) => o.status === "completato").length,
     daVerificare: ordiniAttivi.filter((o) => o.status === "completato" && !o.verificato_conferma).length,
+    inStralcio: ordiniAttivi.filter((o) => (Number(o.righe_stralcio) || 0) > 0).length,
     valoreTotale: ordiniAttivi.reduce((sum, o) => sum + Number(o.totale), 0),
     annullati: ordiniAnnullati.length,
     valoreAnnullato: ordiniAnnullati.reduce((sum, o) => sum + Number(o.totale), 0),
@@ -282,10 +289,24 @@ const Ordini = () => {
 
   // Azioni per riga, condivise fra vista mobile (card) e desktop (tabella)
   // Menu "tre puntini" volutamente corto: solo le azioni di tutti i giorni.
+  const stralcioActions = (ordine: Ordine): OrdineCardAction[] => {
+    const aperto = (Number(ordine.righe_stralcio) || 0) > 0;
+    const apri = () => setStralcioTarget({ id: ordine.id, codice: ordine.codice });
+    return aperto
+      ? [
+          { label: "Merce partita (togli stralcio)", icon: Truck, onClick: () => togliStralcio.mutate(ordine.id) },
+          { label: "Modifica stralcio", icon: PackageX, onClick: apri },
+        ]
+      : [{ label: "Stralcio prodotti", icon: PackageX, onClick: apri }];
+  };
+
   const buildAttiviActions = (ordine: Ordine): OrdineCardAction[] => [
     { label: "Visualizza proforma", icon: FileText, onClick: () => handleShowProforma(ordine) },
     { label: "Documenti azienda", icon: FileCheck2, onClick: () => setConfermaTarget({ id: ordine.id, codice: ordine.codice }) },
     { label: "Modifica ordine", icon: Edit, onClick: () => openEditDialog(ordine) },
+    // Stralcio: prodotti che l'azienda spedirà dopo. Con stralcio aperto,
+    // "Merce partita" lo chiude in un tocco.
+    ...stralcioActions(ordine),
     ...(ordine.verificato_conferma
       ? []
       : [{
@@ -406,7 +427,11 @@ const Ordini = () => {
     [ordiniFiltrati, selectedIds]
   );
   const excludedAnnullatiCount = selectedOrdini.filter((o) => o.status === "annullato").length;
-  const idsDaVerificare = selectedOrdini.filter((o) => o.status !== "annullato").map((o) => o.id);
+  // Già verificati: non serve riscriverli (meno lavoro e nessun falso "non aggiornato").
+  const giaVerificatiCount = selectedOrdini.filter((o) => o.status !== "annullato" && o.verificato_conferma).length;
+  const idsDaVerificare = selectedOrdini
+    .filter((o) => o.status !== "annullato" && !o.verificato_conferma)
+    .map((o) => o.id);
 
   const toggleSelect = (id: string) => {
     setSelectedIds((prev) => {
@@ -431,17 +456,26 @@ const Ordini = () => {
 
   const executeVerify = async () => {
     setConfirmAction(null);
-    const result = await bulkSetVerificato.mutateAsync(idsDaVerificare);
+    let result;
+    try {
+      result = await bulkSetVerificato.mutateAsync(idsDaVerificare);
+    } catch {
+      return; // messaggio già mostrato; la selezione resta per riprovare
+    }
+    const extra =
+      (giaVerificatiCount > 0 ? ` · ${giaVerificatiCount} erano già verificati` : "") +
+      (excludedAnnullatiCount > 0 ? ` · ${excludedAnnullatiCount} annullati esclusi` : "");
     if (result.failedIds.length > 0) {
       toast.error(
-        `${result.updatedCount} ordini segnati come verificati, ma ${result.failedIds.length} non sono stati aggiornati (permessi insufficienti o ordine non più presente).`
+        `${result.updatedCount} ordini verificati, ${result.failedIds.length} non aggiornati` +
+          (result.errore ? " (interruzione: riprova sugli ordini rimasti selezionati)" : " (permessi o ordine non più presente)") +
+          extra
       );
-    } else {
-      toast.success(
-        `${result.updatedCount} ordini segnati come verificati` +
-          (excludedAnnullatiCount > 0 ? ` · ${excludedAnnullatiCount} annullati esclusi` : "")
-      );
+      // Restano selezionati solo quelli da rifare.
+      setSelectedIds(new Set(result.failedIds));
+      return;
     }
+    toast.success(`${result.updatedCount} ordini segnati come verificati` + extra);
     exitSelectionMode();
   };
 
@@ -740,6 +774,15 @@ const Ordini = () => {
           ordineCodice={standByTarget?.codice}
         />
 
+        <StralcioDialog
+          open={!!stralcioTarget}
+          onOpenChange={(v) => {
+            if (!v) setStralcioTarget(null);
+          }}
+          ordineId={stralcioTarget?.id || null}
+          ordineCodice={stralcioTarget?.codice}
+        />
+
         <ConfermaOrdineDialog
           open={!!confermaTarget}
           onOpenChange={(v) => {
@@ -773,9 +816,9 @@ const Ordini = () => {
             <AlertDialogHeader>
               <AlertDialogTitle>Segnare {idsDaVerificare.length} ordini come verificati?</AlertDialogTitle>
               <AlertDialogDescription>
-                {excludedAnnullatiCount > 0
-                  ? `${idsDaVerificare.length} ordini diventeranno verificati. ${excludedAnnullatiCount} ordini annullati tra quelli selezionati vengono esclusi automaticamente.`
-                  : `${idsDaVerificare.length} ordini selezionati diventeranno verificati.`}
+                {`${idsDaVerificare.length} ordini diventeranno verificati.`}
+                {giaVerificatiCount > 0 && ` ${giaVerificatiCount} erano già verificati.`}
+                {excludedAnnullatiCount > 0 && ` ${excludedAnnullatiCount} annullati vengono esclusi.`}
               </AlertDialogDescription>
             </AlertDialogHeader>
             <AlertDialogFooter>

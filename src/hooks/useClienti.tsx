@@ -161,6 +161,7 @@ export function useClienteOrdini(clienteId?: string) {
           )
         `)
         .eq("cliente_id", clienteId)
+        .is("deleted_at", null) // il cestino non è storico del cliente
         .order("created_at", { ascending: false });
       if (error) throw error;
       return data;
