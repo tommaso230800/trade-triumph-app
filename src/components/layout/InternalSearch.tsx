@@ -10,7 +10,7 @@ import { Command, CommandInput, CommandList, CommandGroup, CommandItem } from "@
 const pages = [
   ["Home", "/"], ["Ordini", "/ordini"], ["Analytics", "/analytics"], ["Statistiche prodotti", "/statistiche"], ["Pannello dati", "/pannello-dati"],
   ["Provvigioni", "/provvigioni"], ["Clienti", "/clienti"], ["Aziende", "/aziende"], ["Canvass/PFA", "/canvass"],
-  ["Promemoria", "/promemoria"], ["Riordino", "/riordino"], ["Intelligenza", "/intelligenza-commerciale"], ["Prepara Visita", "/prepara-visita"],
+  ["Promemoria", "/promemoria"], ["Conversazioni", "/conversazioni"], ["Riordino", "/riordino"], ["Intelligenza", "/intelligenza-commerciale"], ["Prepara Visita", "/prepara-visita"],
   ["AI Commerciale", "/ai-commerciale"], ["Impostazioni", "/impostazioni"], ["Problematiche", "/impostazioni/problematiche"], ["Diagnostica", "/diagnostica"], ["Centro notifiche", "/notifiche"],
 ];
 // Pagina "File e documenti" rimossa: un documento si apre nella scheda del

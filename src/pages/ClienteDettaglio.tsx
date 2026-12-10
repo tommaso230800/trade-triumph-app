@@ -57,6 +57,9 @@ import { useMemo, useState } from "react";
 import { formatEuro } from "@/lib/format";
 import { PageSkeleton, ListSkeleton } from "@/components/ui/page-skeleton";
 import { ClienteQuickActions } from "@/components/clienti/ClienteQuickActions";
+import { ChatCliente, type DatiCommerciali } from "@/components/clienti/ChatCliente";
+import { ClienteAgendaNote } from "@/components/clienti/ClienteAgendaNote";
+import type { TipoAzione } from "@/lib/chatCliente";
 import { isCounted, orderDate } from "@/lib/metricsEngine";
 import { formatNumber } from "@/lib/format";
 
@@ -82,7 +85,7 @@ const ClienteDettaglio = () => {
   const [expandedPromo, setExpandedPromo] = useState<string | null>(null);
   const navigate = useNavigate();
   const [searchParams, setSearchParams] = useSearchParams();
-  const TAB_IDS = ["panoramica", "ordini", "condizioni", "visite", "documenti"];
+  const TAB_IDS = ["panoramica", "chat", "ordini", "condizioni", "visite", "documenti"];
   const tab = TAB_IDS.includes(searchParams.get("tab") ?? "") ? (searchParams.get("tab") as string) : "panoramica";
   const setTab = (t: string) => {
     const next = new URLSearchParams(searchParams);
@@ -188,11 +191,39 @@ const ClienteDettaglio = () => {
     : null;
   const tabs = [
     { id: "panoramica", label: "Panoramica" },
+    { id: "chat", label: "Chat" },
     { id: "ordini", label: `Ordini${ordini?.length ? ` (${ordini.length})` : ""}` },
     { id: "condizioni", label: "Condizioni" },
     { id: "visite", label: "Visite" },
     { id: "documenti", label: "Documenti" },
   ];
+  // Dati reali per l'assistente della chat: gli stessi numeri mostrati qui sopra.
+  const datiCommerciali: DatiCommerciali = {
+    nome: cliente.nome,
+    citta: cliente.citta,
+    provincia: cliente.provincia,
+    indirizzo: cliente.indirizzo,
+    telefono: cliente.telefono,
+    email: cliente.email,
+    partita_iva: cliente.partita_iva,
+    anno: annoCorrente,
+    fatturatoAnno: ordiniLoading && !clienteYoY ? null : fatturatoTotale,
+    fatturatoAnnoPrecPeriodo: clienteYoY ? clienteYoY.prev.fatturato : null,
+    fatturatoAnnoPrecIntero: fatturatoAnnoPrec && fatturatoAnnoPrec > 0 ? fatturatoAnnoPrec : null,
+    ultimoOrdine: ultimoOrdineRec
+      ? { data: ultimoOrdine, totale: Number(ultimoOrdineRec.totale), azienda: ultimoOrdineRec.aziende?.nome ?? null }
+      : null,
+    ordiniAnno: ordiniLoading ? null : ordiniAnno.length,
+    riordino: reorderData.map((r) => ({ azienda: r.azienda_nome ?? "Azienda", giorni_ritardo: r.giorni_ritardo })),
+  };
+  const apriSalvataggio = (tipo: TipoAzione) => {
+    if (tipo === "promemoria") navigate("/promemoria");
+    else if (tipo === "visita") setTab("visite");
+    else {
+      setTab("panoramica");
+      setTimeout(() => document.getElementById("agenda-cliente")?.scrollIntoView({ block: "start" }), 50);
+    }
+  };
   const dataBreve = (d?: string | null) =>
     d ? format(new Date(d.length === 10 ? `${d}T12:00:00` : d), "d MMM yyyy", { locale: it }) : "—";
 
@@ -418,6 +449,8 @@ const ClienteDettaglio = () => {
               </div>
             </div>
 
+            <ClienteAgendaNote clienteId={cliente.id} onApriChat={() => setTab("chat")} />
+
             {reorderData.length > 0 && (
               <div className="rounded-xl border bg-card shadow-card">
                 <h2 className="flex items-center gap-2 px-4 pt-4 text-base font-semibold sm:px-6 sm:pt-6">
@@ -474,6 +507,10 @@ const ClienteDettaglio = () => {
                 )}
               </div>
             </div>
+          </TabsContent>
+
+          <TabsContent value="chat" className="mt-0">
+            <ChatCliente cliente={cliente} datiCommerciali={datiCommerciali} onApri={apriSalvataggio} />
           </TabsContent>
 
           <TabsContent value="ordini" className="mt-0">

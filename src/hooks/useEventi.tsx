@@ -138,3 +138,25 @@ export function useDeleteEvento() {
     },
   });
 }
+
+/** Prossimi appuntamenti di un cliente (da oggi in poi). */
+export function useEventiCliente(clienteId?: string) {
+  const today = new Date();
+  const todayStr = `${today.getFullYear()}-${String(today.getMonth() + 1).padStart(2, '0')}-${String(today.getDate()).padStart(2, '0')}`;
+  return useQuery({
+    queryKey: ["eventi", "cliente", clienteId, todayStr],
+    enabled: !!clienteId,
+    queryFn: async () => {
+      const { data, error } = await supabase
+        .from("eventi")
+        .select("*")
+        .eq("cliente_id", clienteId!)
+        .gte("data", todayStr)
+        .order("data", { ascending: true })
+        .order("orario_inizio", { ascending: true })
+        .limit(20);
+      if (error) throw error;
+      return data as Evento[];
+    },
+  });
+}
