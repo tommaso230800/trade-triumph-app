@@ -98,8 +98,6 @@ import { format } from "date-fns";
 import { it } from "date-fns/locale";
 import { useAziendaColorMap, aziendaColorValue } from "@/lib/aziendaColor";
 import * as XLSX from "xlsx";
-import jsPDF from "jspdf";
-import autoTable from "jspdf-autotable";
 import { formatEuroInt, formatNumber } from "@/lib/format";
 
 const fmtEur = (v: number) =>
@@ -256,32 +254,18 @@ const Provvigioni = () => {
     XLSX.writeFile(wb, `provvigioni${suffix}_${format(new Date(), "yyyyMMdd")}.xlsx`);
   };
 
-  const exportPDF = () => {
-    const doc = new jsPDF({ orientation: "landscape" });
-    doc.setFontSize(14);
-    doc.text("Report Provvigioni", 14, 15);
-    doc.setFontSize(9);
-    doc.text(`Generato: ${format(new Date(), "dd/MM/yyyy HH:mm")}`, 14, 22);
-    autoTable(doc, {
-      startY: 28,
-      head: [["Data", "N°", "Azienda", "Cliente", "Imponibile", "%", "Maturata", "Pagata", "Stato", "Trim. pag."]],
-      body: filteredTableRows.map((r) => [
-        format(new Date(r.data), "dd/MM/yy"),
-        r.numero,
-        r.aziendaNome,
-        r.clienteNome,
-        fmtEur(r.imponibile),
-        `${r.percentualeProvv}%`,
-        fmtEur(r.provvigioneMaturata),
-        fmtEur(r.provvigionePagata),
-        STATO_CONFIG[r.statoProvvigione]?.label || r.statoProvvigione,
-        r.trimestrePagamento ? `Q${r.trimestrePagamento} ${r.annoPagamento ?? ""}`.trim() : "—",
-      ]),
-      styles: { fontSize: 8 },
-      headStyles: { fillColor: [30, 30, 60] },
-    });
-    const suffix = trimestreFilter !== 0 ? `_Q${trimestreFilter}` : "";
-    doc.save(`provvigioni${suffix}_${format(new Date(), "yyyyMMdd")}.pdf`);
+  const exportPDF = async () => {
+    // jsPDF caricato solo qui (import dinamico): la pagina non lo scarica finché non si esporta.
+    const { exportProvvigioniToPDF, periodoProvvigioniLabel } = await import("@/lib/exportProvvigioniPdf");
+    const filtri = [
+      aziendaId !== "tutte" ? aziende?.find((a) => a.id === aziendaId)?.nome : null,
+      clienteId !== "tutti" ? clienti?.find((c) => c.id === clienteId)?.nome : null,
+      subjectFilter !== "all" ? (subjectFilter === "unassigned" ? "Intestatario da assegnare" : fiscal.subjects.data?.find((x) => x.id === subjectFilter)?.name) : null,
+      statoFilter !== "tutte" ? `Stato: ${STATO_CONFIG[statoFilter]?.label ?? statoFilter}` : null,
+      trimestreFilter !== 0 ? `Pagamento Q${trimestreFilter}` : null,
+      search.trim() ? `Ricerca "${search.trim()}"` : null,
+    ].filter((x): x is string => !!x);
+    exportProvvigioniToPDF(filteredTableRows, { periodo: periodoProvvigioniLabel(periodo), filtri, trimestre: trimestreFilter || undefined });
   };
 
   const openPayDialog = (row: ProvvigioneRow, initialStato?: StatoProvvigione) => {

@@ -1,6 +1,6 @@
-import jsPDF from "jspdf";
 import { csvCell } from "@/lib/csvSafe";
-import { formatEuro, formatNumber } from "@/lib/format";
+import { formatEuro, formatNumber, formatPercent } from "@/lib/format";
+import { nomeFile, nota, nuovoReport, riepilogo, salva, sezione, tabella, type Report, type Tono } from "@/lib/pdfReport";
 
 const fmtEUR = (n: number) => formatEuro(n || 0);
 const fmtPct = (n: number) => `${formatNumber(n || 0, 1)}%`;
@@ -103,178 +103,68 @@ export function exportKPIToCSV(d: KPIExportData) {
   URL.revokeObjectURL(url);
 }
 
+/** Report "Analisi" (senza scaricarlo): usato dall'esportazione e dai test. */
+export function reportKPI(d: KPIExportData): Report {
+  const tono = (n: number): Tono => (n > 0 ? "positivo" : n < 0 ? "negativo" : "neutro");
+  const pctSegno = (n: number) => formatPercent(n || 0, 1, { signed: true });
+  const r = nuovoReport({ titolo: "Analisi vendite", sottotitolo: `Periodo: ${d.periodoLabel}` });
+
+  riepilogo(r, [
+    { etichetta: "Fatturato", valore: fmtEUR(d.fatturatoTotale), nota: d.yoyPrevFatturato ? `anno prec. ${fmtEUR(d.yoyPrevFatturato)}` : undefined },
+    { etichetta: "Vs anno precedente", valore: d.yoyPrevFatturato ? pctSegno(d.yoy) : "N/D", tono: d.yoyPrevFatturato ? tono(d.yoy) : "neutro",
+      nota: d.yoyPrevFatturato ? `${d.fatturatoTotale - d.yoyPrevFatturato >= 0 ? "+" : ""}${fmtEUR(d.fatturatoTotale - d.yoyPrevFatturato)}` : undefined },
+    { etichetta: "Ordini", valore: fmtNum(d.ordiniTotali) },
+    { etichetta: "Ordine medio", valore: fmtEUR(d.scontrinoMedio) },
+  ]);
+  riepilogo(r, [
+    { etichetta: "Vs periodo precedente", valore: pctSegno(d.trendPercentage), tono: tono(d.trendPercentage) },
+    { etichetta: "Mese su mese", valore: pctSegno(d.mom), tono: tono(d.mom) },
+    { etichetta: "Cartoni", valore: fmtNum(d.cartoniTotali) },
+    { etichetta: "Pezzi", valore: fmtNum(d.pezziTotali) },
+  ], { protagonista: false });
+
+  sezione(r, "Margine e sconti");
+  tabella(r, {
+    colonne: [{ titolo: "Voce" }, { titolo: "Valore", numero: true, larghezza: 45 }],
+    righe: [
+      ["Costo di acquisto", fmtEUR(d.costoAcquistoTotale)],
+      ["Utile lordo", fmtEUR(d.utileLordo)],
+      ["Margine", fmtPct(d.marginePercentuale)],
+      ["Sconto a cascata medio", fmtPct(d.scontoCascataMedio)],
+      ["Sconto globale medio", fmtPct(d.scontoMedio)],
+    ],
+    toni: [[null, null], [null, d.utileLordo < 0 ? "negativo" : null], [null, d.marginePercentuale < 0 ? "negativo" : null], [null, null], [null, null]],
+  });
+
+  const quota = (n: number) => (d.fatturatoTotale > 0 ? fmtPct((n / d.fatturatoTotale) * 100) : "N/D");
+  const clienti = d.clientiKPI.slice(0, 15);
+  sezione(r, "Clienti principali", `primi ${clienti.length} di ${fmtNum(d.clientiKPI.length)}`);
+  tabella(r, {
+    colonne: [{ titolo: "Cliente" }, { titolo: "Azienda", larghezza: 40, secondaria: true }, { titolo: "Ordini", numero: true, larghezza: 16 },
+      { titolo: "Fatturato", numero: true, larghezza: 28 }, { titolo: "Quota", numero: true, larghezza: 16 }, { titolo: "Fatt. 2025", numero: true, larghezza: 28 }],
+    righe: clienti.map((c) => [c.nome, c.azienda || "", fmtNum(c.ordini_count), fmtEUR(c.fatturato), quota(c.fatturato), c.fatturato_2025 == null ? "N/D" : fmtEUR(c.fatturato_2025)]),
+    vuoto: "Nessun cliente nel periodo.",
+  });
+
+  const aziende = d.aziendeKPI.slice(0, 15);
+  sezione(r, "Aziende", `primi ${aziende.length} di ${fmtNum(d.aziendeKPI.length)}`);
+  tabella(r, {
+    colonne: [{ titolo: "Azienda" }, { titolo: "Ordini", numero: true, larghezza: 18 }, { titolo: "Fatturato", numero: true, larghezza: 30 }, { titolo: "Quota", numero: true, larghezza: 18 }],
+    righe: aziende.map((a) => [a.nome, fmtNum(a.ordini_count), fmtEUR(a.fatturato_totale), quota(a.fatturato_totale)]),
+    vuoto: "Nessuna azienda nel periodo.",
+  });
+
+  const prodotti = d.prodottiKPI.slice(0, 20);
+  sezione(r, "Prodotti più venduti", `primi ${prodotti.length} di ${fmtNum(d.prodottiKPI.length)}`);
+  tabella(r, {
+    colonne: [{ titolo: "Prodotto" }, { titolo: "Azienda", larghezza: 40, secondaria: true }, { titolo: "Pezzi", numero: true, larghezza: 20 }, { titolo: "Fatturato", numero: true, larghezza: 30 }],
+    righe: prodotti.map((p) => [p.nome, p.azienda_nome, fmtNum(p.quantita_venduta), fmtEUR(p.fatturato_totale)]),
+    vuoto: "Nessun prodotto venduto nel periodo.",
+  });
+  nota(r, "Stessi dati e filtri della pagina Analisi. Quota = fatturato sul totale del periodo. Fatt. 2025 = fatturato 2025 registrato sul cliente.");
+  return r;
+}
+
 export function exportKPIToPDF(d: KPIExportData) {
-  const pdf = new jsPDF({ unit: "mm", format: "a4" });
-  const pageW = pdf.internal.pageSize.getWidth();
-  const pageH = pdf.internal.pageSize.getHeight();
-  const margin = 14;
-  let y = margin;
-
-  const ensureSpace = (h: number) => {
-    if (y + h > pageH - margin) {
-      pdf.addPage();
-      y = margin;
-    }
-  };
-
-  pdf.setFont("helvetica", "bold");
-  pdf.setFontSize(16);
-  pdf.text("Report KPI", margin, y);
-  y += 6;
-  pdf.setFont("helvetica", "normal");
-  pdf.setFontSize(10);
-  pdf.setTextColor(100, 100, 100);
-  pdf.text(`Periodo: ${d.periodoLabel}`, margin, y);
-  pdf.text(`Generato: ${new Date().toLocaleString("it-IT")}`, pageW - margin, y, { align: "right" });
-  pdf.setTextColor(0, 0, 0);
-  y += 8;
-
-  // Riepilogo
-  const summaryRows: [string, string][] = [
-    ["Fatturato Totale", fmtEUR(d.fatturatoTotale)],
-    ["Ordini", fmtNum(d.ordiniTotali)],
-    ["Cartoni", fmtNum(d.cartoniTotali)],
-    ["Pezzi", fmtNum(d.pezziTotali)],
-    ["Scontrino Medio", fmtEUR(d.scontrinoMedio)],
-    ["Trend periodo precedente", fmtPct(d.trendPercentage)],
-  ];
-
-  pdf.setFont("helvetica", "bold");
-  pdf.setFontSize(12);
-  pdf.text("Riepilogo", margin, y);
-  y += 5;
-  pdf.setFontSize(10);
-  pdf.setFont("helvetica", "normal");
-  const colW = (pageW - margin * 2) / 2;
-  summaryRows.forEach((r, i) => {
-    const col = i % 2;
-    const row = Math.floor(i / 2);
-    const x = margin + col * colW;
-    const ry = y + row * 6;
-    pdf.setTextColor(110, 110, 110);
-    pdf.text(r[0], x, ry);
-    pdf.setTextColor(0, 0, 0);
-    pdf.setFont("helvetica", "bold");
-    pdf.text(r[1], x + colW - 2, ry, { align: "right" });
-    pdf.setFont("helvetica", "normal");
-  });
-  y += Math.ceil(summaryRows.length / 2) * 6 + 4;
-
-  // Confronti MoM / YoY
-  ensureSpace(30);
-  pdf.setFont("helvetica", "bold");
-  pdf.setFontSize(12);
-  pdf.text("Confronti temporali", margin, y);
-  y += 5;
-  pdf.setFontSize(10);
-  pdf.setFont("helvetica", "normal");
-  const compRows: [string, string][] = [
-    ["MoM (mese vs precedente)", fmtPct(d.mom)],
-    ["YoY (vs stesso periodo a/p)", fmtPct(d.yoy)],
-    ["Fatturato anno precedente", fmtEUR(d.yoyPrevFatturato)],
-    ["Variazione vs anno prec.", fmtEUR(d.fatturatoTotale - d.yoyPrevFatturato)],
-  ];
-  compRows.forEach((r, i) => {
-    const col = i % 2;
-    const row = Math.floor(i / 2);
-    const x = margin + col * colW;
-    const ry = y + row * 6;
-    pdf.setTextColor(110, 110, 110);
-    pdf.text(r[0], x, ry);
-    pdf.setTextColor(0, 0, 0);
-    pdf.setFont("helvetica", "bold");
-    pdf.text(r[1], x + colW - 2, ry, { align: "right" });
-    pdf.setFont("helvetica", "normal");
-  });
-  y += Math.ceil(compRows.length / 2) * 6 + 4;
-
-  // Margine
-  ensureSpace(30);
-  pdf.setFont("helvetica", "bold");
-  pdf.setFontSize(12);
-  pdf.text("Margine reale", margin, y);
-  y += 5;
-  pdf.setFontSize(10);
-  pdf.setFont("helvetica", "normal");
-  const margRows: [string, string][] = [
-    ["Costo acquisto totale", fmtEUR(d.costoAcquistoTotale)],
-    ["Utile lordo", fmtEUR(d.utileLordo)],
-    ["Margine %", fmtPct(d.marginePercentuale)],
-    ["Sconto cascata medio", fmtPct(d.scontoCascataMedio)],
-    ["Sconto globale medio", fmtPct(d.scontoMedio)],
-  ];
-  margRows.forEach((r, i) => {
-    const col = i % 2;
-    const row = Math.floor(i / 2);
-    const x = margin + col * colW;
-    const ry = y + row * 6;
-    pdf.setTextColor(110, 110, 110);
-    pdf.text(r[0], x, ry);
-    pdf.setTextColor(0, 0, 0);
-    pdf.setFont("helvetica", "bold");
-    pdf.text(r[1], x + colW - 2, ry, { align: "right" });
-    pdf.setFont("helvetica", "normal");
-  });
-  y += Math.ceil(margRows.length / 2) * 6 + 6;
-
-  // Tabella semplice
-  const drawTable = (title: string, headers: string[], rows: (string | number)[][], colWidths: number[]) => {
-    ensureSpace(20);
-    pdf.setFont("helvetica", "bold");
-    pdf.setFontSize(12);
-    pdf.text(title, margin, y);
-    y += 5;
-    pdf.setFontSize(9);
-    // header
-    pdf.setFillColor(240, 240, 240);
-    pdf.rect(margin, y, pageW - margin * 2, 6, "F");
-    let x = margin + 1;
-    headers.forEach((h, i) => {
-      pdf.text(h, x, y + 4);
-      x += colWidths[i];
-    });
-    y += 6;
-    pdf.setFont("helvetica", "normal");
-    rows.forEach((r) => {
-      ensureSpace(5);
-      let rx = margin + 1;
-      r.forEach((cell, i) => {
-        const txt = String(cell);
-        const max = colWidths[i] - 2;
-        const truncated = pdf.getTextWidth(txt) > max ? txt.substring(0, Math.floor(max / 1.5)) + "…" : txt;
-        pdf.text(truncated, rx, y + 4);
-        rx += colWidths[i];
-      });
-      y += 5;
-    });
-    y += 4;
-  };
-
-  drawTable(
-    "Top 15 Clienti",
-    ["Cliente", "Ordini", "Fatturato", "vs 2025"],
-    d.clientiKPI.slice(0, 15).map((c) => [
-      c.nome,
-      String(c.ordini_count),
-      fmtEUR(c.fatturato),
-      fmtEUR(c.fatturato_2025 || 0),
-    ]),
-    [80, 20, 40, 40]
-  );
-
-  drawTable(
-    "Top Aziende",
-    ["Azienda", "Ordini", "Fatturato"],
-    d.aziendeKPI.slice(0, 15).map((a) => [a.nome, a.ordini_count, fmtEUR(a.fatturato_totale)]),
-    [110, 30, 40]
-  );
-
-  drawTable(
-    "Top 20 Prodotti",
-    ["Prodotto", "Azienda", "Pezzi", "Fatturato"],
-    d.prodottiKPI.slice(0, 20).map((p) => [p.nome, p.azienda_nome, fmtNum(p.quantita_venduta), fmtEUR(p.fatturato_totale)]),
-    [70, 50, 25, 35]
-  );
-
-  pdf.save(`kpi_${new Date().toISOString().slice(0, 10)}.pdf`);
+  salva(reportKPI(d), nomeFile(`Analisi_${d.periodoLabel}`));
 }
