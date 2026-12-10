@@ -12,6 +12,7 @@ import { Switch } from "@/components/ui/switch";
 import { SearchableSelect } from "@/components/ui/searchable-select";
 import { ListSkeleton } from "@/components/ui/page-skeleton";
 import { PushActivationHint } from "@/components/notifiche/PushActivationHint";
+import { ProssimiAppuntamenti } from "@/components/clienti/ProssimiAppuntamenti";
 import {
   Dialog,
   DialogContent,
@@ -269,6 +270,8 @@ export default function PromemoriaPage() {
         </header>
 
         <PushActivationHint motivo="Senza notifiche i promemoria si vedono solo aprendo l’app." />
+
+        <ProssimiAppuntamenti />
 
         {isLoading ? (
           <ListSkeleton rows={5} />

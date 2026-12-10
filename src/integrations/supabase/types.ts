@@ -908,6 +908,48 @@ export type Database = {
           },
         ]
       }
+      chat_cliente_messaggi: {
+        Row: {
+          azioni: Json
+          cliente_id: string
+          created_at: string
+          id: string
+          ruolo: string
+          testo: string
+          updated_at: string
+          user_id: string
+        }
+        ComputedFields: never
+        Insert: {
+          azioni?: Json
+          cliente_id: string
+          created_at?: string
+          id?: string
+          ruolo: string
+          testo: string
+          updated_at?: string
+          user_id: string
+        }
+        Update: {
+          azioni?: Json
+          cliente_id?: string
+          created_at?: string
+          id?: string
+          ruolo?: string
+          testo?: string
+          updated_at?: string
+          user_id?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "chat_cliente_messaggi_cliente_id_fkey"
+            columns: ["cliente_id"]
+            isOneToOne: false
+            referencedRelation: "clienti"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       client_notes: {
         Row: {
           category: string

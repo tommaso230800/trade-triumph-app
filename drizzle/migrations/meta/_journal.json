@@ -372,6 +372,13 @@
       "when": 1796769847271,
       "tag": "0052_applica_fatturato_unico_stralcio_corretto",
       "breakpoints": true
+    },
+    {
+      "idx": 53,
+      "version": "7",
+      "when": 1796769847272,
+      "tag": "0053_chat_cliente",
+      "breakpoints": true
     }
   ]
 }

@@ -39,6 +39,7 @@ function RouteErrorBoundary({ children }: { children: React.ReactNode }) {
 
 const RiordinoForecast = lazy(() => import("./pages/RiordinoForecast"));
 const Promemoria = lazy(() => import("./pages/Promemoria"));
+const Conversazioni = lazy(() => import("./pages/Conversazioni"));
 const IntelligenzaCommerciale = lazy(() => import("./pages/IntelligenzaCommerciale"));
 const Diagnostica = lazy(() => import("./pages/Diagnostica"));
 const CentroNotifiche = lazy(() => import("./pages/CentroNotifiche"));
@@ -62,7 +63,7 @@ const App = () => (
       // con un altro account sullo stesso telefono non devono essere leggibili.
       dehydrateOptions: {
         shouldDehydrateQuery: (q) =>
-          defaultShouldDehydrateQuery(q) && !["promemoria", "notifiche", "posta_lavoro"].includes(String(q.queryKey[0])),
+          defaultShouldDehydrateQuery(q) && !["promemoria", "notifiche", "posta_lavoro", "chat_cliente"].includes(String(q.queryKey[0])),
       },
     }}
   >
@@ -103,6 +104,7 @@ const App = () => (
                 <Route path="/ai-commerciale" element={<AssistenteAICommerciale />} />
                 <Route path="/riordino" element={<RiordinoForecast />} />
                 <Route path="/promemoria" element={<Promemoria />} />
+                <Route path="/conversazioni" element={<Conversazioni />} />
                 <Route path="/posta" element={<Navigate to="/impostazioni/agente-email" replace />} />
                 <Route path="/intelligenza-commerciale" element={<IntelligenzaCommerciale />} />
                 <Route path="/impostazioni" element={<Impostazioni />} />

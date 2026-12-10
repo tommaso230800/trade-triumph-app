@@ -22,6 +22,7 @@ import {
   Bell,
   Stethoscope,
   Mail,
+  MessagesSquare,
 } from "lucide-react";
 
 import { cn } from "@/lib/utils";
@@ -63,6 +64,7 @@ const baseNavigation: NavItem[] = [
   { name: "Provvigioni", href: "/provvigioni", icon: Wallet },
   { name: "Canvass/PFA", short: "Canvass", href: "/canvass", icon: Tag },
   { name: "Promemoria", href: "/promemoria", icon: BellRing },
+  { name: "Conversazioni", short: "Chat", href: "/conversazioni", icon: MessagesSquare },
   { name: "Riordino", href: "/riordino", icon: Repeat },
   { name: "Intelligenza", short: "Intelligenza", href: "/intelligenza-commerciale", icon: Gauge },
   { name: "Aziende", href: "/aziende", icon: Building2 },
