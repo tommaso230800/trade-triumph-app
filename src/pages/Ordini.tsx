@@ -427,7 +427,11 @@ const Ordini = () => {
     [ordiniFiltrati, selectedIds]
   );
   const excludedAnnullatiCount = selectedOrdini.filter((o) => o.status === "annullato").length;
-  const idsDaVerificare = selectedOrdini.filter((o) => o.status !== "annullato").map((o) => o.id);
+  // Già verificati: non serve riscriverli (meno lavoro e nessun falso "non aggiornato").
+  const giaVerificatiCount = selectedOrdini.filter((o) => o.status !== "annullato" && o.verificato_conferma).length;
+  const idsDaVerificare = selectedOrdini
+    .filter((o) => o.status !== "annullato" && !o.verificato_conferma)
+    .map((o) => o.id);
 
   const toggleSelect = (id: string) => {
     setSelectedIds((prev) => {
@@ -452,17 +456,26 @@ const Ordini = () => {
 
   const executeVerify = async () => {
     setConfirmAction(null);
-    const result = await bulkSetVerificato.mutateAsync(idsDaVerificare);
+    let result;
+    try {
+      result = await bulkSetVerificato.mutateAsync(idsDaVerificare);
+    } catch {
+      return; // messaggio già mostrato; la selezione resta per riprovare
+    }
+    const extra =
+      (giaVerificatiCount > 0 ? ` · ${giaVerificatiCount} erano già verificati` : "") +
+      (excludedAnnullatiCount > 0 ? ` · ${excludedAnnullatiCount} annullati esclusi` : "");
     if (result.failedIds.length > 0) {
       toast.error(
-        `${result.updatedCount} ordini segnati come verificati, ma ${result.failedIds.length} non sono stati aggiornati (permessi insufficienti o ordine non più presente).`
+        `${result.updatedCount} ordini verificati, ${result.failedIds.length} non aggiornati` +
+          (result.errore ? " (interruzione: riprova sugli ordini rimasti selezionati)" : " (permessi o ordine non più presente)") +
+          extra
       );
-    } else {
-      toast.success(
-        `${result.updatedCount} ordini segnati come verificati` +
-          (excludedAnnullatiCount > 0 ? ` · ${excludedAnnullatiCount} annullati esclusi` : "")
-      );
+      // Restano selezionati solo quelli da rifare.
+      setSelectedIds(new Set(result.failedIds));
+      return;
     }
+    toast.success(`${result.updatedCount} ordini segnati come verificati` + extra);
     exitSelectionMode();
   };
 
@@ -803,9 +816,9 @@ const Ordini = () => {
             <AlertDialogHeader>
               <AlertDialogTitle>Segnare {idsDaVerificare.length} ordini come verificati?</AlertDialogTitle>
               <AlertDialogDescription>
-                {excludedAnnullatiCount > 0
-                  ? `${idsDaVerificare.length} ordini diventeranno verificati. ${excludedAnnullatiCount} ordini annullati tra quelli selezionati vengono esclusi automaticamente.`
-                  : `${idsDaVerificare.length} ordini selezionati diventeranno verificati.`}
+                {`${idsDaVerificare.length} ordini diventeranno verificati.`}
+                {giaVerificatiCount > 0 && ` ${giaVerificatiCount} erano già verificati.`}
+                {excludedAnnullatiCount > 0 && ` ${excludedAnnullatiCount} annullati vengono esclusi.`}
               </AlertDialogDescription>
             </AlertDialogHeader>
             <AlertDialogFooter>
