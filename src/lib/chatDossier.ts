@@ -69,6 +69,22 @@ export interface DossierInput {
   scadenze?: { numero: string | null; azienda: string | null; data_fattura: string | null; data_scadenza: string | null; importo: number | string | null; stato: string | null }[] | null;
   prezzi?: { prodotto: string; azienda: string | null; prezzo: number | string; dal: string | null }[] | null;
   contratti?: { azienda: string | null; anno: number; premio: number | string | null; soglia: number | string | null; note: string | null }[] | null;
+  /** Prodotti della concorrenza registrati sul cliente (Visite → Concorrenza). */
+  concorrenza?: {
+    nome: string;
+    marca: string | null;
+    formato: string | null;
+    prezzo: number | string | null;
+    condizioni: string | null;
+    fornitore: string | null;
+    stato: string | null;
+    nostro: string | null;
+    nostro_prezzo: number | string | null;
+    note: string | null;
+    aggiornato: string | null;
+  }[] | null;
+  /** Promo e omaggi già concessi al cliente. */
+  promoConcesse?: { data: string | null; tipo: string | null; descrizione: string | null; prodotto: string | null; valore: number | string | null; costo: number | string | null; contropartita: string | null }[] | null;
   promemoria?: { titolo: string; data: string; fatto: boolean }[];
   appuntamenti?: { titolo: string; data: string; ora: string | null }[];
   note?: { testo: string; categoria: string }[];
@@ -97,6 +113,14 @@ export function nomeConFormato(nome: string, formato?: string | null): string {
 }
 
 const nomeProdotto = (r: RigaDossier) => nomeConFormato(r.prodotti?.nome ?? "Prodotto senza nome", r.prodotti?.formato);
+
+const STATO_CONCORRENZA: Record<string, string> = {
+  da_attaccare: "da attaccare",
+  da_monitorare: "da monitorare",
+  difficile: "difficile",
+  sostituito: "sostituito con il nostro",
+  perso: "perso",
+};
 
 const STATO: Record<string, string> = {
   in_attesa: "in attesa",
@@ -285,6 +309,41 @@ export function dossierCliente(input: DossierInput): string {
     s.push("", "== CONTRATTI / PREMI");
     for (const k of input.contratti) {
       s.push(`${k.anno} · ${nd(k.azienda)}: premio ${k.premio != null ? `${String(k.premio).replace(".", ",")}%` : "N/D"} oltre ${k.soglia != null ? euro(num(k.soglia)) : "N/D"}${k.note ? ` · ${k.note}` : ""}`);
+    }
+  }
+
+  if (input.concorrenza) {
+    s.push("", "== CONCORRENZA (prodotti di altri fornitori che il cliente compra)");
+    if (!input.concorrenza.length) s.push("Nessuna scheda concorrenza.");
+    for (const c of input.concorrenza.slice(0, 40)) {
+      const parti = [
+        [c.marca, c.nome, c.formato].filter(Boolean).join(" "),
+        num(c.prezzo) > 0 ? `paga ${formatEuro(num(c.prezzo))}/pz` : "prezzo N/D",
+        c.condizioni ? `condizioni: ${c.condizioni}` : null,
+        c.fornitore ? `fornitore: ${c.fornitore}` : null,
+        c.stato ? `stato: ${STATO_CONCORRENZA[c.stato] ?? c.stato}` : null,
+        c.nostro ? `nostra alternativa: ${c.nostro}${num(c.nostro_prezzo) > 0 ? ` a ${formatEuro(num(c.nostro_prezzo))}` : ""}` : null,
+        c.note ? `note: ${c.note}` : null,
+        c.aggiornato ? `aggiornato ${c.aggiornato.slice(0, 10)}` : null,
+      ];
+      s.push(parti.filter(Boolean).join(" · "));
+    }
+  }
+
+  if (input.promoConcesse?.length) {
+    s.push("", "== PROMO E OMAGGI GIÀ CONCESSI");
+    for (const p of input.promoConcesse.slice(0, 30)) {
+      s.push(
+        [
+          nd(p.data),
+          p.tipo,
+          p.prodotto,
+          p.descrizione,
+          num(p.valore) > 0 ? `valore ${String(p.valore).replace(".", ",")}` : null,
+          num(p.costo) > 0 ? `costo ${formatEuro(num(p.costo))}` : null,
+          p.contropartita ? `contropartita: ${p.contropartita}` : null,
+        ].filter(Boolean).join(" · "),
+      );
     }
   }
 

@@ -8,7 +8,7 @@ import { ListSkeleton } from "@/components/ui/page-skeleton";
 import { ChatCliente } from "@/components/clienti/ChatCliente";
 import { useUltimiMessaggi } from "@/hooks/useChatCliente";
 import { useClienti } from "@/hooks/useClienti";
-import { conversazioni, ETICHETTA_TIPO, oggiLocale, type TipoAzione } from "@/lib/chatCliente";
+import { conversazioni, ETICHETTA_TIPO, oggiLocale, testoSemplice, type TipoAzione } from "@/lib/chatCliente";
 import { erroreTabellaChat } from "@/lib/chatDossier";
 import { cn } from "@/lib/utils";
 
@@ -101,7 +101,7 @@ export default function Conversazioni() {
   const apriSalvataggio = (tipo: TipoAzione) => {
     if (!clienteId) return;
     if (tipo === "promemoria") navigate("/promemoria");
-    else if (tipo === "visita") navigate(`/clienti/${clienteId}?tab=visite`);
+    else if (tipo === "visita" || tipo === "concorrenza") navigate(`/clienti/${clienteId}?tab=visite`);
     else navigate(`/clienti/${clienteId}`);
   };
 
@@ -112,8 +112,8 @@ export default function Conversazioni() {
       c.ruolo === "utente"
         ? `Tu: ${c.testo}`
         : salvati.length
-          ? `Salvato: ${[...new Set(salvati.map((a) => ETICHETTA_TIPO[a.tipo].toLowerCase()))].join(", ")} · ${c.testo}`
-          : c.testo;
+          ? `Salvato: ${[...new Set(salvati.map((a) => ETICHETTA_TIPO[a.tipo].toLowerCase()))].join(", ")} · ${testoSemplice(c.testo)}`
+          : testoSemplice(c.testo);
     const attivo = c.cliente_id === clienteId;
     return (
       <li>

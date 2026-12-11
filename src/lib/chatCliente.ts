@@ -3,7 +3,8 @@
  *
  * La funzione server `chat-cliente` risponde e propone azioni; qui le si
  * controlla (date, orari, recapiti) prima di salvarle nelle tabelle che
- * esistono già: ai_promemoria, eventi, client_notes, client_visits.
+ * esistono già: ai_promemoria, eventi, client_notes, client_visits,
+ * competitor_products (prodotti della concorrenza, scheda Visite → Concorrenza).
  * Gli aggiornamenti dell'anagrafica non si salvano mai da soli: restano
  * "da confermare" finché l'agente non tocca Conferma.
  *
@@ -13,7 +14,7 @@
 import { formatEuro } from "./format";
 import { risolviOrdine, type OrdineChat, type ProdottoCatalogo } from "./chatDossier";
 
-export type TipoAzione = "promemoria" | "appuntamento" | "nota" | "visita" | "aggiorna_cliente" | "ordine";
+export type TipoAzione = "promemoria" | "appuntamento" | "nota" | "visita" | "aggiorna_cliente" | "ordine" | "concorrenza";
 export type CategoriaNota = "payment" | "objections" | "preferences" | "general";
 export type EsitoVisita = "ordine_fatto" | "preventivo" | "problematiche" | "da_ricontattare" | "visita_conoscitiva" | "altro";
 export type CampoCliente = "telefono" | "email" | "pec" | "indirizzo" | "cap" | "citta" | "provincia" | "partita_iva" | "codice_sdi";
@@ -36,7 +37,29 @@ export interface AzioneAI {
   /** Solo ordini: azienda e righe dette a parole (prodotto, cartoni, pezzi). */
   azienda?: unknown;
   righe?: unknown;
+  /** Solo concorrenza: prodotto, marca, formato, prezzo €/pz, fornitore, nostra alternativa. */
+  nome?: unknown;
+  marca?: unknown;
+  formato?: unknown;
+  prezzo?: unknown;
+  fornitore?: unknown;
+  prodotto_id?: unknown;
 }
+
+/** Prodotto della concorrenza detto dall'agente (tabella competitor_products). */
+export type ConcorrenzaChat = {
+  tipo: "concorrenza";
+  nome: string;
+  marca: string | null;
+  formato: string | null;
+  prezzo: number | null;
+  fornitore: string | null;
+  note: string | null;
+  /** Nostra alternativa trovata dall'assistente nel catalogo (controllata prima di salvare). */
+  nostro_prodotto_id: string | null;
+  /** Valori della scheda già esistente che è stata aggiornata: servono ad Annulla. */
+  precedente?: Record<string, unknown> | null;
+};
 
 export type AzioneValida =
   | { tipo: "promemoria"; titolo: string; descrizione: string | null; data: string; ora: string | null; priorita: "alta" | "media" | "bassa" }
@@ -44,7 +67,8 @@ export type AzioneValida =
   | { tipo: "nota"; testo: string; categoria: CategoriaNota }
   | { tipo: "visita"; data: string; titolo: string | null; esito: EsitoVisita | null; note: string | null; azioni_future: string | null }
   | { tipo: "aggiorna_cliente"; campo: CampoCliente; valore: string; precedente: string | null }
-  | OrdineChat;
+  | OrdineChat
+  | ConcorrenzaChat;
 
 export type StatoAzione = "salvato" | "annullato" | "da_confermare" | "confermato" | "scartato" | "errore";
 
@@ -66,6 +90,7 @@ export const ETICHETTA_TIPO: Record<TipoAzione, string> = {
   visita: "Visita",
   aggiorna_cliente: "Anagrafica",
   ordine: "Ordine",
+  concorrenza: "Concorrenza",
 };
 
 export const ETICHETTA_CATEGORIA: Record<CategoriaNota, string> = {
@@ -96,7 +121,7 @@ export const ETICHETTA_CAMPO: Record<CampoCliente, string> = {
   codice_sdi: "Codice SDI",
 };
 
-const TIPI: TipoAzione[] = ["promemoria", "appuntamento", "nota", "visita", "aggiorna_cliente", "ordine"];
+const TIPI: TipoAzione[] = ["promemoria", "appuntamento", "nota", "visita", "aggiorna_cliente", "ordine", "concorrenza"];
 const CATEGORIE: CategoriaNota[] = ["payment", "objections", "preferences", "general"];
 const ESITI = Object.keys(ETICHETTA_ESITO) as EsitoVisita[];
 const CAMPI = Object.keys(ETICHETTA_CAMPO) as CampoCliente[];
@@ -106,6 +131,14 @@ const testo = (v: unknown, max = 500): string | null => {
   const t = v.replace(/\s+/g, " ").trim();
   return t ? t.slice(0, max) : null;
 };
+
+const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+
+/** Prezzo a pezzo detto dall'agente ("1,70", 1.7, "1,70 €"): positivo e plausibile, altrimenti null. */
+export function prezzoValido(v: unknown): number | null {
+  const n = typeof v === "number" ? v : typeof v === "string" ? Number(v.replace(/[€\s]/g, "").replace(",", ".")) : NaN;
+  return Number.isFinite(n) && n > 0 && n < 100_000 ? Math.round(n * 10000) / 10000 : null;
+}
 
 /** "YYYY-MM-DD" di una data reale del calendario, altrimenti null. */
 export function dataValida(v: unknown): string | null {
@@ -214,6 +247,25 @@ export function normalizzaAzione(
     return { ok: true, azione: esito.ordine };
   }
 
+  if (tipo === "concorrenza") {
+    const marca = testo(raw.marca, 120);
+    const nome = testo(raw.nome, 160) ?? testo(raw.titolo, 160) ?? marca;
+    if (!nome) return { ok: false, tipo, motivo: "Manca il prodotto della concorrenza" };
+    return {
+      ok: true,
+      azione: {
+        tipo,
+        nome,
+        marca: marca && marca !== nome ? marca : null,
+        formato: testo(raw.formato, 60),
+        prezzo: prezzoValido(raw.prezzo),
+        fornitore: testo(raw.fornitore, 160),
+        note: testo(raw.testo, 1000),
+        nostro_prodotto_id: typeof raw.prodotto_id === "string" && UUID.test(raw.prodotto_id.trim()) ? raw.prodotto_id.trim().toLowerCase() : null,
+      },
+    };
+  }
+
   if (tipo === "promemoria") {
     const titolo = testo(raw.titolo, 120) ?? testo(raw.testo, 120);
     if (!titolo) return { ok: false, tipo, motivo: "Manca cosa ricordare" };
@@ -305,6 +357,35 @@ export function normalizzaAzioni(raw: unknown, oggi: string, cliente: ClienteAna
   return out;
 }
 
+export type RigaConcorrenza = {
+  cliente_id: string;
+  nome: string;
+  marca: string | null;
+  formato: string | null;
+  prezzo_acquisto?: number;
+  agente_concorrente?: string | null;
+  note?: string | null;
+  nostro_prodotto_id?: string | null;
+  stato?: string;
+  priorita?: string;
+};
+
+/** Riga per competitor_products: solo i campi detti (un prezzo non detto resta com'era o a 0 = non indicato). */
+export function rigaConcorrenza(a: ConcorrenzaChat, clienteId: string): RigaConcorrenza {
+  const r: RigaConcorrenza = { cliente_id: clienteId, nome: a.nome, marca: a.marca, formato: a.formato, stato: "da_attaccare", priorita: "media" };
+  if (a.prezzo != null) r.prezzo_acquisto = a.prezzo;
+  if (a.fornitore) r.agente_concorrente = a.fornitore;
+  if (a.note) r.note = a.note;
+  if (a.nostro_prodotto_id) r.nostro_prodotto_id = a.nostro_prodotto_id;
+  return r;
+}
+
+/** Stessa scheda concorrenza: stesso prodotto e stessa marca (maiuscole, spazi e accenti esclusi). */
+export function stessaConcorrenza(a: { nome: string; marca: string | null }, b: { nome: string; marca: string | null }): boolean {
+  const n = (t: string | null) => (t ?? "").toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g, "").replace(/[^a-z0-9]+/g, " ").trim();
+  return n(a.nome) === n(b.nome) && n(a.marca) === n(b.marca);
+}
+
 /** Istante ISO dal giorno e dall'ora locali (ora predefinita 9:00). */
 export function istanteLocale(data: string, ora: string | null): string {
   const [y, m, d] = data.split("-").map(Number);
@@ -318,6 +399,7 @@ export function rigaDaSalvare(a: AzioneValida, clienteId: string):
   | { tabella: "eventi"; riga: { titolo: string; descrizione: string | null; data: string; orario_inizio: string | null; orario_fine: string | null; luogo: string | null; tipo: "meeting"; cliente_id: string } }
   | { tabella: "client_notes"; riga: { note: string; category: CategoriaNota; client_id: string } }
   | { tabella: "client_visits"; riga: { data_visita: string; titolo: string | null; esito: string | null; note_visita: string | null; azioni_future: string | null; client_id: string } }
+  | { tabella: "competitor_products"; riga: RigaConcorrenza }
   | null {
   switch (a.tipo) {
     case "promemoria":
@@ -337,6 +419,8 @@ export function rigaDaSalvare(a: AzioneValida, clienteId: string):
         tabella: "client_visits",
         riga: { data_visita: a.data, titolo: a.titolo, esito: a.esito, note_visita: a.note, azioni_future: a.azioni_future, client_id: clienteId },
       };
+    case "concorrenza":
+      return { tabella: "competitor_products", riga: rigaConcorrenza(a, clienteId) };
     default:
       return null;
   }
@@ -370,6 +454,11 @@ export function descriviAzione(a: AzioneChat, oggi?: string): { titolo: string; 
       return { titolo: d.titolo ?? d.note ?? "Visita", dettaglio: [giornoBreve(d.data, oggi), d.esito && ETICHETTA_ESITO[d.esito]].filter(Boolean).join(" · ") };
     case "aggiorna_cliente":
       return { titolo: `${ETICHETTA_CAMPO[d.campo]}: ${d.valore}`, dettaglio: d.precedente ? `Prima: ${d.precedente}` : "Prima: vuoto" };
+    case "concorrenza":
+      return {
+        titolo: [d.marca, d.nome, d.formato].filter(Boolean).join(" "),
+        dettaglio: [d.prezzo != null ? `${formatEuro(d.prezzo)}/pz` : "prezzo non indicato", d.fornitore, d.precedente ? "scheda aggiornata" : null].filter(Boolean).join(" · "),
+      };
     case "ordine": {
       const righe = d.righe.map((r) => {
         const q = [r.cartoni ? `${r.cartoni} ct` : null, r.pezzi_sfusi ? `${r.pezzi_sfusi} pz` : null].filter(Boolean).join(" + ") || "quantità da indicare";
@@ -445,6 +534,15 @@ export function schedaCliente(s: DatiScheda): string {
   if (s.note.length) righe.push(`Note: ${s.note.slice(0, 10).map((n) => `[${n.categoria}] ${n.testo}`).join(" | ")}`);
   if (s.visite.length) righe.push(`Ultime visite: ${s.visite.slice(0, 5).map((v) => `${v.data}${v.esito ? ` ${v.esito}` : ""}${v.note ? `: ${v.note}` : ""}`).join(" | ")}`);
   return righe.join("\n");
+}
+
+/** Testo dell'assistente senza segni di formattazione (grassetti, elenchi), su una riga: per le anteprime. */
+export function testoSemplice(t: string): string {
+  return t
+    .replace(/\*\*|__/g, "")
+    .replace(/^\s*(?:[-*•]|\d+\.|#{1,6})\s+/gm, "")
+    .replace(/\s+/g, " ")
+    .trim();
 }
 
 /** Ultimo messaggio per cliente, dal più recente: la lista "Conversazioni". */

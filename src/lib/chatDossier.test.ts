@@ -101,6 +101,26 @@ describe("dossier", () => {
     expect(testo).toContain("2026-03-20 Mandare listino");
   });
 
+  it("concorrenza e promo concesse: solo valori reali, prezzo mancante = N/D", () => {
+    const t = dossierCliente({
+      oggi: "2026-03-15",
+      cliente: { id: "cli", nome: "Bar Centrale" },
+      aziende,
+      ordini: [],
+      statistiche: [],
+      concorrenza: [
+        { nome: "Spumante extra dry", marca: "Borgo Molino", formato: "75cl", prezzo: 1.7, condizioni: null, fornitore: "Grossista X", stato: "da_attaccare", nostro: null, nostro_prezzo: null, note: null, aggiornato: "2026-03-10T09:00:00Z" },
+        { nome: "Acqua", marca: null, formato: null, prezzo: 0, condizioni: null, fornitore: null, stato: "sostituito", nostro: "Acqua naturale 50cl", nostro_prezzo: 0.24, note: null, aggiornato: null },
+      ],
+      promoConcesse: [{ data: "2026-02-01", tipo: "omaggio", descrizione: "10+1", prodotto: "Nettare mela 1L", valore: null, costo: 12, contropartita: "esposizione" }],
+    });
+    expect(t).toContain("== CONCORRENZA");
+    expect(t).toContain("Borgo Molino Spumante extra dry 75cl · paga 1,70 €/pz · fornitore: Grossista X · stato: da attaccare · aggiornato 2026-03-10");
+    expect(t).toContain("Acqua · prezzo N/D · stato: sostituito con il nostro · nostra alternativa: Acqua naturale 50cl a 0,24 €");
+    expect(t).toContain("2026-02-01 · omaggio · Nettare mela 1L · 10+1 · costo 12,00 € · contropartita: esposizione");
+    expect(testo).not.toContain("== CONCORRENZA");
+  });
+
   it("prodotti: cartoni, pezzi e importo dalle righe", () => {
     const p = prodottiPerAnno(ordini).find((x) => x.anno === "2025")!;
     expect(p.cartoni).toBe(6);

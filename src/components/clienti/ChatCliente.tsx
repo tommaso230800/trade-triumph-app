@@ -14,6 +14,7 @@ import {
   MicOff,
   ShoppingCart,
   StickyNote,
+  Target,
   UserPen,
 } from "lucide-react";
 import { useNavigate } from "react-router-dom";
@@ -40,6 +41,7 @@ import {
   type TipoAzione,
 } from "@/lib/chatCliente";
 import { erroreTabellaChat } from "@/lib/chatDossier";
+import { TestoAssistente } from "@/components/clienti/TestoAssistente";
 
 export type DatiCommerciali = Omit<DatiScheda, "promemoriaAperti" | "appuntamenti" | "note" | "visite">;
 
@@ -50,12 +52,14 @@ const ICONA: Record<TipoAzione, typeof BellRing> = {
   visita: ClipboardCheck,
   aggiorna_cliente: UserPen,
   ordine: ShoppingCart,
+  concorrenza: Target,
 };
 
 /** Suggerimenti rapidi: precompilano il testo, "Com'è messo?" invia subito. */
 const SUGGERIMENTI: { label: string; testo: string; invia?: boolean }[] = [
   { label: "Com'è messo?", testo: "Com'è messo questo cliente?", invia: true },
   { label: "Rispetto all'anno scorso", testo: "Quanto sta fatturando rispetto all'anno scorso, azienda per azienda?", invia: true },
+  { label: "Cosa proporgli?", testo: "Cosa posso proporgli per far crescere il fatturato? Prodotti concreti con prezzi netti, promo attive e chi li compra già.", invia: true },
   { label: "Ordine", testo: "Ordine: " },
   { label: "Promemoria", testo: "Ricordami di " },
   { label: "Appuntamento", testo: "Appuntamento " },
@@ -325,8 +329,8 @@ export function ChatCliente({ cliente, datiCommerciali, onApri, modo = "pagina" 
           <MessageSquare className="mx-auto h-6 w-6 text-muted-foreground" />
           <p className="text-sm font-semibold">Scrivi cosa è successo con {cliente.nome}</p>
           <p className="text-sm text-muted-foreground">
-            Salvo io promemoria, appuntamenti, note e visite nel posto giusto e preparo gli ordini da confermare.
-            Chiedimi qualsiasi cosa sui suoi numeri: fatturato per azienda, confronto con l'anno scorso, prodotti, scadenze.
+            Salvo io promemoria, appuntamenti, note, visite e prodotti della concorrenza, e preparo gli ordini da confermare.
+            Chiedimi i suoi numeri o una proposta: cerco nel listino delle mandanti, nelle promo attive e in cosa comprano gli altri clienti.
           </p>
         </div>
       ) : (
@@ -335,11 +339,11 @@ export function ChatCliente({ cliente, datiCommerciali, onApri, modo = "pagina" 
             <li key={m.id} className={cn("flex flex-col gap-2", m.ruolo === "utente" ? "items-end" : "items-start")}>
               <div
                 className={cn(
-                  "max-w-[85%] whitespace-pre-wrap break-words rounded-xl px-3 py-2 text-sm",
-                  m.ruolo === "utente" ? "bg-primary text-primary-foreground" : "border bg-card shadow-card",
+                  "max-w-[85%] break-words rounded-xl px-3 py-2 text-sm",
+                  m.ruolo === "utente" ? "whitespace-pre-wrap bg-primary text-primary-foreground" : "border bg-card shadow-card",
                 )}
               >
-                {m.testo}
+                {m.ruolo === "utente" ? m.testo : <TestoAssistente testo={m.testo} />}
               </div>
               {m.azioni.length > 0 && (
                 <ul className="w-full max-w-md space-y-2">
@@ -374,7 +378,7 @@ export function ChatCliente({ cliente, datiCommerciali, onApri, modo = "pagina" 
           {inAttesa && (
             <li className="flex items-center gap-2 text-sm text-muted-foreground" aria-live="polite">
               <Loader2 className="h-4 w-4 motion-safe:animate-spin" />
-              Sto scrivendo…
+              Controllo dati, listini e promo…
             </li>
           )}
           {errore && (
