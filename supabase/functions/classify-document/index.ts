@@ -3,7 +3,9 @@ import { createClient } from "npm:@supabase/supabase-js@2";
 import { z } from "npm:zod@3";
 import { generateChatCompletion, GatewayError, type GeminiChatMessage } from "npm:@lovable.dev/ai-gateway@0.1.11";
 import type {} from "./generated/models.d.ts";
+import { PDFDocument } from "npm:pdf-lib@1.17.1";
 import { matchIdentity, type Entity, type Identity } from "./matching.ts";
+import { notaParziale, primePagine, testoPerAnalisi } from "./riduzione.ts";
 
 const response = (body: unknown, status = 200) =>
   new Response(JSON.stringify(body), { status, headers: { ...corsHeaders, "Content-Type": "application/json" } });
@@ -126,6 +128,7 @@ Deno.serve(async (req) => {
       if(!r.ok)return {data:null,error:new Error(`Microsoft [${r.status}]: ${await r.text()}`)};
       return {data:await r.blob(),error:null};
     };
+    let pdfInviato: Awaited<ReturnType<typeof primePagine>> | null = null;
     let text = (input.data.text || "").trim();
     // Scansioni: PDF con pochissimo testo reale vanno letti visivamente (OCR)
     if (text.replace(/\s+/g, "").length < 40) text = "";
@@ -138,7 +141,10 @@ Deno.serve(async (req) => {
       const { data, error } = await readFile();
       if (error || !data) return fail("File non disponibile");
       if (data.size > 20 * 1024 * 1024) return fail("Il file supera 20 MB. Associazioni da verificare.", 400);
-      const bytes = new Uint8Array(await data.arrayBuffer());
+      const originale = new Uint8Array(await data.arrayBuffer());
+      // Per classificare bastano le prime pagine: meno pagine inviate, meno crediti AI.
+      if (doc.mime_type === "application/pdf") pdfInviato = await primePagine(originale, PDFDocument);
+      const bytes = pdfInviato?.bytes ?? originale;
       let binary = "";
       for (let i = 0; i < bytes.length; i += 16384) binary += String.fromCharCode(...bytes.subarray(i, i + 16384));
       const encoded = btoa(binary);
@@ -150,6 +156,9 @@ Deno.serve(async (req) => {
     }
     if (!text && !media.length) return fail("Formato non leggibile automaticamente. Associa il file manualmente.", 400);
 
+    // All'AI va solo l'inizio del testo; il testo completo resta salvato in testo_estratto.
+    const perAnalisi = testoPerAnalisi(text);
+    const nota = notaParziale(perAnalisi.ridotto, pdfInviato);
     let result;
     try {
       result = await generateChatCompletion({
@@ -157,7 +166,7 @@ Deno.serve(async (req) => {
         response_format: { type: "json_object" },
         messages: [
           { role: "system", content: SYSTEM_PROMPT },
-          { role: "user", content: [{ type: "text", text: `Nome file (indizio): ${doc.nome_file}\nContenuto: ${text}` }, ...media] },
+          { role: "user", content: [{ type: "text", text: `Nome file (indizio): ${doc.nome_file}\n${nota ? `${nota}\n` : ""}Contenuto: ${perAnalisi.testo}` }, ...media] },
         ],
       });
     } catch (e) {
