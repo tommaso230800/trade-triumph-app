@@ -257,7 +257,8 @@ export function useChatAzioni(cliente: ClienteChat | null | undefined) {
 
 /**
  * Messaggio leggibile quando la funzione AI non risponde. Distingue la
- * funzione non pubblicata (da pubblicare in Lovable) dagli errori momentanei.
+ * funzione non pubblicata (deploy da chiedere a Lovable), la rete assente e
+ * gli errori momentanei del server.
  */
 async function messaggioErroreFunzione(error: unknown, data: unknown): Promise<string> {
   const proprio = (data as { error?: string } | null)?.error;
@@ -272,9 +273,17 @@ async function messaggioErroreFunzione(error: unknown, data: unknown): Promise<s
       /* corpo non JSON */
     }
   }
-  if (stato === 404 || e?.name === "FunctionsRelayError" || /not found|Failed to send a request/i.test(e?.message ?? "")) {
-    return "L'assistente non è raggiungibile: la funzione chat-cliente non risulta pubblicata. Pubblica il progetto in Lovable e riprova.";
+  // 404 dal server = funzione mai pubblicata. Il pulsante Publish di Lovable
+  // pubblica l'app, non le funzioni del server: vanno pubblicate a parte.
+  if (stato === 404 || /not found/i.test(e?.message ?? "")) {
+    return "L'assistente non è ancora attivo sul server: la funzione chat-cliente non è pubblicata. In Lovable scrivi «Fai il deploy della edge function chat-cliente», poi riprova.";
   }
+  if (e?.name === "FunctionsFetchError" || /Failed to send a request/i.test(e?.message ?? "")) {
+    return typeof navigator !== "undefined" && navigator.onLine === false
+      ? "Sei senza connessione: riprova appena torna la rete."
+      : "L'assistente non è raggiungibile in questo momento. Controlla la connessione e riprova.";
+  }
+  if (e?.name === "FunctionsRelayError") return "Il server dell'assistente non risponde. Riprova tra poco.";
   if (stato === 401) return "Sessione scaduta: esci e rientra, poi riprova.";
   return "L'assistente non ha risposto. Riprova tra poco.";
 }
