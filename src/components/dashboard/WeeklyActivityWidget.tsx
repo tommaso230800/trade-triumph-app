@@ -48,9 +48,9 @@ export function WeeklyActivityWidget() {
           </div>
           <h3 className="font-semibold text-card-foreground">Attività Settimanale</h3>
         </div>
-        <Link to="/diario">
+        <Link to="/promemoria">
           <Button variant="ghost" size="sm" className="gap-2 text-muted-foreground hover:text-primary">
-            Diario
+            Agenda
             <ArrowRight className="h-4 w-4" />
           </Button>
         </Link>

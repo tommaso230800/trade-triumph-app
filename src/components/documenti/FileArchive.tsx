@@ -56,7 +56,9 @@ export function FileArchive({ companyId, customerId, onSelect }: { companyId?: s
   const { data: docs = [], isLoading, isError, refetch } = useDocumenti();
   const { data: links = [] } = useDocumentiAziende();
   const { data: companies = [] } = useAziende();
-  const { data: clients = [] } = useClienti();
+  // Nomi anche dei clienti nel cestino (documenti storici); nei menu solo quelli attivi.
+  const { data: clientiTutti = [] } = useClienti(undefined, undefined, { includiEliminati: true });
+  const clients = useMemo(() => clientiTutti.filter((c) => !(c as { deleted_at?: string | null }).deleted_at), [clientiTutti]);
   const upload = useUploadDocumento();
   const update = useUpdateDocumento();
   const remove = useDeleteDocumento();
@@ -90,7 +92,7 @@ export function FileArchive({ companyId, customerId, onSelect }: { companyId?: s
   }, [searchParams, docs]);
 
   const companyName = (id: string | null) => companies.find(a => a.id === id)?.nome || '—';
-  const customerName = (id: string | null) => clients.find(c => c.id === id)?.nome || '—';
+  const customerName = (id: string | null) => clientiTutti.find(c => c.id === id)?.nome || '—';
 
   /** Aziende visibili per un documento: principale + collegamenti multi-azienda. */
   const docCompanyIds = (d: Documento) => {

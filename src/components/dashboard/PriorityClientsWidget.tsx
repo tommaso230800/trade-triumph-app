@@ -134,7 +134,7 @@ export function PriorityClientsWidget() {
               return (
                 <Link
                   key={cliente.id}
-                  to={`/assistente-pre-visita?cliente=${cliente.id}`}
+                  to={`/prepara-visita?cliente=${cliente.id}`}
                   className={cn(
                     "block rounded-lg border p-3 transition-all hover:shadow-md hover:border-primary/50",
                     config.bgClass
@@ -181,7 +181,7 @@ export function PriorityClientsWidget() {
               );
             })}
             
-            <Link to="/assistente-pre-visita">
+            <Link to="/prepara-visita">
               <Button variant="ghost" size="sm" className="w-full mt-2 gap-2">
                 Vedi tutti i clienti
                 <ArrowRight className="h-4 w-4" />

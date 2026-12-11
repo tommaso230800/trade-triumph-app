@@ -68,7 +68,7 @@ export function useAdvancedKPIStats(filters: AdvancedKPIFilters) {
       // Anagrafiche lette a blocchi: oltre 1.000 righe (es. catalogo prodotti
       // dopo gli import) una lettura singola perdeva nomi e marchi.
       const clienti = await leggiTutto<any>((from, to) =>
-        supabase.from("clienti").select("*").order("id").range(from, to),
+        supabase.from("clienti").select("*").is("deleted_at", null).order("id").range(from, to),
       );
       clienti.sort((a, b) => (Number(b.fatturato) || 0) - (Number(a.fatturato) || 0));
 

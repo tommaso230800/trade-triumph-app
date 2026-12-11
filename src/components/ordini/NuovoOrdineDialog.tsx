@@ -78,6 +78,7 @@ import { accisaTotale, accisaValida } from "@/lib/accisa";
 import { supabase } from "@/integrations/supabase/client";
 import { saveOrderDraft, deleteOrderDraft, invalidateOrderDrafts, type OrderDraftRow } from "@/hooks/useOrderDrafts";
 import { useQueryClient } from "@tanstack/react-query";
+import { nuovoIdOrdine, messaggioErroreSalvataggio, type StatoSalvataggio } from "@/lib/salvataggioOrdine";
 
 type RigaOrdine = {
   prodotto_id: string;
@@ -179,6 +180,9 @@ export function NuovoOrdineDialog({ open, onOpenChange, onOrderCreated, prefill,
   const [removeIndex, setRemoveIndex] = useState<number | null>(null);
   const [showProblems, setShowProblems] = useState(false);
   const submitLock = useRef(false);
+  const idOrdineRef = useRef<string | null>(null);
+  const [statoSalvataggio, setStatoSalvataggio] = useState<StatoSalvataggio>("pronto");
+  const [erroreSalvataggio, setErroreSalvataggio] = useState<string | null>(null);
   const dirtyRef = useRef(false);
   const restoredRef = useRef<string | null>(null);
   const skipAutosave = useRef(false);
@@ -211,6 +215,9 @@ export function NuovoOrdineDialog({ open, onOpenChange, onOrderCreated, prefill,
   );
 
   const resetForm = () => {
+    idOrdineRef.current = null;
+    setStatoSalvataggio("pronto");
+    setErroreSalvataggio(null);
     setFormData(emptyFormData());
     setRigheOrdine([]);
     setSelectedProdotto("");
@@ -840,7 +847,12 @@ export function NuovoOrdineDialog({ open, onOpenChange, onOrderCreated, prefill,
 
 
 
+    setStatoSalvataggio("salvataggio");
+    setErroreSalvataggio(null);
+    // Stesso ID a ogni tentativo: doppio tocco o risposta persa = un solo ordine.
+    if (!idOrdineRef.current) idOrdineRef.current = nuovoIdOrdine();
     const ordine = await createOrdine.mutateAsync({
+      id: idOrdineRef.current,
       cliente_id: formData.cliente_id || undefined,
       azienda_id: formData.azienda_id || undefined,
       prodotti: prodottiCount,
@@ -856,7 +868,12 @@ export function NuovoOrdineDialog({ open, onOpenChange, onOrderCreated, prefill,
       note_consegna: formData.note_consegna.trim() || null,
     });
 
-    await createRigheBatch.mutateAsync(
+    // Se l'ordine era già salvato da un tentativo precedente, le righe (salvate
+    // tutte insieme o nessuna) potrebbero esserci già: non si duplicano.
+    const righeGiaSalvate = ordine.gia_salvato
+      ? ((await supabase.from("ordini_righe").select("id", { count: "exact", head: true }).eq("ordine_id", ordine.id)).count ?? 0) > 0
+      : false;
+    if (!righeGiaSalvate) await createRigheBatch.mutateAsync(
       righe.map((riga) => ({
         ordine_id: ordine.id,
         prodotto_id: riga.prodotto_id,
@@ -941,7 +958,13 @@ export function NuovoOrdineDialog({ open, onOpenChange, onOrderCreated, prefill,
       try { await supabase.rpc("agente_email_bozza_convertita" as never, { p_bozza: id, p_ordine: ordine.id } as never); } catch { /* nessuna origine da aggiornare */ }
     }
     if (id) { try { await deleteOrderDraft(id); } catch { /* la bozza resta visibile e si può eliminare a mano */ } void invalidateOrderDrafts(queryClient); }
+    idOrdineRef.current = null;
+    setStatoSalvataggio("salvato");
     closeNow();
+    } catch (err) {
+      // I dati del modulo restano: si può riprovare, con lo stesso ID ordine.
+      setStatoSalvataggio("errore");
+      setErroreSalvataggio(messaggioErroreSalvataggio(err));
     } finally {
       submitLock.current = false;
     }
@@ -1425,6 +1448,11 @@ export function NuovoOrdineDialog({ open, onOpenChange, onOrderCreated, prefill,
         )}
         {/* Barra azioni fissa, rispetta la safe area */}
         <div className="shrink-0 border-t border-order-line bg-order-surface px-4 pb-[max(0.75rem,env(safe-area-inset-bottom))] pt-3 sm:px-6 sm:pb-4">
+          {statoSalvataggio === "errore" && erroreSalvataggio && currentStep === LAST_STEP && (
+            <p role="alert" className="mb-2 flex items-start gap-2 rounded-lg bg-destructive/10 p-3 text-sm text-destructive">
+              <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0" />{erroreSalvataggio}
+            </p>
+          )}
           <DialogFooter className="flex flex-row items-center gap-2 sm:justify-between sm:space-x-0">
             {currentStep === 0 ? (
               <Button variant="outline" className="h-11 rounded-lg border-order-line" onClick={() => handleOpenChange(false)}>Annulla</Button>
@@ -1439,7 +1467,7 @@ export function NuovoOrdineDialog({ open, onOpenChange, onOrderCreated, prefill,
             ) : (
               <Button className="h-11 flex-1 gap-2 rounded-lg bg-order-blue font-semibold text-primary-foreground hover:bg-order-blue/90 sm:flex-none sm:px-6" onClick={handleSubmit} disabled={isSubmitting || righeOrdine.length === 0}>
                 {isSubmitting ? <Loader2 className="h-4 w-4 animate-spin" /> : <Check className="h-4 w-4" />}
-                <span className="truncate">{isSubmitting ? "Salvataggio in corso…" : `Crea ordine · ${formatCurrency(totale)}`}</span>
+                <span className="truncate">{isSubmitting ? "Salvataggio in corso…" : statoSalvataggio === "errore" ? `Riprova · ${formatCurrency(totale)}` : `Crea ordine · ${formatCurrency(totale)}`}</span>
               </Button>
             )}
           </DialogFooter>

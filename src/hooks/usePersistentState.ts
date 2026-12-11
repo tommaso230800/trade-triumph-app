@@ -11,11 +11,14 @@ export function usePersistentState<T>(
   key: string,
   initial: T,
   isValid?: (value: unknown) => value is T,
+  /** "sessione": vale finché l'app resta aperta (es. ricerca e cliente scelti per un giro di consultazione). */
+  durata: "dispositivo" | "sessione" = "dispositivo",
 ) {
   const storageKey = `filtri:${key}`;
+  const store = () => (durata === "sessione" ? window.sessionStorage : window.localStorage);
   const [value, setValue] = useState<T>(() => {
     try {
-      const raw = window.localStorage.getItem(storageKey);
+      const raw = store().getItem(storageKey);
       if (raw == null) return initial;
       const parsed: unknown = JSON.parse(raw);
       if (isValid ? isValid(parsed) : typeof parsed === typeof initial) return parsed as T;
@@ -27,11 +30,12 @@ export function usePersistentState<T>(
 
   useEffect(() => {
     try {
-      window.localStorage.setItem(storageKey, JSON.stringify(value));
+      store().setItem(storageKey, JSON.stringify(value));
     } catch {
       /* storage pieno o in navigazione privata: il filtro resta solo in memoria */
     }
-  }, [storageKey, value]);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [storageKey, value, durata]);
 
   return [value, setValue] as const;
 }

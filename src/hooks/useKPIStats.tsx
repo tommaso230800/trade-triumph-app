@@ -68,6 +68,7 @@ export function useKPIStats(periodFilter: PeriodFilter = "tutti") {
       const { data: clienti, error: clientiError } = await supabase
         .from("clienti")
         .select("*")
+        .is("deleted_at", null)
         .order("fatturato", { ascending: false });
 
       if (clientiError) throw clientiError;

@@ -1,6 +1,7 @@
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import { supabase } from "@/integrations/supabase/client";
 import { toast } from "sonner";
+import { messaggioErroreSalvataggio } from "@/lib/salvataggioOrdine";
 
 export type OrdineRiga = {
   id: string;
@@ -92,7 +93,7 @@ export function useCreateOrdineRigheBatch() {
       queryClient.invalidateQueries({ queryKey: ["ordini"] });
     },
     onError: (error) => {
-      toast.error("Errore: " + error.message);
+      toast.error(messaggioErroreSalvataggio(error));
     },
   });
 }

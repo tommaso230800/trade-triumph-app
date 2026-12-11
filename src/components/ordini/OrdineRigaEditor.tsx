@@ -221,19 +221,33 @@ export function OrdineRigaEditor({
       )}
 
       {/* Lettura della riga: quantità in chiaro, pezzi totali, importo */}
-      <div className="mt-4 flex flex-wrap items-end justify-between gap-x-3 gap-y-1 border-t border-order-line pt-3" aria-live="polite">
-        <div className="min-w-0">
-          <p className="text-xs tabular-nums text-order-muted">{quantitaLabel}</p>
-          <p className="text-sm font-semibold tabular-nums text-order-ink">
-            {pezziTot === null ? "Pezzi totali N/D" : `${nf(pezziTot)} ${pezziTot === 1 ? "pezzo" : "pezzi"} ${isOmaggio ? "in omaggio" : "totali"}`}
-          </p>
-        </div>
+      <div className="mt-4 space-y-3 border-t border-order-line pt-3" aria-live="polite">
+        {/* Tre numeri separati, aggiornati mentre si digita: niente ambiguità tra cartoni e pezzi. */}
+        <dl className="grid grid-cols-3 gap-2" data-testid="riga-quantita">
+          <div className="min-w-0">
+            <dt className="text-xs text-order-muted">Cartoni</dt>
+            <dd className="text-base font-semibold tabular-nums text-order-ink" data-testid="riga-cartoni">{nf(quantitaCartoni)}</dd>
+          </div>
+          <div className="min-w-0">
+            <dt className="text-xs text-order-muted">Pezzi per cartone</dt>
+            <dd className={`text-base font-semibold tabular-nums ${confezioneMancante ? "text-warning" : "text-order-ink"}`} data-testid="riga-pezzi-per-cartone">
+              {confezioneMancante ? "N/D" : nf(pezziPerCartone)}
+            </dd>
+          </div>
+          <div className="min-w-0 text-right">
+            <dt className="text-xs text-order-muted">{isOmaggio ? "Pezzi in omaggio" : "Pezzi totali"}</dt>
+            <dd className="text-base font-bold tabular-nums text-order-ink" data-testid="riga-pezzi-totali">{pezziTot === null ? "N/D" : nf(pezziTot)}</dd>
+          </div>
+        </dl>
+        <div className="flex flex-wrap items-end justify-between gap-x-3 gap-y-1">
+        <p className="min-w-0 text-xs tabular-nums text-order-muted">{quantitaLabel}</p>
         <div className="text-right">
           <p className="text-xs text-order-muted">{isOmaggio ? "Importo" : "Importo riga, sconti inclusi"}</p>
           <p className="text-base font-bold tabular-nums text-order-ink">
             {isOmaggio ? <span className="text-success">0,00 €</span> : formatCurrency(subtotale)}
           </p>
         </div>
+      </div>
       </div>
     </div>
   );

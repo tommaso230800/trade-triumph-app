@@ -118,8 +118,9 @@ export function OrdineCard({
           />
           <div className="min-w-0 flex-1">
             <p className={`truncate text-sm font-semibold ${strike}`}>{ordine.clienti?.nome || "—"}</p>
-            <p className="mt-0.5 truncate text-xs text-scatto-muted">
-              {aziendaNome || "—"} · {format(dataOrdine, "d MMM", { locale: it })} {oraOrdine}
+            <p className="mt-0.5 flex min-w-0 items-baseline gap-1 text-xs text-scatto-muted">
+              <span className="min-w-0 truncate">{aziendaNome || "—"}</span>
+              <span className="shrink-0 whitespace-nowrap tabular-nums">· {format(dataOrdine, "d MMM", { locale: it })} {oraOrdine}</span>
             </p>
           </div>
           <p className={`flex-shrink-0 text-sm font-semibold tabular-nums ${strike}`}>
@@ -139,9 +140,10 @@ export function OrdineCard({
                   </p>
                 </div>
                 <div className="flex items-center justify-between gap-2">
-                  <p className="min-w-0 truncate text-xs text-scatto-muted">
-                    {aziendaNome || "—"} · <span className="tabular-nums">{format(dataOrdine, "d MMM yyyy", { locale: it })}</span>
-                    {origine && " · Da email"}
+                  {/* Il fornitore si accorcia, la data resta sempre visibile anche con nomi lunghi. */}
+                  <p className="flex min-w-0 items-baseline gap-1 text-xs text-scatto-muted">
+                    <span className="min-w-0 truncate">{aziendaNome || "—"}</span>
+                    <span className="shrink-0 whitespace-nowrap tabular-nums">· {format(dataOrdine, "d MMM yyyy", { locale: it })}{origine && " · Da email"}</span>
                   </p>
                   {stato}
                 </div>

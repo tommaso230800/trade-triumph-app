@@ -4,7 +4,7 @@ import { toast } from "sonner";
 import { Bell, Check, Plus, RotateCcw, Trash2, User } from "lucide-react";
 import { MainLayout } from "@/components/layout/MainLayout";
 import { Button } from "@/components/ui/button";
-import { Badge } from "@/components/ui/badge";
+import { StatusBadge } from "@/components/ui/status-badge";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
@@ -64,7 +64,8 @@ const ORDINE_GRUPPI: GruppoPromemoria[] = ["scaduti", "oggi", "domani", "prossim
 
 export default function PromemoriaPage() {
   const { data, isLoading, isError, refetch } = usePromemoria();
-  const { data: clienti } = useClienti();
+  const { data: clientiTutti } = useClienti(undefined, undefined, { includiEliminati: true });
+  const clienti = useMemo(() => clientiTutti?.filter((c) => !(c as { deleted_at?: string | null }).deleted_at), [clientiTutti]);
   const create = useCreatePromemoria();
   const update = useUpdatePromemoria();
   const remove = useDeletePromemoria();
@@ -86,7 +87,7 @@ export default function PromemoriaPage() {
     }
   }, [searchParams, setSearchParams]);
 
-  const clientiById = useMemo(() => new Map((clienti ?? []).map((c) => [c.id, c.nome])), [clienti]);
+  const clientiById = useMemo(() => new Map((clientiTutti ?? []).map((c) => [c.id, c.nome])), [clientiTutti]);
   const clientiOptions = useMemo(
     () => [{ value: "__none__", label: "Nessun cliente" }, ...(clienti ?? []).map((c) => ({ value: c.id, label: c.nome, searchTerms: [c.citta ?? "", c.azienda ?? ""] }))],
     [clienti],
@@ -227,7 +228,7 @@ export default function PromemoriaPage() {
                 <span className="truncate">{clienteNome}</span>
               </span>
             )}
-            {p.priorita === "alta" && !fatto && <Badge variant="warning">Importante</Badge>}
+            {p.priorita === "alta" && !fatto && <StatusBadge tone="warning" label="Importante" />}
           </p>
           {p.descrizione && !fatto && (
             <p className="mt-1 line-clamp-1 text-xs text-muted-foreground">{p.descrizione}</p>

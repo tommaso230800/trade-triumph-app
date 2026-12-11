@@ -38,7 +38,7 @@ export function InternalSearch() {
     queryFn: async () => {
       const like = `%${debounced.replace(/[%_\\]/g, "\\$&").slice(0, 80)}%`;
       const responses = await Promise.all([
-        supabase.from("clienti").select("id,nome").ilike("nome", like).limit(15),
+        supabase.from("clienti").select("id,nome").is("deleted_at", null).ilike("nome", like).limit(15),
         supabase.from("aziende").select("id,nome").ilike("nome", like).limit(15),
         supabase.from("ordini").select("id,codice,data_ordine,clienti(nome)").ilike("codice", like).limit(15),
         supabase.from("prodotti").select("id,nome,azienda_id").ilike("nome", like).limit(15),

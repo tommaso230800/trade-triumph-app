@@ -1,4 +1,6 @@
 import { createContext, useContext, useState, useEffect, ReactNode } from "react";
+import { useAuth } from "@/hooks/useAuth";
+import { supabase } from "@/integrations/supabase/client";
 
 export type ThemeStyle = "modern" | "classic" | "minimal" | "vibrant" | "dark";
 
@@ -13,6 +15,21 @@ export type ThemeStyle = "modern" | "classic" | "minimal" | "vibrant" | "dark";
  *   Apache-2.0), libreria per cruscotti. Palette propria, il tema colore non si applica.
  */
 export type DesignStyle = "classico" | "pannelli" | "unslop" | "tremor";
+
+const DESIGNS: DesignStyle[] = ["classico", "pannelli", "unslop", "tremor"];
+export const isDesign = (v: unknown): v is DesignStyle => typeof v === "string" && (DESIGNS as string[]).includes(v);
+
+/**
+ * Scelta del design salvata per profilo (nei metadati dell'utente), così
+ * Tommaso, Gabriele e Andrea ritrovano ciascuno la propria su ogni dispositivo.
+ * Ordine: scelta del profilo → ultima scelta del profilo su questo dispositivo
+ * → design attuale del dispositivo (chi non ha mai scelto resta com'è).
+ */
+export function designIniziale(profilo: unknown, perUtente: string | null, dispositivo: string | null): DesignStyle {
+  if (isDesign(profilo)) return profilo;
+  if (isDesign(perUtente)) return perUtente;
+  return isDesign(dispositivo) ? dispositivo : "classico";
+}
 
 export const designConfigs: Record<DesignStyle, { name: string; description: string }> = {
   classico: { name: "Classico", description: "L'aspetto di sempre, chiaro" },
@@ -89,14 +106,29 @@ export function ThemeProvider({ children }: { children: ReactNode }) {
     return saved && saved in themeConfigs ? (saved as ThemeStyle) : "modern";
   });
 
-  const [design, setDesignState] = useState<DesignStyle>(() => {
-    const saved = localStorage.getItem("app-design");
-    return saved === "pannelli" || saved === "unslop" || saved === "tremor" ? saved : "classico";
-  });
+  const { user } = useAuth();
+  const userId = user?.id ?? null;
+  const designProfilo = (user?.user_metadata as { design?: unknown } | undefined)?.design;
+
+  const [design, setDesignState] = useState<DesignStyle>(() => designIniziale(null, null, localStorage.getItem("app-design")));
+
+  // All'accesso (o al cambio di profilo) si applica la scelta di quel profilo.
+  useEffect(() => {
+    if (!userId) return;
+    const d = designIniziale(designProfilo, localStorage.getItem(`app-design:${userId}`), localStorage.getItem("app-design"));
+    setDesignState(d);
+    localStorage.setItem("app-design", d);
+    localStorage.setItem(`app-design:${userId}`, d);
+  }, [userId, designProfilo]);
 
   const setDesign = (newDesign: DesignStyle) => {
     setDesignState(newDesign);
     localStorage.setItem("app-design", newDesign);
+    if (userId) {
+      localStorage.setItem(`app-design:${userId}`, newDesign);
+      // Salvataggio sul profilo: se la rete manca resta comunque su questo dispositivo.
+      void supabase.auth.updateUser({ data: { design: newDesign } }).catch(() => undefined);
+    }
   };
 
   const setTheme = (newTheme: ThemeStyle) => {

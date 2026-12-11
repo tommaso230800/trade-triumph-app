@@ -141,7 +141,7 @@ const Impostazioni = () => {
               </div>
               <div>
                 <CardTitle>Design</CardTitle>
-                <CardDescription>Cambia l'aspetto completo dell'app su questo dispositivo</CardDescription>
+                <CardDescription>Cambia l'aspetto completo dell'app. La scelta resta legata al tuo profilo, su ogni dispositivo.</CardDescription>
               </div>
             </div>
           </CardHeader>
@@ -152,6 +152,7 @@ const Impostazioni = () => {
                   key={key}
                   type="button"
                   aria-pressed={design === key}
+                  aria-label={`Design ${config.name}${design === key ? " (attivo)" : ""}`}
                   onClick={() => {
                     setDesign(key);
                     toast.success(`Design "${config.name}" applicato`);
