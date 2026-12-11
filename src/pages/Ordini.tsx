@@ -80,6 +80,7 @@ import { usePeriodoFiltro, usePrimoAnnoOrdini } from "@/hooks/usePeriodoFiltro";
 import { isDefaultPeriodo, periodoLabel } from "@/lib/periodFilter";
 import { OrderAudit } from "@/components/metrics/OrderAudit";
 import { usePersistentState, oneOf } from "@/hooks/usePersistentState";
+import { useRipristinoScorrimento, azzeraScorrimento } from "@/hooks/useRipristinoScorrimento";
 
 const STATI_ORDINE = ["in_attesa", "spedito", "completato", "annullato", "stand_by"] as const;
 const isStato = oneOf(...STATI_ORDINE);
@@ -94,7 +95,9 @@ function statiSalvatiPrima(): Ordine["status"][] {
 }
 
 const Ordini = () => {
-  const [searchTerm, setSearchTerm] = useState("");
+  // Ricerca, clienti e fornitori scelti restano finché l'app è aperta: tornando
+  // da un ordine o da un cliente la lista è come la si era lasciata.
+  const [searchTerm, setSearchTerm] = usePersistentState<string>("ordini:ricerca", "", (v): v is string => typeof v === "string", "sessione");
   // Più stati insieme (vuoto = tutti), memorizzati sul dispositivo.
   const [statusFilter, setStatusFilter] = usePersistentState<Ordine["status"][]>(
     "ordini:stati",
@@ -104,8 +107,9 @@ const Ordini = () => {
   const { periodo, setPeriodo, resetPeriodo } = usePeriodoFiltro();
   const { data: primoAnno } = usePrimoAnnoOrdini();
   // Più clienti e più fornitori insieme (vuoto = tutti).
-  const [clienteFilter, setClienteFilter] = useState<string[]>([]);
-  const [aziendaFilter, setAziendaFilter] = useState<string[]>([]);
+  const soloTesti = (v: unknown): v is string[] => Array.isArray(v) && v.every((x) => typeof x === "string");
+  const [clienteFilter, setClienteFilter] = usePersistentState<string[]>("ordini:clienti", [], soloTesti, "sessione");
+  const [aziendaFilter, setAziendaFilter] = usePersistentState<string[]>("ordini:aziende", [], soloTesti, "sessione");
 
   const [isDialogOpen, setIsDialogOpen] = useState(false);
   // Cliente già scelto quando il nuovo ordine parte dalla scheda cliente.
@@ -175,6 +179,7 @@ const Ordini = () => {
   }, [bozzaDaAprire, bozze.data]);
 
   const { data: ordini, isLoading, isError, refetch } = useOrdini(searchTerm, statusFilter.length === 1 ? statusFilter[0] : "tutti");
+  useRipristinoScorrimento("ordini", !isLoading && !!ordini);
   const { data: clienti } = useClienti();
   const { data: aziende } = useAziende();
   const { data: allProdotti, refetch: refetchProdotti } = useProdotti();
@@ -307,6 +312,11 @@ const Ordini = () => {
     // Stralcio: prodotti che l'azienda spedirà dopo. Con stralcio aperto,
     // "Merce partita" lo chiude in un tocco.
     ...stralcioActions(ordine),
+    // Stand-by: ordine sospeso (es. prodotto non disponibile). Esce dai totali
+    // finché non viene confermato; i dati restano.
+    ...(ordine.status === "stand_by" || ordine.status === "annullato"
+      ? []
+      : [{ label: "Metti in stand-by", icon: PauseCircle, onClick: () => setStandByTarget({ id: ordine.id, codice: ordine.codice }) }]),
     ...(ordine.verificato_conferma
       ? []
       : [{
@@ -409,6 +419,8 @@ const Ordini = () => {
     resetPeriodo();
     setClienteFilter([]);
     setAziendaFilter([]);
+    azzeraScorrimento("ordini");
+    window.scrollTo({ top: 0 });
   };
 
   // Intestazione di contesto: rende evidente a quali ordini si riferiscono

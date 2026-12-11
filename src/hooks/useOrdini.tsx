@@ -2,6 +2,7 @@ import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import { kickPushDispatch } from "@/lib/webPush";
 import { supabase } from "@/integrations/supabase/client";
 import { toast } from "sonner";
+import { eGiaSalvato, messaggioErroreSalvataggio } from "@/lib/salvataggioOrdine";
 
 export type Ordine = {
   id: string;
@@ -183,6 +184,8 @@ export function useCreateOrdine() {
 
   return useMutation({
     mutationFn: async (ordine: { 
+      /** ID generato nel modulo: rende il salvataggio ripetibile senza doppioni. */
+      id?: string;
       cliente_id?: string; 
       azienda_id?: string; 
       prodotti: number; 
@@ -203,8 +206,17 @@ export function useCreateOrdine() {
         .insert({ ...ordine, user_id: user?.id })
         .select()
         .single();
-      if (error) throw error;
-      return data;
+      if (error) {
+        // Secondo tentativo dello stesso ordine (doppio tocco o risposta persa):
+        // l'ordine c'è già, si riprende quello invece di crearne un altro.
+        if (ordine.id && eGiaSalvato(error)) {
+          const { data: esistente, error: e2 } = await supabase.from("ordini").select().eq("id", ordine.id).single();
+          if (e2 || !esistente) throw error;
+          return { ...esistente, gia_salvato: true as const };
+        }
+        throw error;
+      }
+      return { ...data, gia_salvato: false as const };
     },
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ["ordini"] });
@@ -217,7 +229,7 @@ export function useCreateOrdine() {
       toast.success("Ordine creato con successo!");
     },
     onError: (error) => {
-      toast.error("Errore: " + error.message);
+      toast.error(messaggioErroreSalvataggio(error));
     },
   });
 }
