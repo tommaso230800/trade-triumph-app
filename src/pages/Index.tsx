@@ -36,7 +36,7 @@ import {
 import { formatNumber } from "@/lib/format";
 import { csvCell } from "@/lib/csvSafe";
 import { PromemoriaWidget } from "@/components/dashboard/PromemoriaWidget";
-import { SlidingThumb, useSlidingThumb } from "@/components/ui/moments";
+import { NumeroAnimato, SlidingThumb, useSlidingThumb } from "@/components/ui/moments";
 
 // html2canvas + jsPDF pesano ~590kB: caricati solo al primo "Apri proforma",
 // non nel bundle iniziale della dashboard (pagina più visitata dell'app).
@@ -166,8 +166,10 @@ const Index = () => {
     [start, end]
   );
 
-  const { data: yoy, isLoading: yoyLoading } = useKPIYoY(kpiFilters);
-  const { data: stats, isLoading: statsLoading } = useAdvancedKPIStats(kpiFilters);
+  // Cambiando periodo restano i numeri di prima (attenuati) finché arrivano i
+  // nuovi, poi il fatturato scorre al nuovo valore.
+  const { data: yoy, isLoading: yoyLoading, isPlaceholderData: yoyPrecedenti } = useKPIYoY(kpiFilters, { mantieniPrecedenti: true });
+  const { data: stats, isLoading: statsLoading, isPlaceholderData: statsPrecedenti } = useAdvancedKPIStats(kpiFilters, { mantieniPrecedenti: true });
 
   const { data: aziendeList, isLoading: aziendeLoading } = useAziende();
   const { data: ordini, isLoading: ordiniLoading } = useOrdini();
@@ -187,6 +189,7 @@ const Index = () => {
   );
 
   const isLoading = yoyLoading || statsLoading || aziendeLoading || ordiniLoading;
+  const aggiornando = !isLoading && (yoyPrecedenti || statsPrecedenti);
 
   const firstName =
     (user?.user_metadata?.full_name as string | undefined)?.split(" ")[0] ||
@@ -416,7 +419,10 @@ const Index = () => {
             </div>
           </header>
 
-          <div className="grid grid-cols-1 gap-6 xl:grid-cols-12 xl:items-start">
+          <div
+            className={`grid grid-cols-1 gap-6 transition-opacity duration-200 xl:grid-cols-12 xl:items-start ${aggiornando ? "opacity-60" : ""}`}
+            aria-busy={aggiornando || undefined}
+          >
             {/* 2 — DATO PROTAGONISTA: fatturato del periodo + supporto nello stesso riquadro */}
             <div className="order-1 xl:col-span-8">
               {isLoading ? (
@@ -429,7 +435,7 @@ const Index = () => {
                         Fatturato · <span className="capitalize">{heroPeriodText[period]}</span>
                       </p>
                       <p className="mt-1 font-display text-4xl font-bold tracking-tight tabular-nums text-scatto-ink">
-                        {formatCurrency(fatturato)}
+                        <NumeroAnimato valore={fatturato} formato={formatCurrency} />
                       </p>
                       <div className="mt-2 flex flex-wrap items-center gap-2">
                         <DeltaBadge deltaPct={fatturatoDelta} size="md" />

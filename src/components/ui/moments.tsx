@@ -1,5 +1,6 @@
-import { forwardRef, useEffect, useRef, useState, type ReactNode } from "react";
+import { forwardRef, useEffect, useLayoutEffect, useRef, useState, type HTMLAttributes, type ReactNode } from "react";
 import { cn } from "@/lib/utils";
+import { movimentoRidotto } from "@/lib/movimento";
 
 /**
  * "Momenti": piccole interazioni di feedback ispirate a UI Moments
@@ -14,6 +15,9 @@ import { cn } from "@/lib/utils";
  *   resta lo stile normale della voce.
  * - Bump ("Cart Badge"): un numero che cambia fa un breve "pop".
  * - PulseDots ("Pulse Dots"): attesa di una risposta richiesta dall'utente.
+ * - Apertura: contenuto che compare al tocco e cresce in altezza.
+ * - SpuntaAnimata: spunta che si disegna quando qualcosa è salvato.
+ * - NumeroAnimato: un importo che cambia scorre dal vecchio al nuovo valore.
  */
 
 type Box = { x: number; y: number; w: number; h: number };
@@ -168,5 +172,78 @@ export function PulseDots({ className, label = "Attendere" }: { className?: stri
       <span className="h-1.5 w-1.5 rounded-full bg-current" />
       <span className="h-1.5 w-1.5 rounded-full bg-current" />
     </span>
+  );
+}
+
+/**
+ * Contenuto che compare al tocco (sostituisce un semplice `<div>` mostrato con
+ * `{aperto && ...}`): cresce in altezza dal nulla in 200 ms. Si anima solo se
+ * `animata` è vero alla comparsa, così ciò che è già aperto quando la pagina
+ * si carica resta fermo.
+ */
+export function Apertura({ animata = true, className, ...props }: HTMLAttributes<HTMLDivElement> & { animata?: boolean }) {
+  const [anima] = useState(animata);
+  const el = useRef<HTMLDivElement>(null);
+  useLayoutEffect(() => {
+    if (anima && el.current) el.current.style.setProperty("--altezza-apertura", `${el.current.scrollHeight}px`);
+  }, [anima]);
+  return <div ref={el} className={cn(anima && "animate-apertura", className)} {...props} />;
+}
+
+/** Spunta in un cerchio che si disegna (250 ms): conferma di un salvataggio. */
+export function SpuntaAnimata({ className, animata = true }: { className?: string; animata?: boolean }) {
+  // Deciso alla comparsa: un nuovo render non fa ripartire il disegno.
+  const [anima] = useState(animata);
+  return (
+    <svg
+      viewBox="0 0 24 24"
+      fill="none"
+      stroke="currentColor"
+      strokeWidth={2}
+      strokeLinecap="round"
+      strokeLinejoin="round"
+      aria-hidden
+      className={cn("shrink-0", anima && "spunta-animata", className)}
+    >
+      <circle cx="12" cy="12" r="10" />
+      <path d="m8 12.5 2.5 2.5L16 9.5" pathLength={1} />
+    </svg>
+  );
+}
+
+const DURATA_NUMERO = 250;
+
+/**
+ * Un numero che cambia (es. cambio periodo) scorre dal valore mostrato al
+ * nuovo in 250 ms. Al primo render e con "riduci movimento" è subito fermo
+ * sul valore giusto; chi usa VoiceOver sente solo il valore finale.
+ */
+export function NumeroAnimato({ valore, formato, className }: { valore: number; formato: (n: number) => string; className?: string }) {
+  const [mostrato, setMostrato] = useState(valore);
+  const corrente = useRef(valore);
+  useEffect(() => {
+    const da = corrente.current;
+    if (da === valore || !Number.isFinite(da) || !Number.isFinite(valore) || movimentoRidotto()) {
+      corrente.current = valore;
+      setMostrato(valore);
+      return;
+    }
+    const inizio = performance.now();
+    let frame = 0;
+    const passo = (ora: number) => {
+      const t = Math.min(1, (ora - inizio) / DURATA_NUMERO);
+      const v = t === 1 ? valore : da + (valore - da) * (1 - Math.pow(1 - t, 3));
+      corrente.current = v;
+      setMostrato(v);
+      if (t < 1) frame = requestAnimationFrame(passo);
+    };
+    frame = requestAnimationFrame(passo);
+    return () => cancelAnimationFrame(frame);
+  }, [valore]);
+  return (
+    <>
+      <span aria-hidden className={className}>{formato(mostrato)}</span>
+      <span className="sr-only">{formato(valore)}</span>
+    </>
   );
 }

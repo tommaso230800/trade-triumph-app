@@ -6,8 +6,12 @@ import {
   normalizzaAzione,
   normalizzaAzioni,
   oraValida,
+  prezzoValido,
   prossimoLavorativo,
+  rigaConcorrenza,
   rigaDaSalvare,
+  stessaConcorrenza,
+  testoSemplice,
   schedaCliente,
   valoreCampo,
   type DatiScheda,
@@ -189,5 +193,69 @@ describe("conversazioni", () => {
       ["a", "3", 2],
       ["b", "2", 1],
     ]);
+  });
+});
+
+describe("prodotto della concorrenza detto in chat", () => {
+  const oggi = "2026-12-11";
+  it("diventa una scheda concorrenza con prezzo a pezzo e nostra alternativa", () => {
+    const e = normalizzaAzione(
+      { tipo: "concorrenza", nome: "Spumante extra dry", marca: "Borgo Molino", formato: "75 cl", prezzo: "1,70 €", fornitore: "Grossista X", prodotto_id: "C0000000-0000-4000-8000-000000000108" },
+      oggi,
+    );
+    expect(e).toEqual({
+      ok: true,
+      azione: {
+        tipo: "concorrenza",
+        nome: "Spumante extra dry",
+        marca: "Borgo Molino",
+        formato: "75 cl",
+        prezzo: 1.7,
+        fornitore: "Grossista X",
+        note: null,
+        nostro_prodotto_id: "c0000000-0000-4000-8000-000000000108",
+      },
+    });
+  });
+
+  it("senza nome usa la marca; id non valido e prezzo assurdo vengono tolti", () => {
+    const e = normalizzaAzione({ tipo: "concorrenza", marca: "Borgo Molino", prezzo: -3, prodotto_id: "abc" }, oggi);
+    expect(e.ok && e.azione.tipo === "concorrenza" && e.azione).toMatchObject({ nome: "Borgo Molino", marca: null, prezzo: null, nostro_prodotto_id: null });
+    expect(normalizzaAzione({ tipo: "concorrenza" }, oggi)).toEqual({ ok: false, tipo: "concorrenza", motivo: "Manca il prodotto della concorrenza" });
+  });
+
+  it("si salva subito (con Annulla) e la scheda mostra prezzo e fornitore", () => {
+    const [a] = normalizzaAzioni([{ tipo: "concorrenza", nome: "Spumante", marca: "Borgo Molino", prezzo: 1.7 }], oggi);
+    expect(a.stato).toBe("salvato");
+    expect(descriviAzione(a)).toEqual({ titolo: "Borgo Molino Spumante", dettaglio: "1,70 €/pz" });
+    const dest = rigaDaSalvare(a.dati!, "cli");
+    expect(dest).toEqual({
+      tabella: "competitor_products",
+      riga: { cliente_id: "cli", nome: "Spumante", marca: "Borgo Molino", formato: null, prezzo_acquisto: 1.7, stato: "da_attaccare", priorita: "media" },
+    });
+  });
+
+  it("un prezzo non detto non sovrascrive quello salvato", () => {
+    const r = rigaConcorrenza({ tipo: "concorrenza", nome: "Acqua", marca: null, formato: null, prezzo: null, fornitore: null, note: null, nostro_prodotto_id: null }, "cli");
+    expect("prezzo_acquisto" in r).toBe(false);
+  });
+
+  it("riconosce la stessa scheda senza badare a maiuscole, spazi e accenti", () => {
+    expect(stessaConcorrenza({ nome: "Spumante  Extra-Dry", marca: "Borgo Molìno" }, { nome: "spumante extra dry", marca: "borgo molino" })).toBe(true);
+    expect(stessaConcorrenza({ nome: "Spumante", marca: "Borgo Molino" }, { nome: "Spumante", marca: null })).toBe(false);
+  });
+
+  it("prezzo: virgola, euro e limiti", () => {
+    expect(prezzoValido("1,70")).toBe(1.7);
+    expect(prezzoValido(" 2.5 € ")).toBe(2.5);
+    expect(prezzoValido(0)).toBeNull();
+    expect(prezzoValido("gratis")).toBeNull();
+  });
+});
+
+describe("anteprima del testo dell'assistente", () => {
+  it("toglie grassetti e segni di elenco, tiene i numeri", () => {
+    expect(testoSemplice("**Proposta**: Birra 5,40 €/pz\n- promo 10%\n1. prova 2 ct")).toBe("Proposta: Birra 5,40 €/pz promo 10% prova 2 ct");
+    expect(testoSemplice("Sconto 10+5% · 3*2 ct")).toBe("Sconto 10+5% · 3*2 ct");
   });
 });

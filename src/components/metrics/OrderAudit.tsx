@@ -1,4 +1,5 @@
 import { useMemo, useState } from "react";
+import { Apertura } from "@/components/ui/moments";
 import { Link } from "react-router-dom";
 import { useQueryClient } from "@tanstack/react-query";
 import { ShieldCheck, RefreshCw, AlertTriangle } from "lucide-react";
@@ -49,11 +50,11 @@ export function OrderAudit({ ids }: { ids: string[] }) {
         <Button variant="ghost" onClick={() => setExpanded(v => !v)}>{expanded ? "Chiudi dettagli" : "Dettagli"}</Button>
         <Button variant="link" asChild><Link to="/impostazioni/problematiche">Problematiche</Link></Button>
       </div>
-      {expanded && <div className="space-y-3">
+      {expanded && <Apertura className="space-y-3">
         {anomalies.length === 0 && <p className="text-sm text-muted-foreground">Nessuna differenza negli ordini con righe disponibili.</p>}
         {anomalies.map(r => <AuditOrderRow key={r.id} order={byId.get(r.id)} total={r.totale} lines={r.somma_righe} delta={r.delta} />)}
         {metrics.report.orders_without_lines > 0 && <p className="text-xs text-muted-foreground">Gli ordini senza righe mantengono il fatturato salvato; il confronto non è disponibile e non prova un errore d’importazione.</p>}
-      </div>}
+      </Apertura>}
     </>}
   </section>;
 }

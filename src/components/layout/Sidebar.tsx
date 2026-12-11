@@ -183,7 +183,7 @@ export function Sidebar({ mobileOpen, onMobileOpenChange }: SidebarProps) {
                 </Button>
               </CollapsibleTrigger>
             </div>
-            <CollapsibleContent className="overflow-hidden data-[state=open]:animate-accordion-down data-[state=closed]:animate-accordion-up">
+            <CollapsibleContent className="overflow-hidden">
               <div className="ml-4 space-y-1 border-l border-sidebar-border pl-3 max-h-[300px] overflow-y-auto">
                 {item.children?.map((child) => {
                   const isChildItemActive = location.pathname === child.href;

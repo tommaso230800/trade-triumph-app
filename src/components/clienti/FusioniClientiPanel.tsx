@@ -1,4 +1,5 @@
 import { useMemo, useState } from "react";
+import { Apertura } from "@/components/ui/moments";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { format } from "date-fns";
 import { it } from "date-fns/locale";
@@ -112,7 +113,7 @@ function RigaFusione({ f, onAnnulla, annullando }: { f: FusioneCliente; onAnnull
         <ChevronDown className={cn("h-4 w-4 shrink-0 text-muted-foreground transition-transform duration-200", aperta && "rotate-180")} />
       </button>
       {aperta && (
-        <div className="space-y-3 pt-2">
+        <Apertura className="space-y-3 pt-2">
           {f.note && <p className="text-sm text-muted-foreground break-words">{f.note}</p>}
           {(f.prima?.tenuto || f.prima?.unito) && (
             <div className="grid gap-2 sm:grid-cols-2">
@@ -134,7 +135,7 @@ function RigaFusione({ f, onAnnulla, annullando }: { f: FusioneCliente; onAnnull
               </Button>
             </div>
           )}
-        </div>
+        </Apertura>
       )}
     </div>
   );

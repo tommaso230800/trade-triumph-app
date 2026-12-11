@@ -984,6 +984,23 @@ a[href*="lovable.dev"][style*="position:fixed"] {
 .moment-dots > span { animation: moment-dot 1s ease-in-out infinite; }
 .moment-dots > span:nth-child(2) { animation-delay: 160ms; }
 .moment-dots > span:nth-child(3) { animation-delay: 320ms; }
+/* Spunta che si disegna: il cerchio fa un piccolo "pop", poi il segno. */
+.spunta-animata { animation: moment-bump 220ms cubic-bezier(0.2, 0, 0, 1); }
+.spunta-animata path {
+  stroke-dasharray: 1;
+  stroke-dashoffset: 1;
+  animation: spunta-segno 250ms 80ms cubic-bezier(0.2, 0, 0, 1) forwards;
+}
+@keyframes spunta-segno { to { stroke-dashoffset: 0; } }
+/* Promemoria segnato come fatto: il testo si barra e la riga si chiude. */
+.riga-chiusura {
+  overflow: hidden;
+  animation: riga-chiusura 200ms 200ms ease-in forwards;
+}
+@keyframes riga-chiusura {
+  from { height: var(--altezza-riga, auto); opacity: 1; }
+  to { height: 0; opacity: 0; padding-top: 0; padding-bottom: 0; border-top-width: 0; }
+}
 
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after {

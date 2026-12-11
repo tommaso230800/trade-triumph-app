@@ -78,6 +78,7 @@ import { formatCurrency } from "@/components/ordini/ordiniShared";
 import { exportOrdiniToCSV } from "@/lib/exportOrdiniCsv";
 import { usePeriodoFiltro, usePrimoAnnoOrdini } from "@/hooks/usePeriodoFiltro";
 import { isDefaultPeriodo, periodoLabel } from "@/lib/periodFilter";
+import { Bump } from "@/components/ui/moments";
 import { OrderAudit } from "@/components/metrics/OrderAudit";
 import { usePersistentState, oneOf } from "@/hooks/usePersistentState";
 import { useRipristinoScorrimento, azzeraScorrimento } from "@/hooks/useRipristinoScorrimento";
@@ -526,7 +527,7 @@ const Ordini = () => {
               <p className="text-sm text-scatto-muted">
                 {isLoading ? "Caricamento…" : (
                   <>
-                    <span className="font-semibold tabular-nums text-scatto-ink">{ordiniFiltrati.length}</span> ordini
+                    <Bump value={ordiniFiltrati.length} className="font-semibold tabular-nums text-scatto-ink">{ordiniFiltrati.length}</Bump> ordini
                     {" · "}
                     {contestoLabel ?? periodoLabel(periodo)}
                   </>

@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useState } from "react";
+import { Apertura } from "@/components/ui/moments";
 import { AlertTriangle, Info, PackageSearch, RotateCcw, Search } from "lucide-react";
 import { MainLayout } from "@/components/layout/MainLayout";
 import { PageHeader } from "@/components/layout/PageHeader";
@@ -374,7 +375,7 @@ function MobileRow({ r, previousAvailable }: { r: MergedProductRow; previousAvai
       {r.righe_senza_confezione > 0 && <p className="mt-1 text-xs font-medium text-warning">Pezzi incompleti: manca pezzi per cartone</p>}
       {r.prev && previousAvailable && <div className="mt-1"><VarBadge v={variation(r.fatturato, r.prev.fatturato, previousAvailable)} money /></div>}
       {open && r.prev && (
-        <div className="mt-3 grid grid-cols-3 gap-2 border-t border-border pt-3 text-xs">
+        <Apertura className="mt-3 grid grid-cols-3 gap-2 border-t border-border pt-3 text-xs">
           {(["fatturato", "cartoni", "pezzi"] as const).map((k) => (
             <div key={k} className="min-w-0">
               <p className="text-muted-foreground">{k === "fatturato" ? "Valore" : k === "cartoni" ? "Cartoni" : "Pezzi"} prec.</p>
@@ -382,7 +383,7 @@ function MobileRow({ r, previousAvailable }: { r: MergedProductRow; previousAvai
               <VarBadge v={variation(r[k], r.prev![k], previousAvailable)} money={k === "fatturato"} />
             </div>
           ))}
-        </div>
+        </Apertura>
       )}
     </button>
   );

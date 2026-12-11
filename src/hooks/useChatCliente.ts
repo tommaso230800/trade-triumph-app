@@ -3,12 +3,16 @@ import { supabase } from "@/integrations/supabase/client";
 import { useAuth } from "@/hooks/useAuth";
 import type { Json } from "@/integrations/supabase/types";
 import {
+  descriviAzione,
   normalizzaAzioni,
   oggiLocale,
+  rigaConcorrenza,
   rigaDaSalvare,
+  stessaConcorrenza,
   type AzioneChat,
   type CampoCliente,
   type CatalogoOrdini,
+  type ConcorrenzaChat,
 } from "@/lib/chatCliente";
 import { abbinaAzienda } from "@/lib/chatDossier";
 import { caricaCatalogo } from "@/hooks/useDossierChat";
@@ -88,7 +92,83 @@ export function useUltimiMessaggi() {
 type ClienteChat = { id: string; nome: string } & Partial<Record<CampoCliente, string | null>>;
 
 /** Chiavi delle viste che mostrano ciò che la chat salva. */
-const VISTE_COLLEGATE = [["promemoria"], ["eventi"], ["client_notes"], ["client_visits"]];
+const VISTE_COLLEGATE = [["promemoria"], ["eventi"], ["client_notes"], ["client_visits"], ["competitor_products"]];
+
+type SchedaConcorrenza = {
+  id: string;
+  nome: string;
+  marca: string | null;
+  formato: string | null;
+  prezzo_acquisto: number | null;
+  agente_concorrente: string | null;
+  note: string | null;
+  nostro_prodotto_id: string | null;
+};
+// competitor_products si legge senza tipi stretti, come in useCompetitorProducts.
+const concorrenza = () => supabase.from("competitor_products" as never) as unknown as {
+  select: (c: string) => { eq: (c: string, v: string) => { limit: (n: number) => Promise<{ data: SchedaConcorrenza[] | null; error: unknown }> } };
+  insert: (r: unknown) => { select: (c: string) => { single: () => Promise<{ data: { id: string } | null; error: unknown }> } };
+  update: (r: unknown) => { eq: (c: string, v: string) => Promise<{ error: unknown }> };
+  delete: () => { eq: (c: string, v: string) => Promise<{ error: unknown }> };
+};
+
+/**
+ * Prodotto della concorrenza detto in chat: nuova scheda in Concorrenza, oppure
+ * aggiornamento di quella già esistente (stesso prodotto e marca) tenendo i
+ * valori di prima per Annulla. La nostra alternativa si tiene solo se esiste.
+ */
+async function salvaConcorrenza(a: AzioneChat, clienteId: string, userId: string) {
+  const dati = a.dati as ConcorrenzaChat;
+  if (dati.nostro_prodotto_id) {
+    const { data } = await supabase.from("prodotti").select("id").eq("id", dati.nostro_prodotto_id).is("deleted_at", null).maybeSingle();
+    if (!data) dati.nostro_prodotto_id = null;
+  }
+  const riga = rigaConcorrenza(dati, clienteId);
+  const { data: esistenti, error: errLettura } = await concorrenza().select("id, nome, marca, formato, prezzo_acquisto, agente_concorrente, note, nostro_prodotto_id").eq("cliente_id", clienteId).limit(500);
+  if (errLettura) {
+    a.stato = "errore";
+    a.motivo = "Non salvato: riprova o inseriscilo in Visite → Concorrenza";
+    return;
+  }
+  const uguale = (esistenti ?? []).find((e) => stessaConcorrenza(e, dati));
+  const adesso = new Date().toISOString();
+  if (uguale) {
+    // Si aggiornano solo i campi detti ora e diversi da quelli salvati; stato e priorità restano.
+    const campi = ["formato", "prezzo_acquisto", "agente_concorrente", "note", "nostro_prodotto_id"] as const;
+    const patch: Record<string, unknown> = {};
+    const precedente: Record<string, unknown> = {};
+    for (const k of campi) {
+      const nuovo = riga[k];
+      const prima = uguale[k] ?? null;
+      const stesso = k === "prezzo_acquisto" ? Number(nuovo) === Number(prima) : String(nuovo).trim().toLowerCase() === String(prima ?? "").trim().toLowerCase();
+      if (nuovo == null || nuovo === "" || stesso) continue;
+      patch[k] = nuovo;
+      precedente[k] = prima;
+    }
+    if (!Object.keys(patch).length) {
+      a.stato = "scartato";
+      a.motivo = "Già presente in Concorrenza con gli stessi dati";
+      a.dati = null;
+      return;
+    }
+    const { error } = await concorrenza().update({ ...patch, last_updated_at: adesso }).eq("id", uguale.id);
+    if (error) {
+      a.stato = "errore";
+      a.motivo = "Non aggiornato: riprova o modificalo in Visite → Concorrenza";
+      return;
+    }
+    a.record_id = uguale.id;
+    a.dati = { ...dati, precedente };
+    return;
+  }
+  const { data: creato, error } = await concorrenza().insert({ ...riga, user_id: userId, last_updated_at: adesso }).select("id").single();
+  if (error || !creato) {
+    a.stato = "errore";
+    a.motivo = "Non salvato: riprova o inseriscilo in Visite → Concorrenza";
+    return;
+  }
+  a.record_id = creato.id;
+}
 
 export class ErroreChat extends Error {}
 
@@ -162,6 +242,10 @@ export function useChatAzioni(cliente: ClienteChat | null | undefined) {
 
     for (const a of azioni) {
       if (a.stato !== "salvato" || !a.dati) continue;
+      if (a.dati.tipo === "concorrenza") {
+        await salvaConcorrenza(a, cliente.id, user.id);
+        continue;
+      }
       const dest = rigaDaSalvare(a.dati, cliente.id);
       if (!dest) continue;
       const { data: creato, error: errSalva } = await supabase
@@ -212,6 +296,16 @@ export function useChatAzioni(cliente: ClienteChat | null | undefined) {
         await qc.invalidateQueries({ queryKey: ["clienti"] });
         await qc.invalidateQueries({ queryKey: ["cliente"] });
       }
+      await segna(messaggio, indice, { stato: "annullato" });
+      await aggiorna();
+      return;
+    }
+    if (a.dati.tipo === "concorrenza" && a.stato === "salvato" && a.record_id) {
+      // Scheda aggiornata: tornano i valori di prima; scheda nuova: si elimina.
+      const { error } = a.dati.precedente
+        ? await concorrenza().update({ ...a.dati.precedente, last_updated_at: new Date().toISOString() }).eq("id", a.record_id)
+        : await concorrenza().delete().eq("id", a.record_id);
+      if (error) throw new ErroreChat("Non annullato. Riprova.");
       await segna(messaggio, indice, { stato: "annullato" });
       await aggiorna();
       return;
@@ -293,7 +387,7 @@ function testoPerStorico(m: MessaggioChat): string {
   if (m.ruolo !== "assistente") return m.testo;
   const salvati = m.azioni
     .filter((a) => a.dati && (a.stato === "salvato" || a.stato === "confermato" || a.stato === "da_confermare"))
-    .map((a) => `${a.tipo}${a.dati && "titolo" in a.dati && a.dati.titolo ? `: ${a.dati.titolo}` : ""}`);
+    .map((a) => `${a.tipo}: ${descriviAzione(a).titolo.slice(0, 80)}`);
   const annullati = m.azioni.filter((a) => a.stato === "annullato").map((a) => a.tipo);
   return [
     m.testo,

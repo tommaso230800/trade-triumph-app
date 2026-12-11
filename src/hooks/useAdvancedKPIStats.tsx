@@ -1,4 +1,4 @@
-import { useQuery } from "@tanstack/react-query";
+import { keepPreviousData, useQuery } from "@tanstack/react-query";
 import { caricaVociStatistiche } from "@/lib/statisticheLoader";
 import { filtraVoci, isVoceStatistica } from "@/lib/statisticheEsterne";
 import { supabase } from "@/integrations/supabase/client";
@@ -60,9 +60,15 @@ export type AziendaKPI = {
   cartoni_venduti: number;
 };
 
-export function useAdvancedKPIStats(filters: AdvancedKPIFilters) {
+/**
+ * `mantieniPrecedenti`: cambiando filtri restano i dati di prima finché
+ * arrivano i nuovi (la Dashboard li attenua e poi fa scorrere i numeri),
+ * invece di tornare allo scheletro di caricamento.
+ */
+export function useAdvancedKPIStats(filters: AdvancedKPIFilters, opzioni?: { mantieniPrecedenti?: boolean }) {
   return useQuery({
     queryKey: ["advanced_kpi_stats", filters],
+    placeholderData: opzioni?.mantieniPrecedenti ? keepPreviousData : undefined,
     queryFn: async () => {
       // Fetch all clients
       // Anagrafiche lette a blocchi: oltre 1.000 righe (es. catalogo prodotti

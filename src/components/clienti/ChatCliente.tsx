@@ -14,6 +14,7 @@ import {
   MicOff,
   ShoppingCart,
   StickyNote,
+  Target,
   UserPen,
 } from "lucide-react";
 import { useNavigate } from "react-router-dom";
@@ -40,6 +41,8 @@ import {
   type TipoAzione,
 } from "@/lib/chatCliente";
 import { erroreTabellaChat } from "@/lib/chatDossier";
+import { TestoAssistente } from "@/components/clienti/TestoAssistente";
+import { Bump, PulseDots, SpuntaAnimata } from "@/components/ui/moments";
 
 export type DatiCommerciali = Omit<DatiScheda, "promemoriaAperti" | "appuntamenti" | "note" | "visite">;
 
@@ -50,12 +53,14 @@ const ICONA: Record<TipoAzione, typeof BellRing> = {
   visita: ClipboardCheck,
   aggiorna_cliente: UserPen,
   ordine: ShoppingCart,
+  concorrenza: Target,
 };
 
 /** Suggerimenti rapidi: precompilano il testo, "Com'è messo?" invia subito. */
 const SUGGERIMENTI: { label: string; testo: string; invia?: boolean }[] = [
   { label: "Com'è messo?", testo: "Com'è messo questo cliente?", invia: true },
   { label: "Rispetto all'anno scorso", testo: "Quanto sta fatturando rispetto all'anno scorso, azienda per azienda?", invia: true },
+  { label: "Cosa proporgli?", testo: "Cosa posso proporgli per far crescere il fatturato? Prodotti concreti con prezzi netti, promo attive e chi li compra già.", invia: true },
   { label: "Ordine", testo: "Ordine: " },
   { label: "Promemoria", testo: "Ricordami di " },
   { label: "Appuntamento", testo: "Appuntamento " },
@@ -115,6 +120,13 @@ export function ChatCliente({ cliente, datiCommerciali, onApri, modo = "pagina" 
   const [inAttesa, setInAttesa] = useState(false);
   const [errore, setErrore] = useState<{ messaggio: string; testo: string } | null>(null);
   const [occupato, setOccupato] = useState<string | null>(null);
+  // Messaggi già presenti all'apertura della chat: restano fermi. Si animano
+  // solo quelli che arrivano dopo (il tuo invio e la risposta).
+  const iniziali = useRef<{ cliente: string; id: Set<string> } | null>(null);
+  if (messaggi && iniziali.current?.cliente !== cliente.id) {
+    iniziali.current = { cliente: cliente.id, id: new Set(messaggi.map((m) => m.id)) };
+  }
+  const nuovo = (id: string) => !!iniziali.current && !iniziali.current.id.has(id);
   const [ascolto, setAscolto] = useState(false);
   const campo = useRef<HTMLTextAreaElement>(null);
   const riconoscimento = useRef<Riconoscimento | null>(null);
@@ -325,21 +337,24 @@ export function ChatCliente({ cliente, datiCommerciali, onApri, modo = "pagina" 
           <MessageSquare className="mx-auto h-6 w-6 text-muted-foreground" />
           <p className="text-sm font-semibold">Scrivi cosa è successo con {cliente.nome}</p>
           <p className="text-sm text-muted-foreground">
-            Salvo io promemoria, appuntamenti, note e visite nel posto giusto e preparo gli ordini da confermare.
-            Chiedimi qualsiasi cosa sui suoi numeri: fatturato per azienda, confronto con l'anno scorso, prodotti, scadenze.
+            Salvo io promemoria, appuntamenti, note, visite e prodotti della concorrenza, e preparo gli ordini da confermare.
+            Chiedimi i suoi numeri o una proposta: cerco nel listino delle mandanti, nelle promo attive e in cosa comprano gli altri clienti.
           </p>
         </div>
       ) : (
         <ol className="space-y-4">
           {messaggi?.map((m) => (
-            <li key={m.id} className={cn("flex flex-col gap-2", m.ruolo === "utente" ? "items-end" : "items-start")}>
+            <li
+              key={m.id}
+              className={cn("flex flex-col gap-2", m.ruolo === "utente" ? "items-end" : "items-start", nuovo(m.id) && "animate-fade-in")}
+            >
               <div
                 className={cn(
-                  "max-w-[85%] whitespace-pre-wrap break-words rounded-xl px-3 py-2 text-sm",
-                  m.ruolo === "utente" ? "bg-primary text-primary-foreground" : "border bg-card shadow-card",
+                  "max-w-[85%] break-words rounded-xl px-3 py-2 text-sm",
+                  m.ruolo === "utente" ? "whitespace-pre-wrap bg-primary text-primary-foreground" : "border bg-card shadow-card",
                 )}
               >
-                {m.testo}
+                {m.ruolo === "utente" ? m.testo : <TestoAssistente testo={m.testo} />}
               </div>
               {m.azioni.length > 0 && (
                 <ul className="w-full max-w-md space-y-2">
@@ -347,6 +362,7 @@ export function ChatCliente({ cliente, datiCommerciali, onApri, modo = "pagina" 
                     <SchedaAzione
                       key={i}
                       azione={a}
+                      nuova={nuovo(m.id)}
                       occupato={occupato === `${m.id}:${i}`}
                       onApri={() => (a.tipo === "ordine" ? apriOrdine(m, i) : onApri(a.tipo))}
                       onAnnulla={() => esegui(m, i, "annulla")}
@@ -372,9 +388,9 @@ export function ChatCliente({ cliente, datiCommerciali, onApri, modo = "pagina" 
             </li>
           )}
           {inAttesa && (
-            <li className="flex items-center gap-2 text-sm text-muted-foreground" aria-live="polite">
-              <Loader2 className="h-4 w-4 motion-safe:animate-spin" />
-              Sto scrivendo…
+            <li className="flex animate-fade-in items-center gap-2 text-sm text-muted-foreground" aria-live="polite">
+              <PulseDots label="L'assistente sta rispondendo" className="w-4 justify-center" />
+              Controllo dati, listini e promo…
             </li>
           )}
           {errore && (
@@ -480,18 +496,26 @@ export function ChatCliente({ cliente, datiCommerciali, onApri, modo = "pagina" 
 
 function SchedaAzione({
   azione,
+  nuova = false,
   occupato,
   onApri,
   onAnnulla,
   onConferma,
 }: {
   azione: AzioneChat;
+  /** Scheda di un messaggio appena arrivato: la spunta di "Salvato" si disegna. */
+  nuova?: boolean;
   occupato: boolean;
   onApri: () => void;
   onAnnulla: () => void;
   onConferma: () => void;
 }) {
   const Icona = ICONA[azione.tipo];
+  // Dopo la prima comparsa, un cambio di stato (Conferma) fa disegnare la spunta.
+  const montata = useRef(false);
+  useEffect(() => {
+    montata.current = true;
+  }, []);
   const { titolo, dettaglio } = descriviAzione(azione, oggiLocale());
   const spenta = azione.stato === "annullato" || azione.stato === "scartato";
   const attiva = azione.stato === "salvato" || azione.stato === "confermato";
@@ -516,15 +540,17 @@ function SchedaAzione({
       <span className="min-w-0 flex-1">
         <span className="block text-xs text-muted-foreground">
           {ETICHETTA_TIPO[azione.tipo]} ·{" "}
-          <span
+          <Bump
+            value={azione.stato}
             className={cn(
               azione.stato === "errore" && "text-destructive",
               azione.stato === "da_confermare" && "text-warning",
               attiva && "text-success",
             )}
           >
+            {attiva && <SpuntaAnimata animata={nuova || montata.current} className="mr-1 inline-block h-3 w-3 align-middle" />}
             {stato}
-          </span>
+          </Bump>
         </span>
         {azione.dati && (
           <>

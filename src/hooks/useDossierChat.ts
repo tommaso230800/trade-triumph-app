@@ -38,7 +38,7 @@ export function useDossierChat(clienteId?: string) {
     staleTime: 60_000,
     queryFn: async () => {
       const id = clienteId!;
-      const [cliente, ordini, statistiche, aziende, riordino, scadenze, prezzi, contratti] = await Promise.all([
+      const [cliente, ordini, statistiche, aziende, riordino, scadenze, prezzi, contratti, concorrenza, promo] = await Promise.all([
         db.from<DatiDossier["cliente"]>("clienti")
           .select("id, nome, azienda, citta, provincia, indirizzo, cap, telefono, email, pec, partita_iva, codice_sdi, tipologia_cliente, consorzio, condizioni_attive")
           .eq("id", id)
@@ -78,12 +78,32 @@ export function useDossierChat(clienteId?: string) {
             .eq("cliente_id", id)
             .limit(100),
         ),
+        facoltativa(
+          db.from<{ nome: string; marca: string | null; formato: string | null; prezzo_acquisto: number | null; condizioni: string | null; agente_concorrente: string | null; stato: string | null; nostro_prodotto_id: string | null; nostro_prezzo: number | null; note: string | null; last_updated_at: string | null }>("competitor_products")
+            .select("nome, marca, formato, prezzo_acquisto, condizioni, agente_concorrente, stato, nostro_prodotto_id, nostro_prezzo, note, last_updated_at")
+            .eq("cliente_id", id)
+            .limit(100),
+        ),
+        facoltativa(
+          db.from<{ data_concessione: string | null; tipo_promo: string | null; descrizione: string | null; prodotto_nome: string | null; valore: number | null; costo_stimato: number | null; contropartita: string | null; deleted_at: string | null }>("promo_clienti")
+            .select("data_concessione, tipo_promo, descrizione, prodotto_nome, valore, costo_stimato, contropartita, deleted_at")
+            .eq("cliente_id", id)
+            .order("data_concessione", { ascending: false })
+            .limit(60),
+        ),
       ]);
       if (cliente.error) throw cliente.error;
       if (ordini.error) throw ordini.error;
       if (aziende.error) throw aziende.error;
       const anagrafica = cliente.data?.[0];
       if (!anagrafica) throw new Error("Cliente non trovato");
+
+      // Nome della nostra alternativa indicata nelle schede concorrenza.
+      const idNostri = [...new Set((concorrenza ?? []).map((c) => c.nostro_prodotto_id).filter((x): x is string => !!x))];
+      const nostri = idNostri.length
+        ? (await facoltativa(db.from<{ id: string; nome: string; formato: string | null }>("prodotti").select("id, nome, formato").in("id", idNostri).limit(100))) ?? []
+        : [];
+      const nomeNostro = new Map(nostri.map((p) => [p.id, nomeConFormato(p.nome, p.formato)]));
 
       return {
         cliente: anagrafica,
@@ -106,6 +126,22 @@ export function useDossierChat(clienteId?: string) {
         contratti: contratti
           ?.filter((k) => !k.deleted_at)
           .map((k) => ({ azienda: k.aziende?.nome ?? null, anno: k.anno, premio: k.percentuale_premio, soglia: k.soglia_fatturato, note: k.note })) ?? null,
+        concorrenza: concorrenza?.map((c) => ({
+          nome: c.nome,
+          marca: c.marca,
+          formato: c.formato,
+          prezzo: c.prezzo_acquisto,
+          condizioni: c.condizioni,
+          fornitore: c.agente_concorrente,
+          stato: c.stato,
+          nostro: c.nostro_prodotto_id ? nomeNostro.get(c.nostro_prodotto_id) ?? null : null,
+          nostro_prezzo: c.nostro_prezzo,
+          note: c.note,
+          aggiornato: c.last_updated_at,
+        })) ?? null,
+        promoConcesse: promo
+          ?.filter((p) => !p.deleted_at)
+          .map((p) => ({ data: p.data_concessione, tipo: p.tipo_promo, descrizione: p.descrizione, prodotto: p.prodotto_nome, valore: p.valore, costo: p.costo_stimato, contropartita: p.contropartita })) ?? null,
       };
     },
   });

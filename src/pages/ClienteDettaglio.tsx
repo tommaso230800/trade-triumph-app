@@ -218,7 +218,7 @@ const ClienteDettaglio = () => {
   };
   const apriSalvataggio = (tipo: TipoAzione) => {
     if (tipo === "promemoria") navigate("/promemoria");
-    else if (tipo === "visita") setTab("visite");
+    else if (tipo === "visita" || tipo === "concorrenza") setTab("visite");
     else {
       setTab("panoramica");
       setTimeout(() => document.getElementById("agenda-cliente")?.scrollIntoView({ block: "start" }), 50);
@@ -604,7 +604,7 @@ const ClienteDettaglio = () => {
                       <p className="text-xs text-muted-foreground mb-1">Prodotti inclusi:</p>
                       <div className="flex flex-wrap gap-1">
                         {promo.canvass_prodotti.slice(0, 3).map((cp: any) => (
-                          <Badge key={cp.id} variant="outline" className="text-xs">
+                          <Badge key={cp.prodotto_id ?? cp.id} variant="outline" className="text-xs">
                             {cp.prodotti?.nome}
                           </Badge>
                         ))}
