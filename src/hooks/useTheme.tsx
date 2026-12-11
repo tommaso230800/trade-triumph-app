@@ -13,10 +13,13 @@ export type ThemeStyle = "modern" | "classic" | "minimal" | "vibrant" | "dark";
  *   Damir Sokolovsky, CC BY 4.0). Palette propria, il tema colore non si applica.
  * - "tremor": valori del tema di Tremor (github.com/tremorlabs/tremor,
  *   Apache-2.0), libreria per cruscotti. Palette propria, il tema colore non si applica.
+ * - "arioso": chiaro e luminoso, barra di navigazione blu notte a pillola,
+ *   card bianche molto arrotondate, pulsanti a pillola, titoli con una
+ *   parola in corsivo. Palette propria, il tema colore non si applica.
  */
-export type DesignStyle = "classico" | "pannelli" | "unslop" | "tremor";
+export type DesignStyle = "classico" | "pannelli" | "unslop" | "tremor" | "arioso";
 
-const DESIGNS: DesignStyle[] = ["classico", "pannelli", "unslop", "tremor"];
+const DESIGNS: DesignStyle[] = ["classico", "pannelli", "unslop", "tremor", "arioso"];
 export const isDesign = (v: unknown): v is DesignStyle => typeof v === "string" && (DESIGNS as string[]).includes(v);
 
 /**
@@ -36,6 +39,7 @@ export const designConfigs: Record<DesignStyle, { name: string; description: str
   pannelli: { name: "Pannelli scuri", description: "Scuro a pannelli, angoli morbidi, accento blu" },
   unslop: { name: "Unslop", description: "Interfaccia quieta, un solo accento, cifre da bolla" },
   tremor: { name: "Tremor", description: "Stile da cruscotto: grigi chiari, bordi sottili, numeri in evidenza" },
+  arioso: { name: "Arioso", description: "Luminoso: barra blu notte, card bianche arrotondate, pulsanti a pillola" },
 };
 
 interface ThemeContextType {
@@ -145,10 +149,12 @@ export function ThemeProvider({ children }: { children: ReactNode }) {
     const panel = design === "pannelli";
     const unslop = design === "unslop";
     const tremor = design === "tremor";
+    const arioso = design === "arioso";
     root.classList.toggle("design-panel", panel);
     root.classList.toggle("design-unslop", unslop);
     root.classList.toggle("design-tremor", tremor);
-    document.querySelector('meta[name="theme-color"]')?.setAttribute("content", panel ? "#121419" : unslop ? "#fafafa" : tremor ? "#f9fafb" : "#f2f5fa");
+    root.classList.toggle("design-arioso", arioso);
+    document.querySelector('meta[name="theme-color"]')?.setAttribute("content", panel ? "#121419" : unslop ? "#fafafa" : tremor ? "#f9fafb" : arioso ? "#eef0f7" : "#f2f5fa");
 
     // Apply colors (solo con il design Classico: gli altri hanno la loro palette)
     Object.entries(config.colors).forEach(([key, value]) => {

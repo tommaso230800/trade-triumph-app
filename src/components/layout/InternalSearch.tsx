@@ -23,6 +23,8 @@ function docLink(d: DocLinkable): string {
   return "/aziende";
 }
 
+const scorciatoia = typeof navigator !== "undefined" && /Mac|iPhone|iPad/.test(navigator.userAgent) ? "⌘K" : "Ctrl K";
+
 export function InternalSearch() {
   const [open, setOpen] = useState(false);
   const [term, setTerm] = useState("");
@@ -55,6 +57,7 @@ export function InternalSearch() {
   return <>
     <Button variant="outline" onClick={() => setOpen(true)} className="h-11 w-full justify-start gap-2 text-muted-foreground lg:w-80" aria-label="Ricerca interna">
       <Search className="h-4 w-4 shrink-0" /> Cerca nel CRM
+      <kbd aria-hidden className="ml-auto hidden rounded-full bg-muted px-2 py-0.5 font-sans text-xs text-muted-foreground arioso:lg:inline">{scorciatoia}</kbd>
     </Button>
     <Dialog open={open} onOpenChange={setOpen}>
       <DialogContent className="p-0 sm:max-w-xl">

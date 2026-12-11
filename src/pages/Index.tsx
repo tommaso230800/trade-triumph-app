@@ -390,7 +390,7 @@ const Index = () => {
             <div className="min-w-0">
               <p className="text-xs font-medium text-scatto-muted">{oggiLabel}</p>
               <h1 className="font-display text-2xl font-bold tracking-tight text-scatto-ink">
-                {greeting}{firstName ? `, ${firstName}` : ""}
+                {greeting}{firstName ? <>, <span className="titolo-accento">{firstName}</span></> : ""}
               </h1>
             </div>
 
@@ -422,7 +422,7 @@ const Index = () => {
               {isLoading ? (
                 <Skeleton className="h-72 rounded-xl" />
               ) : (
-                <DashCard bodyClassName="space-y-6">
+                <DashCard className="superficie-protagonista" bodyClassName="space-y-6">
                   <div className="grid gap-6 md:grid-cols-[1.1fr,1fr] md:items-start">
                     <div className="min-w-0">
                       <p className="text-sm text-scatto-muted">

@@ -146,7 +146,8 @@ export interface OrdinePrefill {
   tipo_pagamento?: string;
   /** Imponibile dichiarato nel documento: solo riferimento per la revisione. */
   totale_documento?: number;
-  origine?: "riordino" | "import";
+  /** "chat": ordine dettato all'assistente; quantità in cartoni + pezzi sfusi, prezzi dal modulo. */
+  origine?: "riordino" | "import" | "chat";
 }
 
 const decimalIt = (n: number) => String(Number(n.toFixed(4))).replace(".", ",");
@@ -386,7 +387,7 @@ export function NuovoOrdineDialog({ open, onOpenChange, onOrderCreated, prefill,
       if (righe.some((x) => x.prodotto_id === prodotto.id && !!x.is_omaggio === !!r.is_omaggio)) continue;
       const base = buildRiga(prodotto, Math.max(0, Math.round(r.quantita_cartoni)));
       if (prefill.origine !== "import") {
-        righe.push(base);
+        righe.push(prefill.origine === "chat" && r.quantita_pezzi ? { ...base, quantita_pezzi: Math.max(0, Math.round(r.quantita_pezzi)) } : base);
         continue;
       }
       // Import documento: si tengono i valori letti dal file, tutti modificabili nel modulo.

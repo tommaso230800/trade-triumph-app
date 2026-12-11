@@ -105,6 +105,7 @@ const App = () => (
                 <Route path="/riordino" element={<RiordinoForecast />} />
                 <Route path="/promemoria" element={<Promemoria />} />
                 <Route path="/conversazioni" element={<Conversazioni />} />
+                <Route path="/conversazioni/:clienteId" element={<Conversazioni />} />
                 <Route path="/posta" element={<Navigate to="/impostazioni/agente-email" replace />} />
                 <Route path="/intelligenza-commerciale" element={<IntelligenzaCommerciale />} />
                 <Route path="/impostazioni" element={<Impostazioni />} />

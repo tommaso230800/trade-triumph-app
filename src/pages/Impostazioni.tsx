@@ -169,6 +169,7 @@ const Impostazioni = () => {
                       pannelli: { box: "rounded-xl bg-[#121419]", side: "rounded-lg bg-[#1a1d23]", card: "rounded-lg bg-[#1a1d23]", dot: "rounded-full bg-[#3b82f6]" },
                       unslop: { box: "rounded-md border border-black/10 bg-[#fafafa]", side: "rounded-sm border border-black/10 bg-white", card: "rounded-sm border border-black/10 bg-white", dot: "rounded-full bg-[#1b46c2]" },
                       tremor: { box: "rounded-md border border-[#e5e7eb] bg-[#f9fafb]", side: "rounded-sm border border-[#e5e7eb] bg-white", card: "rounded-sm border border-[#e5e7eb] bg-white shadow-sm", dot: "rounded-full bg-[#3b82f6]" },
+                      arioso: { box: "rounded-xl bg-[#eef0f7]", side: "rounded-full bg-[#172150]", card: "rounded-lg bg-white shadow-sm", dot: "rounded-full bg-[#2251e0]" },
                     }[key];
                     return (
                       <div aria-hidden className={cn("mb-3 flex h-16 gap-1 overflow-hidden p-1", pv.box)}>

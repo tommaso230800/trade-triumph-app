@@ -12,9 +12,11 @@ import {
   MessageSquare,
   Mic,
   MicOff,
+  ShoppingCart,
   StickyNote,
   UserPen,
 } from "lucide-react";
+import { useNavigate } from "react-router-dom";
 import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
 import { cn } from "@/lib/utils";
@@ -23,6 +25,10 @@ import { usePromemoria } from "@/hooks/usePromemoria";
 import { useEventiCliente } from "@/hooks/useEventi";
 import { useClientNotes } from "@/hooks/useClientNotes";
 import { useClientVisitsByClient } from "@/hooks/useClientVisits";
+import { useDossierChat } from "@/hooks/useDossierChat";
+import { dossierCliente } from "@/lib/chatDossier";
+import { NuovoOrdineDialog, type OrdinePrefill } from "@/components/ordini/NuovoOrdineDialog";
+import { ProformaDialog, type ProformaData } from "@/components/ordini/ProformaDialog";
 import {
   descriviAzione,
   ETICHETTA_TIPO,
@@ -33,6 +39,7 @@ import {
   type DatiScheda,
   type TipoAzione,
 } from "@/lib/chatCliente";
+import { erroreTabellaChat } from "@/lib/chatDossier";
 
 export type DatiCommerciali = Omit<DatiScheda, "promemoriaAperti" | "appuntamenti" | "note" | "visite">;
 
@@ -42,15 +49,19 @@ const ICONA: Record<TipoAzione, typeof BellRing> = {
   nota: StickyNote,
   visita: ClipboardCheck,
   aggiorna_cliente: UserPen,
+  ordine: ShoppingCart,
 };
 
 /** Suggerimenti rapidi: precompilano il testo, "Com'è messo?" invia subito. */
 const SUGGERIMENTI: { label: string; testo: string; invia?: boolean }[] = [
   { label: "Com'è messo?", testo: "Com'è messo questo cliente?", invia: true },
+  { label: "Rispetto all'anno scorso", testo: "Quanto sta fatturando rispetto all'anno scorso, azienda per azienda?", invia: true },
+  { label: "Ordine", testo: "Ordine: " },
   { label: "Promemoria", testo: "Ricordami di " },
   { label: "Appuntamento", testo: "Appuntamento " },
   { label: "Visita fatta", testo: "Visitato oggi: " },
   { label: "Nota", testo: "Nota: " },
+  { label: "Cosa compra?", testo: "Quali prodotti compra di più e quando li ha presi l'ultima volta?", invia: true },
 ];
 
 type Riconoscimento = {
@@ -79,14 +90,22 @@ const oraMessaggio = (iso: string) => {
 
 interface Props {
   cliente: { id: string; nome: string } & Partial<Record<CampoCliente, string | null>>;
-  datiCommerciali: DatiCommerciali;
+  /** Scheda breve calcolata dalla pagina cliente: si usa solo se il dossier completo non si carica. */
+  datiCommerciali?: DatiCommerciali;
   /** Dove si vede ciò che è stato salvato (cambio scheda o pagina). */
   onApri: (tipo: TipoAzione) => void;
+  /** "pagina": la chat scorre con la pagina (scheda cliente). "pannello": riempie il riquadro (Conversazioni). */
+  modo?: "pagina" | "pannello";
 }
 
-export function ChatCliente({ cliente, datiCommerciali, onApri }: Props) {
-  const { data: messaggi, isLoading, isError, refetch } = useChatMessaggi(cliente.id);
-  const { scrivi, rispondi, annulla, conferma } = useChatAzioni(cliente);
+export function ChatCliente({ cliente, datiCommerciali, onApri, modo = "pagina" }: Props) {
+  const navigate = useNavigate();
+  const { data: messaggi, isLoading, isError, error: erroreChat, refetch } = useChatMessaggi(cliente.id);
+  const { scrivi, rispondi, annulla, conferma, ordineSalvato } = useChatAzioni(cliente);
+  const { data: datiDossier, refetch: ricaricaDossier } = useDossierChat(cliente.id);
+  const [ordineAperto, setOrdineAperto] = useState<{ messaggio: MessaggioChat; indice: number; prefill: OrdinePrefill } | null>(null);
+  const [proforma, setProforma] = useState<ProformaData | null>(null);
+  const elenco = useRef<HTMLDivElement>(null);
   const { data: promemoria = [] } = usePromemoria();
   const { data: eventi = [] } = useEventiCliente(cliente.id);
   const { data: note = [] } = useClientNotes(cliente.id);
@@ -101,28 +120,58 @@ export function ChatCliente({ cliente, datiCommerciali, onApri }: Props) {
   const riconoscimento = useRef<Riconoscimento | null>(null);
   const Vocale = useMemo(riconoscimentoVocale, []);
 
-  const scheda = useMemo(
-    () =>
-      schedaCliente({
-        ...datiCommerciali,
-        promemoriaAperti: promemoria
-          .filter((p) => p.cliente_id === cliente.id && p.stato !== "fatto")
-          .map((p) => ({ titolo: p.titolo, data: oggiLocale(new Date(p.data_promemoria)) })),
-        appuntamenti: eventi.map((e) => ({ titolo: e.titolo, data: e.data, ora: e.orario_inizio?.slice(0, 5) ?? null })),
-        note: note.map((n) => ({ testo: n.note, categoria: n.category })),
-        visite: visite.map((v) => ({ data: v.data_visita, esito: v.esito, note: v.note_visita })),
-      }),
-    [datiCommerciali, promemoria, eventi, note, visite, cliente.id],
+  const agenda = useMemo(
+    () => ({
+      promemoria: promemoria
+        .filter((p) => p.cliente_id === cliente.id)
+        .map((p) => ({ titolo: p.titolo, data: oggiLocale(new Date(p.data_promemoria)), fatto: p.stato === "fatto" })),
+      appuntamenti: eventi.map((e) => ({ titolo: e.titolo, data: e.data, ora: e.orario_inizio?.slice(0, 5) ?? null })),
+      note: note.map((n) => ({ testo: n.note, categoria: n.category })),
+      visite: visite.map((v) => ({ data: v.data_visita, esito: v.esito, note: v.note_visita })),
+    }),
+    [promemoria, eventi, note, visite, cliente.id],
   );
+
+  /** Dossier completo; se non si carica, la scheda breve della pagina cliente. */
+  const preparaDossier = async () => {
+    const dati = datiDossier ?? (await ricaricaDossier()).data;
+    if (dati) {
+      return {
+        testo: dossierCliente({ ...dati, oggi: oggiLocale(), ...agenda }),
+        ordini: {
+          aziende: dati.aziende,
+          acquistati: new Set(dati.ordini.flatMap((o) => (o.ordini_righe ?? []).map((r) => r.prodotto_id).filter((x): x is string => !!x))),
+        },
+      };
+    }
+    if (datiCommerciali) {
+      return {
+        testo: schedaCliente({
+          ...datiCommerciali,
+          promemoriaAperti: agenda.promemoria.filter((p) => !p.fatto),
+          appuntamenti: agenda.appuntamenti,
+          note: agenda.note,
+          visite: agenda.visite,
+        }),
+        ordini: undefined,
+      };
+    }
+    return { testo: `Nome: ${cliente.nome}\n(dati commerciali non disponibili: N/D)`, ordini: undefined };
+  };
 
   // Ultimo messaggio in vista quando ne arriva uno nuovo.
   const quanti = (messaggi?.length ?? 0) + (inAttesa ? 1 : 0) + (errore ? 1 : 0);
   useEffect(() => {
     if (!quanti) return;
     const ridotto = window.matchMedia?.("(prefers-reduced-motion: reduce)").matches;
+    if (modo === "pannello") {
+      const el = elenco.current;
+      if (el) el.scrollTo({ top: el.scrollHeight, behavior: ridotto ? "auto" : "smooth" });
+      return;
+    }
     // La chat è l'ultima cosa della pagina: in fondo il campo di testo sta al suo posto, sotto l'ultimo messaggio.
     window.scrollTo({ top: document.documentElement.scrollHeight, behavior: ridotto ? "auto" : "smooth" });
-  }, [quanti]);
+  }, [quanti, modo]);
 
   useEffect(() => () => riconoscimento.current?.stop(), []);
 
@@ -138,10 +187,11 @@ export function ChatCliente({ cliente, datiCommerciali, onApri }: Props) {
     setInAttesa(true);
     setErrore(null);
     try {
-      const azioni = await rispondi(messaggio, storico, scheda);
-      const salvate = azioni.filter((a) => a.stato === "salvato").length;
+      const dossier = await preparaDossier();
+      const azioni = await rispondi(messaggio, storico, dossier.testo, dossier.ordini);
+      // Conferma visiva: le schede in chat ("Salvato", "Da confermare"). Il toast solo per gli errori,
+      // così non copre il campo di testo.
       if (azioni.some((a) => a.stato === "errore")) toast.error("Una parte non è stata salvata: controlla le schede in chat");
-      else if (salvate > 0) toast.success(salvate === 1 ? "Salvato" : `${salvate} cose salvate`);
     } catch (e) {
       setErrore({ messaggio: e instanceof Error ? e.message : "L'assistente non ha risposto. Riprova.", testo: messaggio });
     } finally {
@@ -206,16 +256,36 @@ export function ChatCliente({ cliente, datiCommerciali, onApri }: Props) {
     r.start();
   };
 
+  const apriOrdine = (m: MessaggioChat, i: number) => {
+    const a = m.azioni[i];
+    if (!a?.dati || a.dati.tipo !== "ordine") return;
+    if (a.stato === "confermato" && a.record_id) {
+      navigate(`/ordini?ordine=${a.record_id}`);
+      return;
+    }
+    setOrdineAperto({
+      messaggio: m,
+      indice: i,
+      prefill: {
+        cliente_id: cliente.id,
+        azienda_id: a.dati.azienda_id,
+        origine: "chat",
+        note: a.dati.note ?? undefined,
+        righe: a.dati.righe.map((r) => ({ prodotto_id: r.prodotto_id, quantita_cartoni: r.cartoni, quantita_pezzi: r.pezzi_sfusi })),
+      },
+    });
+  };
+
   const esegui = async (m: MessaggioChat, i: number, azione: "annulla" | "conferma") => {
     const chiave = `${m.id}:${i}`;
     setOccupato(chiave);
     try {
       if (azione === "annulla") {
         await annulla(m, i);
-        toast.success("Annullato");
+      } else if (m.azioni[i]?.tipo === "ordine") {
+        apriOrdine(m, i);
       } else {
         await conferma(m, i);
-        toast.success("Anagrafica aggiornata");
       }
     } catch (e) {
       toast.error(e instanceof Error ? e.message : "Operazione non riuscita. Riprova.");
@@ -225,7 +295,8 @@ export function ChatCliente({ cliente, datiCommerciali, onApri }: Props) {
   };
 
   return (
-    <section aria-label={`Chat su ${cliente.nome}`} className="flex flex-col gap-4">
+    <section aria-label={`Chat su ${cliente.nome}`} className={cn("flex flex-col gap-4", modo === "pannello" && "h-full min-h-0 gap-0")}>
+      <div ref={elenco} className={cn(modo === "pannello" && "min-h-0 flex-1 overflow-y-auto overscroll-contain p-4")}>
       {isLoading ? (
         <div className="space-y-3" aria-busy="true" aria-label="Caricamento chat">
           <Skeleton className="ml-auto h-12 w-3/5 rounded-xl" />
@@ -233,9 +304,20 @@ export function ChatCliente({ cliente, datiCommerciali, onApri }: Props) {
           <Skeleton className="ml-auto h-10 w-2/5 rounded-xl" />
         </div>
       ) : isError ? (
-        <div className="space-y-3 rounded-xl border bg-card p-6 text-center shadow-card">
-          <p className="text-sm font-semibold">Non riesco a caricare la chat</p>
-          <p className="text-sm text-muted-foreground">Controlla la connessione e riprova.</p>
+        <div className="space-y-3 rounded-xl border bg-card p-6 text-center shadow-card" role="alert">
+          {erroreTabellaChat(erroreChat) ? (
+            <>
+              <p className="text-sm font-semibold">La chat non è ancora attiva sul database</p>
+              <p className="text-sm text-muted-foreground">
+                Manca l'aggiornamento 0053 (tabella dei messaggi): va applicato in Lovable, poi la chat funziona subito.
+              </p>
+            </>
+          ) : (
+            <>
+              <p className="text-sm font-semibold">Non riesco a caricare la chat</p>
+              <p className="text-sm text-muted-foreground">Controlla la connessione e riprova.</p>
+            </>
+          )}
           <Button variant="outline" onClick={() => refetch()}>Riprova</Button>
         </div>
       ) : !messaggi?.length && !inAttesa && !errore ? (
@@ -243,7 +325,8 @@ export function ChatCliente({ cliente, datiCommerciali, onApri }: Props) {
           <MessageSquare className="mx-auto h-6 w-6 text-muted-foreground" />
           <p className="text-sm font-semibold">Scrivi cosa è successo con {cliente.nome}</p>
           <p className="text-sm text-muted-foreground">
-            Salvo io promemoria, appuntamenti, note e visite nel posto giusto. Puoi anche chiedermi com'è messo.
+            Salvo io promemoria, appuntamenti, note e visite nel posto giusto e preparo gli ordini da confermare.
+            Chiedimi qualsiasi cosa sui suoi numeri: fatturato per azienda, confronto con l'anno scorso, prodotti, scadenze.
           </p>
         </div>
       ) : (
@@ -265,7 +348,7 @@ export function ChatCliente({ cliente, datiCommerciali, onApri }: Props) {
                       key={i}
                       azione={a}
                       occupato={occupato === `${m.id}:${i}`}
-                      onApri={() => onApri(a.tipo)}
+                      onApri={() => (a.tipo === "ordine" ? apriOrdine(m, i) : onApri(a.tipo))}
                       onAnnulla={() => esegui(m, i, "annulla")}
                       onConferma={() => esegui(m, i, "conferma")}
                     />
@@ -307,9 +390,15 @@ export function ChatCliente({ cliente, datiCommerciali, onApri }: Props) {
           )}
         </ol>
       )}
+      </div>
 
       <div
-        className="sopra-barra-inferiore sticky z-30 -mx-1 space-y-2 rounded-xl border bg-card p-2 shadow-card"
+        className={cn(
+          "space-y-2 bg-card p-2",
+          modo === "pannello"
+            ? "border-t pb-[max(0.5rem,env(safe-area-inset-bottom))]"
+            : "sopra-barra-inferiore sticky z-30 -mx-1 rounded-xl border shadow-card",
+        )}
       >
         <div className="flex gap-2 overflow-x-auto scrollbar-none">
           {SUGGERIMENTI.map((s) => (
@@ -366,6 +455,25 @@ export function ChatCliente({ cliente, datiCommerciali, onApri }: Props) {
           </Button>
         </form>
       </div>
+
+      {ordineAperto && (
+        <NuovoOrdineDialog
+          open
+          onOpenChange={(v) => {
+            if (!v) setOrdineAperto(null);
+          }}
+          prefill={ordineAperto.prefill}
+          onOrderCreated={(dati) => {
+            const { messaggio, indice } = ordineAperto;
+            setOrdineAperto(null);
+            setProforma(dati);
+            void ordineSalvato(messaggio, indice, dati.ordine_id).catch(() =>
+              toast.error("Ordine salvato, ma la chat non si è aggiornata: lo trovi in Ordini"),
+            );
+          }}
+        />
+      )}
+      <ProformaDialog open={!!proforma} onOpenChange={(v) => !v && setProforma(null)} data={proforma} />
     </section>
   );
 }
@@ -397,7 +505,9 @@ function SchedaAzione({
           : azione.stato === "da_confermare"
             ? "Da confermare"
             : azione.stato === "confermato"
-              ? "Aggiornato"
+              ? azione.tipo === "ordine"
+                ? "Ordine salvato"
+                : "Aggiornato"
               : "Salvato";
 
   const contenuto = (
@@ -441,7 +551,7 @@ function SchedaAzione({
         ) : (
           <div className="flex min-w-0 flex-1 items-start gap-3 p-3">{contenuto}</div>
         )}
-        {attiva && (
+        {attiva && azione.tipo !== "ordine" && (
           <Button
             variant="ghost"
             className="h-auto min-h-11 shrink-0 rounded-l-none rounded-r-xl px-3 text-muted-foreground"
@@ -455,7 +565,7 @@ function SchedaAzione({
       {azione.stato === "da_confermare" && (
         <div className="flex gap-2 px-3 pb-3 pl-10">
           <Button className="h-11 px-4" disabled={occupato} onClick={onConferma}>
-            Conferma
+            {azione.tipo === "ordine" ? "Apri e conferma" : "Conferma"}
           </Button>
           <Button variant="ghost" className="h-11 px-3" disabled={occupato} onClick={onAnnulla}>
             Scarta

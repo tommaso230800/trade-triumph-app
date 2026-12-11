@@ -11,7 +11,7 @@
     <!-- Fonts -->
     <link rel="preconnect" href="https://fonts.googleapis.com">
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-    <link href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@400;500;600;700&family=DM+Sans:opsz,wght@9..40,400;9..40,500;9..40,600;9..40,700;9..40,800&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet">
+    <link href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@400;500;600;700&family=DM+Sans:opsz,wght@9..40,400;9..40,500;9..40,600;9..40,700;9..40,800&family=JetBrains+Mono:wght@400;500&family=Instrument+Serif:ital@1&display=swap" rel="stylesheet">
 
     <!-- PWA Manifest -->
     <link rel="manifest" href="/manifest.json" />
@@ -72,7 +72,7 @@
         try {
           var d = localStorage.getItem("app-design"), t = localStorage.getItem("app-theme");
           var dark = d === "pannelli" || ((!d || d === "classico") && t === "dark");
-          el.style.background = d === "pannelli" ? "#121419" : dark ? "#0f141d" : d === "unslop" ? "#fafafa" : d === "tremor" ? "#f9fafb" : "#f2f5fa";
+          el.style.background = d === "pannelli" ? "#121419" : dark ? "#0f141d" : d === "unslop" ? "#fafafa" : d === "tremor" ? "#f9fafb" : d === "arioso" ? "#eef0f7" : "#f2f5fa";
           if (dark) el.classList.add("sp-dark");
         } catch (e) {}
         var still = window.matchMedia && window.matchMedia("(prefers-reduced-motion: reduce)").matches;

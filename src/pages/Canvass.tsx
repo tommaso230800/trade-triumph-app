@@ -26,6 +26,7 @@ import { PromoDetailSheet } from "@/components/canvass/PromoDetailSheet";
 import { ActivePromosSection } from "@/components/canvass/ActivePromosSection";
 import { AIImportCanvassDialog } from "@/components/canvass/AIImportCanvassDialog";
 import { formatEuro } from "@/lib/format";
+import { TitoloAccento } from "@/components/ui/titolo-accento";
 
 const tipoConfig = {
   sconto_percentuale: { label: "Sconto %", icon: Percent, color: "bg-primary/10 text-primary" },
@@ -192,7 +193,7 @@ export default function CanvassPage() {
         <div className="flex flex-col md:flex-row md:items-center md:justify-between gap-4">
           <div className="space-y-1">
             <p className="text-xs font-medium text-muted-foreground">Canvass</p>
-            <h1 className="font-display text-2xl font-bold tracking-tight text-foreground">Promozioni & PFA</h1>
+            <h1 className="font-display text-2xl font-bold tracking-tight text-foreground"><TitoloAccento testo="Promozioni & PFA" /></h1>
             <p className="text-sm text-muted-foreground">Gestisci promozioni, sconti e premi fine anno</p>
           </div>
           <div className="flex flex-wrap gap-2">

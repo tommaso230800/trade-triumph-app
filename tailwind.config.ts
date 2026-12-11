@@ -17,6 +17,8 @@ export default {
         sans: ['DM Sans', 'Inter', 'system-ui', 'sans-serif'],
         display: ['Space Grotesk', 'DM Sans', 'system-ui', 'sans-serif'],
         mono: ['JetBrains Mono', 'ui-monospace', 'monospace'],
+        // Corsivo d'accento dei titoli nel design Arioso.
+        serif: ['Instrument Serif', 'Georgia', 'serif'],
       },
       fontSize: {
         'display-xl': ['3.5rem', { lineHeight: '1.1', letterSpacing: '-0.02em', fontWeight: '800' }],
@@ -278,5 +280,7 @@ export default {
     // Variante `panel:` = stili attivi solo con il design "Pannelli scuri"
     // (classe .design-panel su <html>, scelta in Impostazioni → Design).
     ({ addVariant }: { addVariant: (name: string, def: string) => void }) => addVariant("panel", ".design-panel &"),
+    // Variante `arioso:` = stili attivi solo con il design "Arioso".
+    ({ addVariant }: { addVariant: (name: string, def: string) => void }) => addVariant("arioso", ".design-arioso &"),
   ],
 } satisfies Config;

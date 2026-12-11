@@ -7,6 +7,7 @@ import { QuickActionsMenu } from "./QuickActions";
 import { supabase } from "@/integrations/supabase/client";
 import { Loader2 } from "lucide-react";
 import { InternalSearch } from "./InternalSearch";
+import { BarraContesto } from "./BarraContesto";
 import { NotificationBell } from "@/components/notifiche/NotificationBell";
 
 interface MainLayoutProps {
@@ -99,7 +100,7 @@ export function MainLayout({ children }: MainLayoutProps) {
         className="lg:pl-32 xl:pl-72 min-h-screen min-h-[100dvh] overflow-y-auto overflow-x-hidden text-foreground"
         style={{ WebkitOverflowScrolling: 'touch' }}
       >
-        <div className="crm-page min-w-0 p-4 pt-6 pb-24 lg:p-8 lg:pt-4 lg:pb-8 panel:mx-auto panel:max-w-screen-2xl panel:md:p-6 panel:md:pb-28 panel:lg:p-8 panel:lg:pt-4"><div className="mb-6 flex items-center gap-2 print:hidden"><div className="min-w-0 flex-1 lg:max-w-md"><InternalSearch /></div><div className="hidden lg:ml-auto lg:block"><QuickActionsMenu /></div><NotificationBell /></div><div id="contenuto" tabIndex={-1} className="outline-none">{children}</div></div>
+        <div className="crm-page min-w-0 p-4 pt-6 pb-24 arioso:pb-28 lg:p-8 lg:pt-4 lg:pb-8 arioso:lg:pb-8 arioso:mx-auto arioso:max-w-screen-2xl panel:mx-auto panel:max-w-screen-2xl panel:md:p-6 panel:md:pb-28 panel:lg:p-8 panel:lg:pt-4"><div className="mb-6 flex items-center gap-2 print:hidden"><BarraContesto /><div className="min-w-0 flex-1 lg:max-w-md arioso:lg:ml-auto arioso:lg:flex-none"><InternalSearch /></div><div className="hidden lg:ml-auto lg:block arioso:lg:ml-0"><QuickActionsMenu /></div><NotificationBell /></div><div id="contenuto" tabIndex={-1} className="outline-none">{children}</div></div>
       </main>
       <BottomNav
         onOpenMore={() => setMobileMenuOpen(true)}

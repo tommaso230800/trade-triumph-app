@@ -123,6 +123,8 @@ describe("normalizzaAzioni", () => {
     expect(out.map((a) => [a.tipo, a.stato])).toEqual([
       ["nota", "salvato"],
       ["appuntamento", "scartato"],
+      // Ordine senza catalogo: scheda "non salvato" con il motivo, mai un ordine creato.
+      ["ordine", "scartato"],
     ]);
   });
   it("ignora risposte non valide", () => {

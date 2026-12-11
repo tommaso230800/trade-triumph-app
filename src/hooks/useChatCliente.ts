@@ -8,7 +8,10 @@ import {
   rigaDaSalvare,
   type AzioneChat,
   type CampoCliente,
+  type CatalogoOrdini,
 } from "@/lib/chatCliente";
+import { abbinaAzienda } from "@/lib/chatDossier";
+import { caricaCatalogo } from "@/hooks/useDossierChat";
 
 /**
  * Messaggi della chat per cliente (tabella personale chat_cliente_messaggi,
@@ -116,23 +119,46 @@ export function useChatAzioni(cliente: ClienteChat | null | undefined) {
   /**
    * Chiede la risposta all'assistente, salva subito promemoria / appuntamenti /
    * note / visite e registra la risposta con l'elenco dei salvataggi.
+   * `dossier`: dati reali del cliente (src/lib/chatDossier.ts).
+   * `ordini`: aziende e prodotti già acquistati, per gli ordini dettati in chat.
    */
-  const rispondi = async (messaggio: string, storico: MessaggioChat[], scheda: string) => {
+  const rispondi = async (
+    messaggio: string,
+    storico: MessaggioChat[],
+    dossier: string,
+    ordini?: { aziende: { id: string; nome: string }[]; acquistati: Set<string> },
+  ) => {
     if (!user?.id || !cliente) throw new ErroreChat("Sessione scaduta: accedi di nuovo.");
     const { data, error } = await supabase.functions.invoke("chat-cliente", {
       body: {
         cliente: { id: cliente.id, nome: cliente.nome },
-        scheda,
+        dossier,
+        // Per una funzione non ancora aggiornata, che legge solo la scheda breve.
+        scheda: dossier.slice(0, 6000),
         messaggio,
         storico: storico.slice(-16).map((m) => ({ ruolo: m.ruolo, testo: testoPerStorico(m) })),
       },
     });
     if (error || !data || typeof data.risposta !== "string") {
-      const msg = (data as { error?: string } | null)?.error;
-      throw new ErroreChat(msg && !/[{}]/.test(msg) ? msg : "L'assistente non ha risposto. Riprova tra poco.");
+      throw new ErroreChat(await messaggioErroreFunzione(error, data));
     }
     const oggi = typeof data.oggi === "string" && /^\d{4}-\d{2}-\d{2}$/.test(data.oggi) ? data.oggi : oggiLocale();
-    const azioni = normalizzaAzioni(data.azioni, oggi, cliente);
+
+    // Ordine dettato: catalogo dell'azienda detta (o di tutte, se non l'ha detta).
+    let catalogo: CatalogoOrdini | null = null;
+    const ordiniAI = Array.isArray(data.azioni) ? (data.azioni as { tipo?: unknown; azienda?: unknown }[]).filter((a) => a?.tipo === "ordine") : [];
+    if (ordiniAI.length && ordini) {
+      const ids = ordiniAI
+        .map((a) => (typeof a.azienda === "string" ? abbinaAzienda(a.azienda, ordini.aziende)?.id : undefined))
+        .filter((x): x is string => !!x);
+      const tutteDette = ids.length === ordiniAI.length;
+      try {
+        catalogo = { aziende: ordini.aziende, prodotti: await caricaCatalogo(tutteDette ? [...new Set(ids)] : undefined), acquistati: ordini.acquistati };
+      } catch {
+        catalogo = null;
+      }
+    }
+    const azioni = normalizzaAzioni(data.azioni, oggi, cliente, catalogo);
 
     for (const a of azioni) {
       if (a.stato !== "salvato" || !a.dati) continue;
@@ -220,7 +246,37 @@ export function useChatAzioni(cliente: ClienteChat | null | undefined) {
     await aggiorna();
   };
 
-  return { scrivi, rispondi, annulla, conferma };
+  /** Ordine della chat salvato dal modulo: la scheda in chat porta all'ordine. */
+  const ordineSalvato = async (messaggio: MessaggioChat, indice: number, ordineId: string) => {
+    await segna(messaggio, indice, { stato: "confermato", record_id: ordineId });
+    await aggiorna();
+  };
+
+  return { scrivi, rispondi, annulla, conferma, ordineSalvato };
+}
+
+/**
+ * Messaggio leggibile quando la funzione AI non risponde. Distingue la
+ * funzione non pubblicata (da pubblicare in Lovable) dagli errori momentanei.
+ */
+async function messaggioErroreFunzione(error: unknown, data: unknown): Promise<string> {
+  const proprio = (data as { error?: string } | null)?.error;
+  if (proprio && !/[{}]/.test(proprio)) return proprio;
+  const e = error as { name?: string; message?: string; context?: { status?: number; json?: () => Promise<unknown> } } | null;
+  const stato = e?.context?.status;
+  if (e?.context?.json) {
+    try {
+      const corpo = (await e.context.json()) as { error?: string } | null;
+      if (corpo?.error && !/[{}]/.test(corpo.error)) return corpo.error;
+    } catch {
+      /* corpo non JSON */
+    }
+  }
+  if (stato === 404 || e?.name === "FunctionsRelayError" || /not found|Failed to send a request/i.test(e?.message ?? "")) {
+    return "L'assistente non è raggiungibile: la funzione chat-cliente non risulta pubblicata. Pubblica il progetto in Lovable e riprova.";
+  }
+  if (stato === 401) return "Sessione scaduta: esci e rientra, poi riprova.";
+  return "L'assistente non ha risposto. Riprova tra poco.";
 }
 
 /** Il testo dell'assistente nello storico include cosa è stato salvato, così l'AI non lo ripete. */
