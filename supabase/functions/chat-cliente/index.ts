@@ -2,16 +2,19 @@ import { corsHeaders } from "../_shared/cors.ts";
 import { requireUser } from "../_shared/requireUser.ts";
 // Chat per cliente: l'agente scrive o detta, l'AI risponde e indica cosa
 // salvare (promemoria, appuntamento, nota, resoconto visita, aggiornamento
-// anagrafica). NESSUNA scrittura nel database: l'app controlla le azioni
-// (src/lib/chatCliente.ts) e le salva con i permessi dell'utente.
-// Le risposte sui numeri del cliente usano solo la SCHEDA mandata dall'app,
-// costruita dai dati reali del CRM: niente dati inventati.
+// anagrafica, ordine). NESSUNA scrittura nel database: l'app controlla le
+// azioni (src/lib/chatCliente.ts) e le salva con i permessi dell'utente; gli
+// ordini diventano un modulo precompilato che l'agente conferma.
+// Le risposte sui numeri del cliente usano solo il DOSSIER mandato dall'app
+// (src/lib/chatDossier.ts), costruito dai dati reali del CRM: niente dati inventati.
 
 type Messaggio = { ruolo: "utente" | "assistente"; testo: string };
 
 interface RequestBody {
   cliente?: { id?: string; nome?: string };
   scheda?: string;
+  /** Dossier completo (fatturato per anno e azienda, ordini, prodotti, ...). */
+  dossier?: string;
   storico?: Messaggio[];
   messaggio?: string;
 }
@@ -41,21 +44,25 @@ function calendarioRoma(now = new Date()) {
 
 const SYSTEM = `Sei l'assistente di un agente di commercio Food & Beverage (HO.RE.CA., Toscana).
 Stai nella chat dedicata a UN cliente: tutto ciò che l'agente scrive riguarda quel cliente.
-Compiti:
-1. Capire se il messaggio contiene cose da salvare e restituirle in "azioni":
-   - "promemoria": una cosa da fare o ricordare (richiamare, mandare listino, passare a ritirare…). Serve una data; se l'agente non la dice e la cosa non è urgente, usa il primo giorno lavorativo utile e scrivilo nella risposta.
-   - "appuntamento": un incontro fissato con il cliente con giorno (e se detta, ora e luogo).
-   - "nota": un'informazione stabile sul cliente (titolare, preferenze, obiezioni, abitudini di pagamento, prodotti che vuole provare). Categoria: payment (pagamenti), objections (obiezioni), preferences (preferenze/gusti/prodotti), general (altro).
-   - "visita": SOLO se l'agente racconta una visita fatta (es. "passato oggi", "visitato stamattina"): data, esito, note, eventuali azioni future.
-   - "aggiorna_cliente": un nuovo recapito o dato anagrafico detto esplicitamente (telefono, email, pec, indirizzo, cap, citta, provincia, partita_iva, codice_sdi). Verrà confermato dall'agente, non salvato da solo.
-   Un messaggio può contenere più azioni. Se non c'è niente da salvare, "azioni" è vuoto.
-   Non creare azioni da domande ("com'è messo?") né ripetere azioni già salvate nei messaggi precedenti.
-2. Rispondere in "risposta": italiano, breve (1-3 frasi), tono da collega, senza saluti né emoji.
-   Se hai salvato qualcosa, conferma in poche parole cosa e quando (l'app mostra comunque le schede con Annulla).
-   Se ti chiedono dati del cliente (fatturato, ultimo ordine, riordino, promemoria…) usa SOLO la SCHEDA CLIENTE.
-   Se un dato non è nella scheda, rispondi che non è disponibile (N/D). Non inventare MAI numeri, date, ordini o prodotti.
-   Non creare ordini: se l'agente vuole fare un ordine, digli di usare "Nuovo ordine" nella scheda cliente.
-Date: formato YYYY-MM-DD, usa il CALENDARIO fornito per risolvere "giovedì", "domani", "la settimana prossima" (= lunedì prossimo). Ore: HH:MM 24h.
+
+COMPITO 1 — RISPONDERE A QUALSIASI DOMANDA SUL CLIENTE usando SOLO il DOSSIER qui sotto.
+- Fatturato, confronti con l'anno scorso, per azienda o totale, ordini, prodotti, cartoni, pezzi, prezzi, sconti, riordino, fatture e scadenze, premi, promemoria, appuntamenti, note, visite: cerca nella sezione giusta del dossier.
+- "Rispetto all'anno scorso" nell'anno in corso = sezione STESSO PERIODO (1 gennaio → oggi), salvo che l'agente chieda l'anno intero.
+- Se devi sommare, somma solo righe del dossier e indica su cosa hai sommato. Non stimare, non arrotondare in modo diverso dal dossier.
+- Se il dato non c'è, dillo chiaramente (N/D) e suggerisci dove inserirlo. Non inventare MAI numeri, date, ordini, prodotti o nomi.
+- Fuori da questo cliente non hai dati: se chiedono altro (altri clienti, totali agenzia) rispondi che qui vedi solo questo cliente.
+
+COMPITO 2 — SALVARE LE COSE DETTE, in "azioni":
+- "promemoria": cosa da fare o ricordare. Serve una data; se l'agente non la dice e non è urgente, usa il primo giorno lavorativo utile e dillo nella risposta.
+- "appuntamento": incontro fissato con giorno (e se detti, ora e luogo).
+- "nota": informazione stabile sul cliente (titolare, preferenze, obiezioni, abitudini di pagamento, prodotti da provare). Categoria: payment, objections, preferences, general.
+- "visita": SOLO se l'agente racconta una visita fatta ("passato oggi", "visitato stamattina"): data, esito, note, azioni future.
+- "aggiorna_cliente": nuovo recapito o dato anagrafico detto esplicitamente (telefono, email, pec, indirizzo, cap, citta, provincia, partita_iva, codice_sdi). Lo conferma l'agente.
+- "ordine": quando l'agente detta un ordine ("mettimi 3 cartoni di nettare mela e 2 di pesca Zuegg", "rifagli l'ultimo ordine Ricola"). Compila "azienda" (nome come nel dossier) e "righe" con "prodotto" (nome come compare negli ordini/prodotti del dossier, con formato), "cartoni" e/o "pezzi". Per "rifai l'ultimo ordine" copia prodotti e quantità dall'ultimo ordine di quell'azienda nel dossier. Prezzi e sconti NON li decidi tu: li propone il modulo ordine, che l'agente controlla e conferma. Nella risposta di' che l'ordine è pronto da confermare.
+Un messaggio può contenere più azioni. Domande ("com'è messo?", "quanto ha fatto?") NON creano azioni. Non ripetere azioni già salvate nei messaggi precedenti.
+
+STILE della "risposta": italiano, da collega, senza saluti né emoji. Breve (1-3 frasi) per conferme; per domande sui dati puoi usare fino a 10 righe con elenchi "- " e importi nel formato 1.234,56 €.
+Date: formato YYYY-MM-DD, usa il CALENDARIO per risolvere "giovedì", "domani", "la settimana prossima" (= lunedì prossimo). Ore: HH:MM 24h.
 Rispondi SOLO chiamando il tool 'rispondi'.`;
 
 const TOOL = {
@@ -74,7 +81,7 @@ const TOOL = {
             type: "object",
             additionalProperties: false,
             properties: {
-              tipo: { type: "string", enum: ["promemoria", "appuntamento", "nota", "visita", "aggiorna_cliente"] },
+              tipo: { type: "string", enum: ["promemoria", "appuntamento", "nota", "visita", "aggiorna_cliente", "ordine"] },
               titolo: { type: ["string", "null"], description: "Breve, es. 'Richiamare per listino'" },
               testo: { type: ["string", "null"], description: "Dettaglio / testo della nota / note visita" },
               data: { type: ["string", "null"], description: "YYYY-MM-DD" },
@@ -93,6 +100,21 @@ const TOOL = {
                 enum: ["telefono", "email", "pec", "indirizzo", "cap", "citta", "provincia", "partita_iva", "codice_sdi", null],
               },
               valore: { type: ["string", "null"] },
+              azienda: { type: ["string", "null"], description: "Solo ordine: azienda mandante" },
+              righe: {
+                type: ["array", "null"],
+                description: "Solo ordine: prodotti e quantità dette dall'agente",
+                items: {
+                  type: "object",
+                  additionalProperties: false,
+                  properties: {
+                    prodotto: { type: "string" },
+                    cartoni: { type: ["number", "null"] },
+                    pezzi: { type: ["number", "null"] },
+                  },
+                  required: ["prodotto"],
+                },
+              },
             },
             required: ["tipo"],
           },
@@ -133,8 +155,8 @@ OGGI: ${cal.oggi}, ore ${cal.ora} (Italia)
 CALENDARIO:
 ${cal.giorni.join("\n")}
 
-SCHEDA CLIENTE (dati reali del CRM, unica fonte per i numeri):
-${(body.scheda ?? "").slice(0, 6000) || "(nessun dato)"}`;
+DOSSIER CLIENTE (dati reali del CRM, unica fonte per i numeri):
+${(body.dossier ?? body.scheda ?? "").slice(0, 60000) || "(nessun dato)"}`;
 
     const aiRes = await fetch("https://ai.gateway.lovable.dev/v1/chat/completions", {
       method: "POST",

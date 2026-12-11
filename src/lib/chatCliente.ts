@@ -11,8 +11,9 @@
  * e ciò che manca è scritto "N/D".
  */
 import { formatEuro } from "./format";
+import { risolviOrdine, type OrdineChat, type ProdottoCatalogo } from "./chatDossier";
 
-export type TipoAzione = "promemoria" | "appuntamento" | "nota" | "visita" | "aggiorna_cliente";
+export type TipoAzione = "promemoria" | "appuntamento" | "nota" | "visita" | "aggiorna_cliente" | "ordine";
 export type CategoriaNota = "payment" | "objections" | "preferences" | "general";
 export type EsitoVisita = "ordine_fatto" | "preventivo" | "problematiche" | "da_ricontattare" | "visita_conoscitiva" | "altro";
 export type CampoCliente = "telefono" | "email" | "pec" | "indirizzo" | "cap" | "citta" | "provincia" | "partita_iva" | "codice_sdi";
@@ -32,6 +33,9 @@ export interface AzioneAI {
   azioni_future?: unknown;
   campo?: unknown;
   valore?: unknown;
+  /** Solo ordini: azienda e righe dette a parole (prodotto, cartoni, pezzi). */
+  azienda?: unknown;
+  righe?: unknown;
 }
 
 export type AzioneValida =
@@ -39,7 +43,8 @@ export type AzioneValida =
   | { tipo: "appuntamento"; titolo: string; descrizione: string | null; data: string; ora: string | null; ora_fine: string | null; luogo: string | null }
   | { tipo: "nota"; testo: string; categoria: CategoriaNota }
   | { tipo: "visita"; data: string; titolo: string | null; esito: EsitoVisita | null; note: string | null; azioni_future: string | null }
-  | { tipo: "aggiorna_cliente"; campo: CampoCliente; valore: string; precedente: string | null };
+  | { tipo: "aggiorna_cliente"; campo: CampoCliente; valore: string; precedente: string | null }
+  | OrdineChat;
 
 export type StatoAzione = "salvato" | "annullato" | "da_confermare" | "confermato" | "scartato" | "errore";
 
@@ -60,6 +65,7 @@ export const ETICHETTA_TIPO: Record<TipoAzione, string> = {
   nota: "Nota",
   visita: "Visita",
   aggiorna_cliente: "Anagrafica",
+  ordine: "Ordine",
 };
 
 export const ETICHETTA_CATEGORIA: Record<CategoriaNota, string> = {
@@ -90,7 +96,7 @@ export const ETICHETTA_CAMPO: Record<CampoCliente, string> = {
   codice_sdi: "Codice SDI",
 };
 
-const TIPI: TipoAzione[] = ["promemoria", "appuntamento", "nota", "visita", "aggiorna_cliente"];
+const TIPI: TipoAzione[] = ["promemoria", "appuntamento", "nota", "visita", "aggiorna_cliente", "ordine"];
 const CATEGORIE: CategoriaNota[] = ["payment", "objections", "preferences", "general"];
 const ESITI = Object.keys(ETICHETTA_ESITO) as EsitoVisita[];
 const CAMPI = Object.keys(ETICHETTA_CAMPO) as CampoCliente[];
@@ -179,6 +185,9 @@ export function valoreCampo(campo: CampoCliente, v: unknown): string | null {
   }
 }
 
+/** Aziende e catalogo per trasformare un ordine detto a parole in righe del modulo. */
+export type CatalogoOrdini = { aziende: { id: string; nome: string }[]; prodotti: ProdottoCatalogo[]; acquistati?: Set<string> };
+
 export type EsitoNormalizzazione = { ok: true; azione: AzioneValida } | { ok: false; tipo: TipoAzione | null; motivo: string };
 
 /**
@@ -188,10 +197,22 @@ export type EsitoNormalizzazione = { ok: true; azione: AzioneValida } | { ok: fa
  * - visita: data mancante → oggi; data futura → scartata (è un resoconto)
  * - anagrafica: valore valido e diverso da quello attuale
  */
-export function normalizzaAzione(raw: AzioneAI, oggi: string, cliente: ClienteAnagrafica = {}): EsitoNormalizzazione {
+export function normalizzaAzione(
+  raw: AzioneAI,
+  oggi: string,
+  cliente: ClienteAnagrafica = {},
+  catalogo?: CatalogoOrdini | null,
+): EsitoNormalizzazione {
   const tipo = TIPI.includes(raw?.tipo as TipoAzione) ? (raw.tipo as TipoAzione) : null;
   if (!tipo) return { ok: false, tipo: null, motivo: "Tipo non riconosciuto" };
   const limite = aggiungiGiorni(oggi, 730);
+
+  if (tipo === "ordine") {
+    if (!catalogo) return { ok: false, tipo, motivo: "Catalogo non disponibile: usa Nuovo ordine" };
+    const esito = risolviOrdine(raw, catalogo.aziende, catalogo.prodotti, catalogo.acquistati);
+    if (esito.ok === false) return { ok: false, tipo, motivo: (esito as { motivo: string }).motivo };
+    return { ok: true, azione: esito.ordine };
+  }
 
   if (tipo === "promemoria") {
     const titolo = testo(raw.titolo, 120) ?? testo(raw.testo, 120);
@@ -259,12 +280,12 @@ export function normalizzaAzione(raw: AzioneAI, oggi: string, cliente: ClienteAn
 }
 
 /** Normalizza tutte le azioni dell'AI, togliendo i doppioni nello stesso messaggio. */
-export function normalizzaAzioni(raw: unknown, oggi: string, cliente: ClienteAnagrafica = {}): AzioneChat[] {
+export function normalizzaAzioni(raw: unknown, oggi: string, cliente: ClienteAnagrafica = {}, catalogo?: CatalogoOrdini | null): AzioneChat[] {
   if (!Array.isArray(raw)) return [];
   const viste = new Set<string>();
   const out: AzioneChat[] = [];
   for (const r of raw.slice(0, 8)) {
-    const esito = normalizzaAzione((r ?? {}) as AzioneAI, oggi, cliente);
+    const esito = normalizzaAzione((r ?? {}) as AzioneAI, oggi, cliente, catalogo);
     if (esito.ok === false) {
       const scarto = esito as Extract<EsitoNormalizzazione, { ok: false }>;
       if (scarto.tipo) out.push({ tipo: scarto.tipo, stato: "scartato", record_id: null, dati: null, motivo: scarto.motivo });
@@ -275,7 +296,8 @@ export function normalizzaAzioni(raw: unknown, oggi: string, cliente: ClienteAna
     viste.add(chiave);
     out.push({
       tipo: esito.azione.tipo,
-      stato: esito.azione.tipo === "aggiorna_cliente" ? "da_confermare" : "salvato",
+      // Anagrafica e ordini non si salvano da soli: li conferma l'agente.
+      stato: esito.azione.tipo === "aggiorna_cliente" || esito.azione.tipo === "ordine" ? "da_confermare" : "salvato",
       record_id: null,
       dati: esito.azione,
     });
@@ -348,6 +370,14 @@ export function descriviAzione(a: AzioneChat, oggi?: string): { titolo: string; 
       return { titolo: d.titolo ?? d.note ?? "Visita", dettaglio: [giornoBreve(d.data, oggi), d.esito && ETICHETTA_ESITO[d.esito]].filter(Boolean).join(" · ") };
     case "aggiorna_cliente":
       return { titolo: `${ETICHETTA_CAMPO[d.campo]}: ${d.valore}`, dettaglio: d.precedente ? `Prima: ${d.precedente}` : "Prima: vuoto" };
+    case "ordine": {
+      const righe = d.righe.map((r) => {
+        const q = [r.cartoni ? `${r.cartoni} ct` : null, r.pezzi_sfusi ? `${r.pezzi_sfusi} pz` : null].filter(Boolean).join(" + ") || "quantità da indicare";
+        return `${q} ${r.nome}`;
+      });
+      const mancano = d.non_trovati.length ? ` · Da aggiungere a mano: ${d.non_trovati.join(", ")}` : "";
+      return { titolo: `${d.azienda_nome} · ${d.righe.length} ${d.righe.length === 1 ? "prodotto" : "prodotti"}`, dettaglio: `${righe.join(" · ")}${mancano}` };
+    }
   }
 }
 
