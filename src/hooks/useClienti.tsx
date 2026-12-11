@@ -33,14 +33,22 @@ export type Cliente = {
   created_at: string;
 };
 
-export function useClienti(searchTerm?: string, statusFilter?: Cliente["status"] | "tutti") {
+/**
+ * Clienti dell'agenzia. Quelli nel cestino (deleted_at) restano nel database con
+ * il loro storico ma non compaiono in elenchi, ricerche e selettori: prima si
+ * vedevano ancora, e un cliente eliminato o unito a un altro sembrava un doppione.
+ * `includiEliminati` serve solo a chi deve dare un nome a dati storici.
+ */
+export function useClienti(searchTerm?: string, statusFilter?: Cliente["status"] | "tutti", opzioni?: { includiEliminati?: boolean }) {
+  const includiEliminati = opzioni?.includiEliminati === true;
   return useQuery({
-    queryKey: ["clienti", searchTerm, statusFilter],
+    queryKey: ["clienti", searchTerm, statusFilter, includiEliminati ? "con-eliminati" : "attivi"],
     queryFn: async () => {
       let query = supabase
         .from("clienti")
         .select("*")
         .order("created_at", { ascending: false });
+      if (!includiEliminati) query = query.is("deleted_at", null);
 
       const safeTerm = searchTerm?.trim().slice(0, 100);
       if (safeTerm) {

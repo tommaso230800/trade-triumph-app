@@ -379,6 +379,13 @@
       "when": 1796769847272,
       "tag": "0053_chat_cliente",
       "breakpoints": true
+    },
+    {
+      "idx": 54,
+      "version": "7",
+      "when": 1796769847273,
+      "tag": "0054_fusione_clienti",
+      "breakpoints": true
     }
   ]
 }

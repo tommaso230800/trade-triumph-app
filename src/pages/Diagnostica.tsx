@@ -6,6 +6,7 @@ import { Badge } from "@/components/ui/badge";
 import { Activity, AlertCircle, CheckCircle2, ShieldOff, Loader2, Database } from "lucide-react";
 import { format } from "date-fns";
 import { NotificationDiagnostics } from "@/components/notifiche/NotificationDiagnostics";
+import { FusioniClientiPanel } from "@/components/clienti/FusioniClientiPanel";
 
 export default function Diagnostica() {
   const { allowed: isAdmin, isLoading: accessLoading } = useCanOperate();
@@ -59,6 +60,8 @@ export default function Diagnostica() {
             <p className="text-xs text-muted-foreground">Postgres + RLS</p>
           </Card>
         </div>
+
+        <FusioniClientiPanel />
 
         <NotificationDiagnostics />
 

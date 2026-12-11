@@ -55,6 +55,7 @@ export function useClientiCommercialiPrioritari() {
       const { data: clienti, error } = await supabase
         .from("clienti")
         .select("*")
+        .is("deleted_at", null)
         .order("nome");
 
       if (error) throw error;

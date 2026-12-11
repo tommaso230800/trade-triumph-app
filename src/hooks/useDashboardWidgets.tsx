@@ -95,6 +95,7 @@ export function useClientsNotVisited(days: number = 30) {
       const { data: clienti, error: clientiError } = await supabase
         .from("clienti")
         .select("id, nome, citta, telefono")
+        .is("deleted_at", null)
         .order("nome");
 
       if (clientiError) throw clientiError;

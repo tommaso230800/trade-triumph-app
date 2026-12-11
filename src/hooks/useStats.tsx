@@ -30,7 +30,8 @@ export function useStats() {
       // Fetch clienti
       const { data: clienti } = await supabase
         .from("clienti")
-        .select("*");
+        .select("*")
+        .is("deleted_at", null);
 
       // Fetch aziende
       const { data: aziende } = await supabase

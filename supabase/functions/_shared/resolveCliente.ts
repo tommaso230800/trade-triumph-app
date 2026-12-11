@@ -36,8 +36,9 @@ export async function resolveCliente(
   if (aziendaId) {
     const { data: alias } = await admin
       .from("clienti_alias")
-      .select("id, cliente_id, denominazione_alternativa, match_count, clienti(nome)")
+      .select("id, cliente_id, denominazione_alternativa, match_count, clienti!inner(nome, deleted_at)")
       .eq("user_id", userId)
+      .is("clienti.deleted_at", null)
       .eq("azienda_id", aziendaId);
 
     if (alias && alias.length > 0) {
@@ -70,7 +71,8 @@ export async function resolveCliente(
   }
 
   // 2) Fuzzy match diretto sui clienti
-  const { data: clienti, error } = await admin.from("clienti").select("id, nome").eq("user_id", userId);
+  // Solo clienti attivi: uno eliminato o unito a un altro non deve essere riproposto.
+  const { data: clienti, error } = await admin.from("clienti").select("id, nome").eq("user_id", userId).is("deleted_at", null);
   if (error) throw error;
   if (!clienti || clienti.length === 0) {
     return { cliente_id: null, nome_estratto: clienteNomeEstratto, confidence: 0, fonte: "nessuno", candidati: [] };

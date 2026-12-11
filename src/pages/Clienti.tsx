@@ -1,5 +1,5 @@
-import { useEffect, useState } from "react";
-import { Link, useSearchParams } from "react-router-dom";
+import { useEffect, useMemo, useState } from "react";
+import { Link, useNavigate, useSearchParams } from "react-router-dom";
 import { MainLayout } from "@/components/layout/MainLayout";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -39,6 +39,7 @@ import { Plus, Search, Mail, Phone, MoreHorizontal, Loader2, Filter, Wand2, X, E
 import { Skeleton } from "@/components/ui/skeleton";
 import { telHref, whatsappHref } from "@/lib/contactLinks";
 import { useClienti, useCreateCliente, useDeleteCliente, useUpdateCliente, Cliente } from "@/hooks/useClienti";
+import { possibiliDoppioni } from "@/lib/fusioneClienti";
 import { supabase } from "@/integrations/supabase/client";
 import { toast } from "sonner";
 import { formatEuroInt } from "@/lib/format";
@@ -147,6 +148,9 @@ const Clienti = () => {
 
   const { data: clientiDb, isLoading, isError, refetch } = useClienti(searchTerm, statusFilter);
   const clienti = clientiDb;
+  // Elenco completo (senza filtri di ricerca) per l'avviso di doppione.
+  const { data: tuttiClienti } = useClienti();
+  const navigate = useNavigate();
   // Fatturato e ordini mostrati in elenco: anno in corso fino a oggi, con la
   // regola unica (ordini contabili + statistiche aziende), come la scheda
   // cliente. Il campo clienti.fatturato (somma di tutti gli anni) non si
@@ -157,6 +161,11 @@ const Clienti = () => {
   const ordiniAnno = (id: string) => perClienteAnno?.get(id)?.ordini ?? 0;
   const filtersActive = searchTerm.trim() !== "" || statusFilter !== "tutti";
   const createCliente = useCreateCliente();
+  const [doppioniVisti, setDoppioniVisti] = useState(false);
+  const doppioni = useMemo(
+    () => (isDialogOpen && !editingCliente ? possibiliDoppioni(formData, tuttiClienti ?? []) : []),
+    [isDialogOpen, editingCliente, formData, tuttiClienti],
+  );
   const updateCliente = useUpdateCliente();
   const deleteCliente = useDeleteCliente();
 
@@ -250,6 +259,12 @@ const Clienti = () => {
 
   const handleSubmit = async () => {
     if (!formData.nome) return;
+    // Prima di creare un cliente nuovo: se ne esiste già uno con la stessa
+    // P.IVA o lo stesso nome, il primo tocco mostra l'avviso; il secondo crea.
+    if (!editingCliente && doppioni.length > 0 && !doppioniVisti) {
+      setDoppioniVisti(true);
+      return;
+    }
     
     const submitData = {
       ...formData,
@@ -281,6 +296,7 @@ const Clienti = () => {
   };
 
   const handleCloseDialog = () => {
+    setDoppioniVisti(false);
     setIsDialogOpen(false);
     setEditingCliente(null);
     setFormData(defaultFormData);
@@ -525,13 +541,32 @@ const Clienti = () => {
                   </Select>
                 </div>
               </div>
+              {doppioni.length > 0 && (
+                <div className="space-y-2 rounded-lg bg-warning/10 p-3 text-sm" role="status">
+                  <p className="font-medium text-warning">
+                    {doppioni[0].motivo === "piva" ? "Esiste già un cliente con questa partita IVA" : "Esiste già un cliente con questo nome"}
+                  </p>
+                  {doppioni.map((d) => (
+                    <button
+                      key={d.id}
+                      type="button"
+                      className="flex min-h-11 w-full items-center justify-between gap-2 rounded-lg bg-card px-3 text-left"
+                      onClick={() => { handleCloseDialog(); navigate(`/clienti/${d.id}`); }}
+                    >
+                      <span className="min-w-0 truncate">{d.nome}{d.citta ? ` · ${d.citta}` : ""}</span>
+                      <span className="shrink-0 text-xs text-muted-foreground">Apri</span>
+                    </button>
+                  ))}
+                  {doppioniVisti && <p className="text-xs text-muted-foreground">Se è davvero un cliente diverso, tocca di nuovo «Crea comunque».</p>}
+                </div>
+              )}
               <DialogFooter>
                 <Button variant="outline" onClick={handleCloseDialog}>
                   Annulla
                 </Button>
                 <Button onClick={handleSubmit} disabled={(createCliente.isPending || updateCliente.isPending) || !formData.nome}>
                   {(createCliente.isPending || updateCliente.isPending) && <Loader2 className="mr-2 h-4 w-4 animate-spin" />}
-                  {editingCliente ? "Salva" : "Crea"}
+                  {editingCliente ? "Salva" : doppioni.length > 0 && doppioniVisti ? "Crea comunque" : "Crea"}
                 </Button>
               </DialogFooter>
             </DialogContent>

@@ -24,7 +24,7 @@ const FONTE: Record<string, string> = { manuale: "a mano", pdf: "da PDF", excel:
  */
 export function StatisticheAziendaSection({ azienda }: { azienda: { id: string; nome: string; provvigione_percentuale?: number | null } }) {
   const { data, isLoading, isError, refetch } = useStatisticheEsterne();
-  const { data: clienti } = useClienti();
+  const { data: clienti } = useClienti(undefined, undefined, { includiEliminati: true });
   const elimina = useEliminaStatistiche();
   const ripristina = useRipristinaStatistiche();
   const [manualeOpen, setManualeOpen] = useState(false);
