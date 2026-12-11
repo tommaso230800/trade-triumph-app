@@ -908,6 +908,48 @@ export type Database = {
           },
         ]
       }
+      chat_cliente_messaggi: {
+        Row: {
+          azioni: NonNullable<Json>
+          cliente_id: string
+          created_at: string
+          id: string
+          ruolo: string
+          testo: string
+          updated_at: string
+          user_id: string
+        }
+        ComputedFields: never
+        Insert: {
+          azioni?: NonNullable<Json>
+          cliente_id: string
+          created_at?: string
+          id?: string
+          ruolo: string
+          testo: string
+          updated_at?: string
+          user_id: string
+        }
+        Update: {
+          azioni?: NonNullable<Json>
+          cliente_id?: string
+          created_at?: string
+          id?: string
+          ruolo?: string
+          testo?: string
+          updated_at?: string
+          user_id?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "chat_cliente_messaggi_cliente_id_fkey"
+            columns: ["cliente_id"]
+            isOneToOne: false
+            referencedRelation: "clienti"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       client_notes: {
         Row: {
           category: string
@@ -1185,6 +1227,67 @@ export type Database = {
             referencedColumns: ["id"]
           },
         ]
+      }
+      clienti_fusioni: {
+        Row: {
+          annullata_at: string | null
+          annullata_da: string | null
+          backup: Json | null
+          cliente_tenuto: string | null
+          cliente_unito: string | null
+          dopo: Json | null
+          eseguita_at: string
+          eseguita_da: string | null
+          id: string
+          nome_tenuto: string | null
+          nome_unito: string | null
+          note: string | null
+          origine: string
+          prima: Json | null
+          rimossi: NonNullable<Json>
+          spostamenti: NonNullable<Json>
+          stato: string
+        }
+        ComputedFields: never
+        Insert: {
+          annullata_at?: string | null
+          annullata_da?: string | null
+          backup?: Json | null
+          cliente_tenuto?: string | null
+          cliente_unito?: string | null
+          dopo?: Json | null
+          eseguita_at?: string
+          eseguita_da?: string | null
+          id?: string
+          nome_tenuto?: string | null
+          nome_unito?: string | null
+          note?: string | null
+          origine?: string
+          prima?: Json | null
+          rimossi?: NonNullable<Json>
+          spostamenti?: NonNullable<Json>
+          stato: string
+        }
+        Update: {
+          annullata_at?: string | null
+          annullata_da?: string | null
+          backup?: Json | null
+          cliente_tenuto?: string | null
+          cliente_unito?: string | null
+          dopo?: Json | null
+          eseguita_at?: string
+          eseguita_da?: string | null
+          id?: string
+          nome_tenuto?: string | null
+          nome_unito?: string | null
+          note?: string | null
+          origine?: string
+          prima?: Json | null
+          rimossi?: NonNullable<Json>
+          spostamenti?: NonNullable<Json>
+          stato?: string
+        }
+        Relationships: []
       }
       commercial_proposals: {
         Row: {
@@ -6762,6 +6865,7 @@ export type Database = {
         Args: { p_ordine: string; p_token: string }
         Returns: string
       }
+      annulla_fusione_clienti: { Args: { p_fusione: string }; Returns: Json }
       assign_fiscal_mandates: {
         Args: {
           p_agency_type?: string
@@ -6837,6 +6941,16 @@ export type Database = {
         Returns: number
       }
       format_euro_it: { Args: { p: number }; Returns: string }
+      fusione_aggregati: { Args: { p_ids: string[] }; Returns: Json }
+      fusione_colonne_cliente: {
+        Args: Record<PropertyKey, never>
+        Returns: {
+          colonna: string
+          pk: string
+          tabella: string
+        }[]
+      }
+      fusione_piva_norm: { Args: { p: string }; Returns: string }
       has_role: {
         Args: {
           _role: Database["public"]["Enums"]["app_role"]
@@ -6934,6 +7048,7 @@ export type Database = {
         Returns: string
       }
       remove_commercial_proposal: { Args: { p_id: string }; Returns: undefined }
+      riepilogo_cliente: { Args: { p_cliente: string }; Returns: Json }
       save_commission_receipt: {
         Args: {
           p_receipt: Json
@@ -6985,6 +7100,15 @@ export type Database = {
           isOneToOne: true
           isSetofReturn: false
         }
+      }
+      unisci_clienti: {
+        Args: {
+          p_esegui?: boolean
+          p_origine?: string
+          p_tenere: string
+          p_unire: string
+        }
+        Returns: Json
       }
       unregister_push_device: {
         Args: { p_endpoint: string }
