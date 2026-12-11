@@ -178,6 +178,22 @@ export default {
           from: { height: "var(--radix-accordion-content-height)" },
           to: { height: "0" },
         },
+        // Aperture e chiusure a tocco (Collapsible e contenuti che compaiono):
+        // l'altezza cresce dal nulla. "overflow" è nei fotogrammi, così il
+        // contenuto resta tagliato solo mentre si muove e dopo torna normale
+        // (niente anelli di focus o ombre tagliate a riquadro aperto).
+        "collapsible-down": {
+          from: { height: "0", opacity: "0", overflow: "hidden" },
+          to: { height: "var(--radix-collapsible-content-height)", opacity: "1", overflow: "hidden" },
+        },
+        "collapsible-up": {
+          from: { height: "var(--radix-collapsible-content-height)", opacity: "1", overflow: "hidden" },
+          to: { height: "0", opacity: "0", overflow: "hidden" },
+        },
+        apertura: {
+          from: { height: "0", opacity: "0", overflow: "hidden" },
+          to: { height: "var(--altezza-apertura)", opacity: "1", overflow: "hidden" },
+        },
         // Le animazioni d'ingresso finiscono con transform "none" (non
         // translateY(0)/scale(1)): con riempimento "both" il valore finale resta
         // applicato e qualunque transform renderebbe gli elementi `fixed` interni
@@ -247,6 +263,9 @@ export default {
       animation: {
         "accordion-down": "accordion-down 0.2s ease-out",
         "accordion-up": "accordion-up 0.2s ease-out",
+        "collapsible-down": "collapsible-down 0.2s cubic-bezier(0.2, 0, 0, 1)",
+        "collapsible-up": "collapsible-up 0.15s ease-in",
+        apertura: "apertura 0.2s cubic-bezier(0.2, 0, 0, 1)",
         "fade-in": "fade-in 0.2s ease-out both",
         "fade-in-up": "fade-in-up 0.2s ease-out both",
         "fade-in-down": "fade-in-down 0.2s ease-out both",

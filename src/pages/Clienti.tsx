@@ -45,6 +45,7 @@ import { toast } from "sonner";
 import { formatEuroInt } from "@/lib/format";
 import { usePersistentState, oneOf } from "@/hooks/usePersistentState";
 import { useFatturatoClientiAnno } from "@/hooks/useFatturatoClientiAnno";
+import { Bump } from "@/components/ui/moments";
 
 const statusConfig = {
   premium: { label: "Premium", className: "bg-primary/10 text-primary hover:bg-primary/20" },
@@ -320,7 +321,7 @@ const Clienti = () => {
             <h1 className="font-display text-2xl font-bold tracking-tight">Clienti</h1>
             {!isLoading && !isError && (
               <p className="mt-1 text-sm text-muted-foreground">
-                <span className="font-semibold tabular-nums text-foreground">{stats.totale}</span> {stats.totale === 1 ? "cliente" : "clienti"}
+                <Bump value={stats.totale} className="font-semibold tabular-nums text-foreground">{stats.totale}</Bump> {stats.totale === 1 ? "cliente" : "clienti"}
                 {stats.premium > 0 && <> · <span className="tabular-nums">{stats.premium}</span> premium</>}
                 {stats.nuovi > 0 && <> · <span className="tabular-nums">{stats.nuovi}</span> nuovi</>}
                 {filtersActive && " · filtrati"}

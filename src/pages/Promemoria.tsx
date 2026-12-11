@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from "react";
+import { Fragment, useEffect, useMemo, useState, type CSSProperties } from "react";
 import { Link, useSearchParams } from "react-router-dom";
 import { toast } from "sonner";
 import { Bell, Check, Plus, RotateCcw, Trash2, User } from "lucide-react";
@@ -22,6 +22,8 @@ import {
   DialogTitle,
 } from "@/components/ui/dialog";
 import { cn } from "@/lib/utils";
+import { SpuntaAnimata } from "@/components/ui/moments";
+import { movimentoRidotto } from "@/lib/movimento";
 import { useClienti } from "@/hooks/useClienti";
 import { useFontiEmail } from "@/hooks/useAgenteEmail";
 import {
@@ -74,6 +76,8 @@ export default function PromemoriaPage() {
   const [form, setForm] = useState<FormState | null>(null);
   // Promemoria su cui si sta decidendo "fatto / ricordamelo di nuovo".
   const [chiusura, setChiusura] = useState<{ p: Promemoria; riattiva: boolean } | null>(null);
+  // Promemoria appena segnato come fatto: la sua riga si barra e si chiude.
+  const [inChiusura, setInChiusura] = useState<{ id: string; altezza: number } | null>(null);
   const [dataPersonalizzata, setDataPersonalizzata] = useState("");
 
   const [searchParams, setSearchParams] = useSearchParams();
@@ -151,14 +155,21 @@ export default function PromemoriaPage() {
   };
 
   const segnaFatto = async (p: Promemoria) => {
+    // Prima il riscontro visivo (spunta, riga barrata che si chiude: 400 ms),
+    // poi lo stesso salvataggio di sempre. Se non va, la riga ricompare.
+    const riga = document.getElementById(`promemoria-${p.id}`);
+    setChiusura(null);
+    setInChiusura({ id: p.id, altezza: riga?.offsetHeight ?? 0 });
+    if (riga && !movimentoRidotto()) await new Promise((fine) => setTimeout(fine, 400));
     try {
       await update.mutateAsync({ id: p.id, stato: "fatto" });
-      setChiusura(null);
       toast.success("Fatto", {
         action: { label: "Annulla", onClick: () => update.mutate({ id: p.id, stato: "da_fare" }) },
       });
     } catch {
       toast.error("Non riesco a salvarlo. Riprova.");
+    } finally {
+      setInChiusura(null);
     }
   };
 
@@ -187,17 +198,29 @@ export default function PromemoriaPage() {
     setChiusura({ p, riattiva });
   };
 
+  // Chiamata come funzione (non come <Riga />): così la riga non viene
+  // ricreata a ogni aggiornamento della pagina e la chiusura non riparte.
   const Riga = ({ p }: { p: Promemoria }) => {
     const fatto = p.stato === "fatto";
-    const scaduto = !fatto && gruppoDi(p) === "scaduti";
+    const altezzaChiusura = !fatto && inChiusura?.id === p.id ? inChiusura.altezza : null;
+    const chiudendo = altezzaChiusura !== null;
+    const scaduto = !fatto && !chiudendo && gruppoDi(p) === "scaduti";
     const clienteNome = p.cliente_id ? clientiById.get(p.cliente_id) : undefined;
     const scadenza = etichettaScadenza(p);
     const fonte = fontePer.get(p.id);
     return (
-      <li className="flex items-start gap-1 py-1 pl-1 pr-2">
+      <li
+        id={`promemoria-${p.id}`}
+        className={cn("flex items-start gap-1 py-1 pl-1 pr-2", !!altezzaChiusura && "riga-chiusura")}
+        style={altezzaChiusura ? ({ "--altezza-riga": `${altezzaChiusura}px` } as CSSProperties) : undefined}
+      >
         {fatto ? (
           <span className="flex h-11 w-11 shrink-0 items-center justify-center" aria-hidden>
             <Check className="h-5 w-5 text-success" />
+          </span>
+        ) : chiudendo ? (
+          <span className="flex h-11 w-11 shrink-0 items-center justify-center">
+            <SpuntaAnimata className="h-5 w-5 text-success" />
           </span>
         ) : (
           <button
@@ -214,7 +237,7 @@ export default function PromemoriaPage() {
           onClick={() => apriModifica(p)}
           className="min-h-11 min-w-0 flex-1 py-2 text-left"
         >
-          <p className={cn("line-clamp-2 break-words text-sm font-medium", fatto && "text-muted-foreground line-through")}>
+          <p className={cn("line-clamp-2 break-words text-sm font-medium", (fatto || chiudendo) && "text-muted-foreground line-through")}>
             {p.titolo}
           </p>
           <p className="mt-0.5 flex flex-wrap items-center gap-x-2 gap-y-1 text-xs text-muted-foreground">
@@ -304,7 +327,7 @@ export default function PromemoriaPage() {
                   {GRUPPI_LABEL[g]} <span className="font-normal text-muted-foreground tabular-nums">({gruppi[g].length})</span>
                 </h2>
                 <ul className="divide-y rounded-xl border bg-card shadow-card">
-                  {gruppi[g].map((p) => <Riga key={p.id} p={p} />)}
+                  {gruppi[g].map((p) => <Fragment key={p.id}>{Riga({ p })}</Fragment>)}
                 </ul>
               </section>
             ))}
@@ -316,7 +339,7 @@ export default function PromemoriaPage() {
                   <span className="ml-auto hidden text-xs font-normal text-muted-foreground group-open:inline">Nascondi</span>
                 </summary>
                 <ul className="divide-y rounded-xl border bg-card shadow-card">
-                  {gruppi.fatti.map((p) => <Riga key={p.id} p={p} />)}
+                  {gruppi.fatti.map((p) => <Fragment key={p.id}>{Riga({ p })}</Fragment>)}
                 </ul>
               </details>
             )}

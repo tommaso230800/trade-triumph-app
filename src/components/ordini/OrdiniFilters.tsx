@@ -131,7 +131,7 @@ export function OrdiniFilters({
 
       <div
         id="ordini-filtri"
-        className={`${mostraFiltri ? "grid" : "hidden"} min-w-0 grid-cols-1 gap-2 min-[400px]:grid-cols-2 md:grid lg:grid-cols-4`}
+        className={`${mostraFiltri ? "grid" : "hidden"} min-w-0 grid-cols-1 max-md:animate-fade-in-down gap-2 min-[400px]:grid-cols-2 md:grid lg:grid-cols-4`}
       >
         <MultiSelect
           compact

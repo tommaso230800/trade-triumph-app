@@ -1,4 +1,5 @@
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
+import { Apertura } from "@/components/ui/moments";
 import { Card, CardContent } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
@@ -23,6 +24,9 @@ const SECTIONS: Array<[keyof VisitPreparation, string]> = [
 
 export function VisitPreparationView({ prep, defaultOpen, onCompileReport }: Props) {
   const [open, setOpen] = useState(!!defaultOpen);
+  // Già aperta al caricamento della pagina: resta ferma; si anima solo al tocco.
+  const montata = useRef(false);
+  useEffect(() => { montata.current = true; }, []);
   const [edit, setEdit] = useState(false);
   const [draft, setDraft] = useState<any>(prep);
   const update = useUpdateVisitPreparation();
@@ -54,7 +58,7 @@ export function VisitPreparationView({ prep, defaultOpen, onCompileReport }: Pro
         </div>
 
         {open && (
-          <div className="mt-4 space-y-4">
+          <Apertura animata={montata.current} className="mt-4 space-y-4">
             {prep.contenuto_completo?.motivo_priorita && (
               <div className="text-xs p-2 rounded-md bg-muted/40 border border-border"><strong>Motivo priorità:</strong> {prep.contenuto_completo.motivo_priorita}</div>
             )}
@@ -82,7 +86,7 @@ export function VisitPreparationView({ prep, defaultOpen, onCompileReport }: Pro
                 </>
               )}
             </div>
-          </div>
+          </Apertura>
         )}
       </CardContent>
     </Card>

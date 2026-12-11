@@ -380,7 +380,7 @@ const Provvigioni = () => {
                 )}
               </button>
             </div>
-            <div className={`${filtriAperti ? "flex" : "hidden"} items-center gap-2 min-w-0 flex-1 basis-full sm:flex sm:basis-56`}>
+            <div className={`max-sm:animate-fade-in-down ${filtriAperti ? "flex" : "hidden"} items-center gap-2 min-w-0 flex-1 basis-full sm:flex sm:basis-56`}>
               <Building2 className="h-4 w-4 text-scatto-muted shrink-0" />
               <Select value={aziendaId} onValueChange={(v) => setAziendaId(v)}>
                 <SelectTrigger className={provInputCls}>
@@ -395,10 +395,10 @@ const Provvigioni = () => {
               </Select>
             </div>
 
-            <div className={`${filtriAperti ? "block" : "hidden"} w-full sm:block sm:w-56`}><Select value={subjectFilter} onValueChange={setSubjectFilter}><SelectTrigger className="w-full sm:w-56" aria-label="Intestatario provvigioni"><SelectValue/></SelectTrigger><SelectContent><SelectItem value="all">Tutti gli intestatari</SelectItem><SelectItem value="unassigned">Da assegnare</SelectItem>{fiscal.subjects.data?.map(s=><SelectItem key={s.id} value={s.id}>{s.name}</SelectItem>)}</SelectContent></Select></div>
+            <div className={`max-sm:animate-fade-in-down ${filtriAperti ? "block" : "hidden"} w-full sm:block sm:w-56`}><Select value={subjectFilter} onValueChange={setSubjectFilter}><SelectTrigger className="w-full sm:w-56" aria-label="Intestatario provvigioni"><SelectValue/></SelectTrigger><SelectContent><SelectItem value="all">Tutti gli intestatari</SelectItem><SelectItem value="unassigned">Da assegnare</SelectItem>{fiscal.subjects.data?.map(s=><SelectItem key={s.id} value={s.id}>{s.name}</SelectItem>)}</SelectContent></Select></div>
             <div className="hidden sm:block"><PeriodoSelector value={periodo} onChange={setPeriodo} /></div>
 
-            <div className={`${filtriAperti ? "flex" : "hidden"} items-center gap-2 min-w-0 flex-1 basis-full sm:flex sm:basis-44`}>
+            <div className={`max-sm:animate-fade-in-down ${filtriAperti ? "flex" : "hidden"} items-center gap-2 min-w-0 flex-1 basis-full sm:flex sm:basis-44`}>
               <Users className="h-4 w-4 text-scatto-muted shrink-0" />
               <Select value={clienteId} onValueChange={(v) => setClienteId(v)}>
                 <SelectTrigger className={provInputCls}>

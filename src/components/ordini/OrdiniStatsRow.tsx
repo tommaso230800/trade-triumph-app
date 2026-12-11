@@ -1,4 +1,5 @@
 import { Skeleton } from "@/components/ui/skeleton";
+import { Bump, NumeroAnimato } from "@/components/ui/moments";
 import { formatCurrency, formatNumberIT } from "./ordiniShared";
 
 interface OrdiniStatsRowProps {
@@ -34,11 +35,12 @@ export function OrdiniStatsRow({ stats, periodo, isLoading }: OrdiniStatsRowProp
         Valore ordini attivi{periodo ? ` · ${periodo}` : ""}
       </p>
       <p className="mt-1 font-display text-3xl font-bold tracking-tight tabular-nums text-scatto-ink">
-        {formatCurrency(stats.valoreTotale)}
+        {/* Cambiando filtri il totale scorre al nuovo valore. */}
+        <NumeroAnimato valore={stats.valoreTotale} formato={formatCurrency} />
       </p>
       <div className="mt-3 flex flex-wrap gap-x-6 gap-y-1 text-sm">
         <p className="flex items-baseline gap-1">
-          <span className="font-semibold tabular-nums text-scatto-ink">{formatNumberIT(stats.totale)}</span>
+          <Bump value={stats.totale} className="font-semibold tabular-nums text-scatto-ink">{formatNumberIT(stats.totale)}</Bump>
           <span className="text-scatto-muted">{stats.totale === 1 ? "ordine attivo" : "ordini attivi"}</span>
         </p>
         {stats.inAttesa > 0 && (

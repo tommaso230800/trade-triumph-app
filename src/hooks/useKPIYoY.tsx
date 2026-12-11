@@ -1,4 +1,4 @@
-import { useQuery } from "@tanstack/react-query";
+import { keepPreviousData, useQuery } from "@tanstack/react-query";
 import { caricaOrdiniContabili } from "@/lib/ordiniContabili";
 import { toLocalISODate, parseLocalDate } from "@/lib/periodRange";
 import { allocateRevenueByRiga, type OrdineLike } from "@/lib/metricsEngine";
@@ -110,9 +110,11 @@ async function fetchAggregates(start: Date, end: Date, filters: KPIYoYFilters) {
   return { fatturato, pezzi, ordiniCount, perCliente, perAzienda, perBrand, perProdotto, monthly };
 }
 
-export function useKPIYoY(filters: KPIYoYFilters) {
+/** `mantieniPrecedenti`: vedi useAdvancedKPIStats. */
+export function useKPIYoY(filters: KPIYoYFilters, opzioni?: { mantieniPrecedenti?: boolean }) {
   return useQuery<KPIYoYResult, Error, KPIYoYResult>({
     queryKey: ["kpi_yoy", filters],
+    placeholderData: opzioni?.mantieniPrecedenti ? keepPreviousData : undefined,
     enabled: !!filters.startDate && !!filters.endDate,
     queryFn: async () => {
       const start = filters.startDate!;
