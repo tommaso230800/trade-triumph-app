@@ -412,6 +412,90 @@
     --radius-2xl: 0.5rem;
   }
 
+  /* Design "Arioso" (Impostazioni → Design), dal modello di cruscotto scelto
+     dall'utente: fondo chiaro grigio-lavanda, barra di navigazione blu notte
+     staccata dai bordi, card bianche molto arrotondate con ombra morbida,
+     pulsanti e filtri a pillola, titoli grandi con una parola in corsivo.
+     Un solo accento (blu), stati con i colori di sempre. Palette propria:
+     i temi colore non si applicano. Le differenze di forma sono con la
+     variante Tailwind `arioso:` e nelle regole .design-arioso più sotto. */
+  .design-arioso {
+    color-scheme: light;
+    --background: 231 33% 95%;         /* #eef0f7 */
+    --foreground: 232 41% 13%;         /* inchiostro blu notte */
+    --card: 0 0% 100%;
+    --card-foreground: 232 41% 13%;
+    --popover: 0 0% 100%;
+    --popover-foreground: 232 41% 13%;
+    --primary: 228 76% 50%;            /* blu, testo bianco ≥ 4,5:1 */
+    --primary-foreground: 0 0% 100%;
+    --secondary: 230 33% 97%;
+    --secondary-foreground: 232 41% 13%;
+    --muted: 230 30% 94%;
+    --muted-foreground: 230 14% 40%;
+    --accent: 230 33% 95%;
+    --accent-foreground: 232 41% 13%;
+    --destructive: 0 72% 50%;
+    --destructive-foreground: 0 0% 100%;
+    --border: 230 28% 91%;
+    --input: 230 22% 84%;
+    --ring: 228 76% 50%;
+    --success: 152 72% 30%;
+    --success-foreground: 0 0% 100%;
+    --warning: 32 92% 38%;
+    --warning-foreground: 30 80% 8%;
+    --danger: 0 72% 50%;
+    --danger-foreground: 0 0% 100%;
+    --info: 228 76% 50%;
+    --info-foreground: 0 0% 100%;
+    --commission-unpaid: 28 92% 44%;
+    --commission-contested: 262 60% 54%;
+    --order-paper: 231 33% 95%;
+    --order-paper-deep: 230 30% 94%;
+    --order-ink: 232 41% 13%;
+    --order-blue: 228 76% 50%;
+    --order-surface: 0 0% 100%;
+    --order-line: 230 28% 91%;
+    --order-muted: 230 14% 40%;
+    /* Barra di navigazione blu notte: voce attiva = pillola bianca. */
+    --sidebar-background: 231 52% 19%;
+    --sidebar-foreground: 230 40% 97%;
+    --sidebar-primary: 0 0% 100%;
+    --sidebar-primary-foreground: 231 52% 19%;
+    --sidebar-accent: 231 38% 27%;
+    --sidebar-accent-foreground: 0 0% 100%;
+    --sidebar-border: 231 34% 28%;
+    --sidebar-ring: 228 90% 72%;
+    --sidebar-rail-background: 231 52% 19%;
+    --sidebar-rail-foreground: 230 30% 82%;
+    --sidebar-item-foreground: 230 36% 88%;
+    --sidebar-item-icon: 230 28% 74%;
+    --chart-1: 228 76% 50%;
+    --chart-2: 250 70% 64%;
+    --chart-3: 199 89% 44%;
+    --chart-4: 161 84% 32%;
+    --chart-5: 38 92% 50%;
+    --chart-6: 280 60% 60%;
+    --chart-7: 0 78% 60%;
+    --chart-8: 214 30% 60%;
+    --chart-9: 173 80% 36%;
+    --chart-10: 330 75% 60%;
+    --chart-11: 84 70% 40%;
+    --chart-12: 25 92% 52%;
+    /* Ombra morbida e diffusa, un solo livello. */
+    --shadow-card: 0 1px 2px 0 hsl(231 40% 20% / 0.04), 0 8px 24px -12px hsl(231 40% 20% / 0.12);
+    --shadow-card-hover: 0 1px 2px 0 hsl(231 40% 20% / 0.04), 0 8px 24px -12px hsl(231 40% 20% / 0.12);
+    --shadow-glow: 0 1px 2px 0 hsl(231 40% 20% / 0.04);
+    --shadow-xs: 0 1px 2px 0 hsl(231 40% 20% / 0.05);
+    --shadow-sm: 0 4px 12px -4px hsl(231 40% 20% / 0.10);
+    --shadow-md: 0 12px 28px -12px hsl(231 40% 20% / 0.16);
+    --shadow-lg: 0 24px 48px -16px hsl(231 40% 20% / 0.22);
+    --shadow-xl: 0 24px 48px -16px hsl(231 40% 20% / 0.22);
+    --radius: 0.875rem;                /* righe e riquadri piccoli 14 */
+    --radius-xl: 1.5rem;               /* card 24 */
+    --radius-2xl: 1.75rem;             /* pannelli, finestre, barra 28 */
+  }
+
   /* Documenti da stampare/proforma: la classe .light riporta i token alla
      palette chiara anche dentro il design Pannelli scuri. */
   .light {
@@ -726,6 +810,12 @@
   .design-panel .chip-group .chip[aria-pressed="true"] { @apply border-primary/60 bg-primary/10 text-primary; }
   .design-panel .chip-group { @apply gap-2 bg-transparent p-0; }
 
+  /* Arioso: filtri a pillola; nel gruppo la selezione è una pillola bianca
+     su binario grigio, da sola è piena nel colore d'accento. */
+  .design-arioso .chip { @apply rounded-full px-4; }
+  .design-arioso .chip-group { @apply rounded-full; }
+  .design-arioso .chip-group .chip { @apply rounded-full; }
+
   .btn-gold {
     background: var(--gradient-primary);
     color: hsl(0 0% 100%);
@@ -747,7 +837,7 @@
 }
 
 @media print {
-  :root, .dark, .design-panel, .design-unslop, .design-tremor {
+  :root, .dark, .design-panel, .design-unslop, .design-tremor, .design-arioso {
     --background: 210 33% 96%;
     --foreground: 222 36% 14%;
     --card: 0 0% 100%;
@@ -945,3 +1035,75 @@ a[href*="lovable.dev"][style*="position:fixed"] {
 }
 /* Movimento: una sola curva per tutto. */
 .design-unslop * { transition-timing-function: cubic-bezier(0.22, 1, 0.36, 1); }
+
+/* Arioso — tipografia: titoli grandi e compatti (DM Sans), una parola
+   d'accento in corsivo con grazie (.titolo-accento), cifre tabellari. */
+.design-arioso h1, .design-arioso h2, .design-arioso h3,
+.design-arioso h4, .design-arioso h5, .design-arioso h6,
+.design-arioso .font-display {
+  font-family: 'DM Sans', -apple-system, sans-serif;
+  letter-spacing: -0.02em;
+}
+.design-arioso #contenuto h1 { font-size: 1.75rem; line-height: 1.15; letter-spacing: -0.035em; }
+@media (min-width: 1024px) {
+  .design-arioso #contenuto h1 { font-size: 2.5rem; line-height: 1.1; }
+}
+.design-arioso .text-3xl.tabular-nums, .design-arioso .text-4xl.tabular-nums,
+.design-arioso .stat-value { letter-spacing: -0.035em; }
+/* Parola d'accento: invisibile negli altri design. */
+.design-arioso .titolo-accento {
+  font-family: 'Instrument Serif', Georgia, serif;
+  font-style: italic;
+  font-weight: 400;
+  letter-spacing: 0;
+  color: hsl(var(--primary));
+}
+
+/* Arioso — il riquadro col dato protagonista (es. fatturato in Home) è
+   l'unico scuro, come la card in evidenza del modello. I token vengono
+   ridefiniti solo lì dentro, così il contenuto resta leggibile. */
+.design-arioso .superficie-protagonista {
+  --card: 231 52% 19%;
+  --card-foreground: 0 0% 100%;
+  --foreground: 0 0% 100%;
+  --muted: 231 38% 27%;
+  --muted-foreground: 230 30% 80%;
+  --border: 231 34% 30%;
+  --primary: 228 90% 74%;
+  --success: 152 60% 60%;
+  --warning: 38 92% 62%;
+  --danger: 0 85% 74%;
+  --destructive: 0 85% 74%;
+  --scatto-bg: 231 52% 19%;
+  --scatto-surface: 231 52% 19%;
+  --scatto-ink: 0 0% 100%;
+  --scatto-muted: 230 30% 80%;
+  --scatto-line: 231 34% 30%;
+  --scatto-accent: 228 90% 74%;
+  --scatto-success: 152 60% 60%;
+  --scatto-warning: 38 92% 62%;
+  --scatto-danger: 0 85% 74%;
+  background-color: hsl(var(--card));
+  color: hsl(var(--card-foreground));
+  border-color: transparent;
+}
+
+/* Arioso — barra inferiore su iPhone: pillola blu notte sospesa sopra la
+   barra di sistema (safe area), come la barra laterale su computer. */
+@media (max-width: 1023px) {
+  .design-arioso .barra-inferiore {
+    left: 12px;
+    right: 12px;
+    bottom: calc(env(safe-area-inset-bottom) + 8px);
+    padding-bottom: 0;
+    border: 0;
+    border-radius: 9999px;
+    background-color: hsl(var(--sidebar-background));
+    box-shadow: var(--shadow-lg);
+    backdrop-filter: none;
+  }
+}
+
+/* Arioso — pulsanti a pillola. Restano col loro raggio i pulsanti alti o su
+   più righe (righe d'elenco, schede) e quelli senza angoli. */
+.design-arioso .ui-btn:not(.h-auto):not(.whitespace-normal):not(.rounded-none) { border-radius: 9999px; }

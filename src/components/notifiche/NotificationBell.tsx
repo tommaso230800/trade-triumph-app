@@ -42,7 +42,7 @@ export function NotificationBell({ className }: { className?: string }) {
       to="/notifiche"
       aria-label={label}
       title={label}
-      className={cn("relative inline-flex h-11 w-11 shrink-0 items-center justify-center rounded-lg border border-input bg-background text-foreground transition-colors duration-150 hover:bg-accent", className)}
+      className={cn("relative inline-flex h-11 w-11 shrink-0 items-center justify-center rounded-lg border border-input bg-background text-foreground transition-colors duration-150 hover:bg-accent arioso:rounded-full arioso:border-border arioso:bg-card arioso:shadow-xs", className)}
     >
       <Bell className="h-5 w-5" />
       {unread > 0 && (

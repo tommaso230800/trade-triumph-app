@@ -60,7 +60,7 @@ export function QuickActions({ compact = false }: { compact?: boolean }) {
         )}
       >
         {compact ? (
-          <span className="flex h-8 w-8 items-center justify-center rounded-lg bg-primary text-primary-foreground">
+          <span className="flex h-8 w-8 items-center justify-center rounded-lg arioso:h-10 arioso:w-10 arioso:rounded-full bg-primary text-primary-foreground">
             {open ? <X className="h-5 w-5" /> : <Plus className="h-5 w-5" />}
           </span>
         ) : open ? <X className="h-6 w-6" /> : <Plus className="h-6 w-6" />}

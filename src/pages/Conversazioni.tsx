@@ -165,8 +165,8 @@ export default function Conversazioni() {
 
   const lista = (
     <div className="flex min-h-0 flex-col gap-4">
-      <header className="flex items-start justify-between gap-3">
-        <div className="space-y-1">
+      <header className="flex flex-wrap items-start justify-between gap-3">
+        <div className="min-w-0 flex-1 basis-48 space-y-1">
           <h1 className="font-display text-2xl font-bold tracking-tight">Conversazioni</h1>
           <p className="text-sm text-muted-foreground">Chiedi o detta: l'assistente risponde con i dati del cliente e salva al posto giusto.</p>
         </div>

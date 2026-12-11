@@ -21,6 +21,7 @@ import { toast } from "sonner";
 import { formatEuro, formatEuroInt, formatNumber, formatPercent } from "@/lib/format";
 import { ListSkeleton } from "@/components/ui/page-skeleton";
 import { MainLayout } from "@/components/layout/MainLayout";
+import { TitoloAccento } from "@/components/ui/titolo-accento";
 
 const eur = (n: number) =>
   formatEuroInt(n || 0);
@@ -281,7 +282,7 @@ export default function IntelligenzaCommerciale() {
       <div className="flex flex-col md:flex-row md:items-center md:justify-between gap-3">
         <div>
           <h1 className="font-display text-2xl font-bold tracking-tight">
-            Intelligenza Commerciale
+            <TitoloAccento testo="Intelligenza Commerciale" />
           </h1>
           <p className="text-sm text-muted-foreground">
             Panoramica, previsioni, clienti, prodotti, prezzi, ordini, provvigioni e opportunità

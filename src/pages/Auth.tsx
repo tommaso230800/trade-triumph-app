@@ -9,6 +9,7 @@ import { toast } from "sonner";
 import { supabase } from "@/integrations/supabase/client";
 import { requestPasswordRecovery, signInWithUsername } from "@/lib/agencyAuth";
 import agencyLogo from "@/assets/agency-logo.jpg";
+import { TitoloAccento } from "@/components/ui/titolo-accento";
 
 const FEATURES = [
   { icon: Users, title: "Clienti", text: "Schede complete, contatti a un tocco e storico ordini" },
@@ -135,7 +136,7 @@ export default function Auth() {
               <img src={agencyLogo} alt="Logo AMG" className="h-full w-full object-contain p-2" />
             </div>
             <h1 className="font-display text-2xl font-bold tracking-tight text-foreground">
-              {mode === "login" ? "Accedi al portale" : "Recupera password"}
+              <TitoloAccento testo={mode === "login" ? "Accedi al portale" : "Recupera password"} />
             </h1>
             <p className="mt-2 text-sm text-muted-foreground">
               {mode === "login"

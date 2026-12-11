@@ -23,6 +23,7 @@ import { Sparkles, ChevronsUpDown, Check, Loader2, Brain, ClipboardList } from "
 import { cn } from "@/lib/utils";
 import { format } from "date-fns";
 import { it } from "date-fns/locale";
+import { TitoloAccento } from "@/components/ui/titolo-accento";
 
 const PreparaVisita = () => {
   const [searchParams, setSearchParams] = useSearchParams();
@@ -60,7 +61,7 @@ const PreparaVisita = () => {
         <div>
           <div className="min-w-0">
             <h1 className="font-display text-2xl font-bold leading-tight tracking-tight">
-              Prepara Visita
+              <TitoloAccento testo="Prepara Visita" />
             </h1>
             <p className="text-sm text-muted-foreground mt-0.5">
               Seleziona un cliente e l'AI prepara la visita usando storico, concorrenza, obiettivi e obiezioni.

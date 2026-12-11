@@ -12,6 +12,7 @@ import {
   CATEGORIE_PREFERENZE, useMarkRead, useNotifiche, usePreferenze, useSetPreferenza, type Notifica,
 } from "@/hooks/useNotifiche";
 import { cn } from "@/lib/utils";
+import { TitoloAccento } from "@/components/ui/titolo-accento";
 
 type Filtro = "tutte" | "non_lette" | "nuovo_ordine" | "ordine_inviato" | "riordino" | "promemoria";
 const FILTRI: Array<{ id: Filtro; label: string }> = [
@@ -149,7 +150,7 @@ export default function CentroNotifiche() {
       <div className="min-w-0 space-y-6">
         <header className="flex flex-wrap items-end justify-between gap-3">
           <div className="min-w-0">
-            <h1 className="font-display text-2xl font-bold tracking-tight">Centro notifiche</h1>
+            <h1 className="font-display text-2xl font-bold tracking-tight"><TitoloAccento testo="Centro notifiche" /></h1>
             <p className="text-xs text-muted-foreground">{unread > 0 ? `${unread} da leggere` : "Tutto letto"}</p>
           </div>
         </header>

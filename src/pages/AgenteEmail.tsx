@@ -16,6 +16,7 @@ import {
   useAgenteEmailAbilitato, useAnteprimaAgente, useAzioneAgente, useCampioni, useCodaAgente, useElementiAgente, useLottiProva, useStatoAgente,
 } from "@/hooks/useAgenteEmail";
 import { CATEGORIA_EMAIL, STATO_CASELLA, TIPO_ELEMENTO, linkElemento, quando, type Anteprima, type StatoAgente, type VoceCoda } from "@/lib/agenteEmail";
+import { TitoloAccento } from "@/components/ui/titolo-accento";
 
 function Vuoto({ icona: Icona, titolo, testo, azione }: { icona: typeof Inbox; titolo: string; testo: string; azione?: React.ReactNode }) {
   return (
@@ -376,7 +377,7 @@ export default function AgenteEmail() {
       <div className="min-w-0 space-y-6 animate-fade-in">
         <div className="space-y-1">
           <p className="text-xs text-muted-foreground"><Link to="/impostazioni" className="hover:underline">Impostazioni</Link></p>
-          <h1 className="font-display text-2xl font-bold tracking-tight">Agente email</h1>
+          <h1 className="font-display text-2xl font-bold tracking-tight"><TitoloAccento testo="Agente email" /></h1>
           <p className="text-sm text-muted-foreground">Legge le tue caselle Gmail in sola lettura e porta ordini, conferme, promemoria e documenti nelle pagine giuste.</p>
         </div>
         {corpo}

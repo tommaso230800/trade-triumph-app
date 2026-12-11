@@ -36,7 +36,7 @@ export function BottomNav({ onOpenMore, moreActive }: BottomNavProps) {
   return (
     <nav
       ref={listRef}
-      className="fixed bottom-0 left-0 right-0 z-40 flex items-stretch justify-around border-t border-border bg-card/95 backdrop-blur-md safe-bottom lg:hidden print:hidden"
+      className="barra-inferiore fixed bottom-0 left-0 right-0 z-40 flex items-stretch justify-around border-t border-border bg-card/95 backdrop-blur-md safe-bottom lg:hidden print:hidden"
     >
       <SlidingThumb ref={thumbRef} />
       {items.map((item) => {
@@ -49,10 +49,10 @@ export function BottomNav({ onOpenMore, moreActive }: BottomNavProps) {
             aria-current={isActive ? "page" : undefined}
             className={cn(
               "relative flex flex-1 flex-col items-center justify-center gap-0.5 py-2 text-xs font-medium touch-target",
-              isActive ? "text-primary" : "text-muted-foreground"
+              isActive ? "text-primary arioso:text-sidebar-foreground" : "text-muted-foreground arioso:text-sidebar-item"
             )}
           >
-            <span data-tab-pill className={cn("flex h-7 w-12 items-center justify-center rounded-full", isActive && "bg-primary/10")}>
+            <span data-tab-pill className={cn("flex h-7 w-12 items-center justify-center rounded-full", isActive && "bg-primary/10 arioso:bg-sidebar-primary arioso:text-sidebar-primary-foreground")}>
               <Icon className="h-5 w-5" />
             </span>
             <span>{item.name}</span>
@@ -63,13 +63,13 @@ export function BottomNav({ onOpenMore, moreActive }: BottomNavProps) {
       <Button variant="ghost"
         onClick={onOpenMore}
         className={cn(
-          "relative flex h-auto flex-1 flex-col items-center justify-center gap-0.5 rounded-none py-2 text-xs font-medium touch-target hover:bg-transparent",
-          moreActive ? "text-primary" : "text-muted-foreground"
+          "relative flex h-auto flex-1 flex-col items-center justify-center gap-0.5 rounded-none px-0 py-2 text-xs font-medium touch-target hover:bg-transparent",
+          moreActive ? "text-primary arioso:text-sidebar-foreground" : "text-muted-foreground arioso:text-sidebar-item"
         )}
         aria-label="Altre sezioni"
         aria-current={moreActive ? "page" : undefined}
       >
-        <span data-tab-pill className={cn("flex h-7 w-12 items-center justify-center rounded-full", moreActive && "bg-primary/10")}>
+        <span data-tab-pill className={cn("flex h-7 w-12 items-center justify-center rounded-full", moreActive && "bg-primary/10 arioso:bg-sidebar-primary arioso:text-sidebar-primary-foreground")}>
           <Menu className="h-5 w-5" />
         </span>
         <span>Altro</span>

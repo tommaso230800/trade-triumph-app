@@ -158,14 +158,14 @@ export function Sidebar({ mobileOpen, onMobileOpenChange }: SidebarProps) {
               className={cn(
                 "flex items-center gap-3 rounded-full px-4 py-2 pr-12 text-sm font-medium transition-colors duration-150 touch-target",
                 isActive
-                  ? "bg-sidebar-accent text-sidebar-primary"
+                  ? "bg-sidebar-accent text-sidebar-primary arioso:bg-sidebar-primary arioso:text-sidebar-primary-foreground"
                   : childActive
                     ? "text-sidebar-item bg-sidebar-accent"
                     : "text-sidebar-item hover:bg-sidebar-accent hover:text-sidebar-accent-foreground"
               )}
             >
               <item.icon
-                className={cn("h-5 w-5 flex-shrink-0", isActive ? "text-sidebar-primary" : "text-sidebar-item-icon")}
+                className={cn("h-5 w-5 flex-shrink-0", isActive ? "text-sidebar-primary arioso:text-sidebar-primary-foreground" : "text-sidebar-item-icon")}
               />
               <span className="truncate flex-1 text-sm">{item.name}</span>
             </Link>
@@ -174,7 +174,7 @@ export function Sidebar({ mobileOpen, onMobileOpenChange }: SidebarProps) {
                   variant="ghost"
                   size="icon"
                   aria-label={`Sottomenu ${item.name}`}
-                  className={cn("absolute right-0 top-0 rounded-full text-sidebar-item hover:bg-sidebar-accent hover:text-sidebar-accent-foreground active:scale-100", isActive && "text-sidebar-primary")}
+                  className={cn("absolute right-0 top-0 rounded-full text-sidebar-item hover:bg-sidebar-accent hover:text-sidebar-accent-foreground active:scale-100", isActive && "text-sidebar-primary arioso:text-sidebar-primary-foreground")}
                 >
                   <ChevronDown className={cn(
                     "h-4 w-4 transition-transform duration-200 motion-reduce:transition-none",
@@ -195,7 +195,7 @@ export function Sidebar({ mobileOpen, onMobileOpenChange }: SidebarProps) {
                       className={cn(
                         "flex min-h-11 items-center gap-2 rounded-full px-4 py-2 text-sm font-medium transition-colors duration-150",
                         isChildItemActive
-                          ? "bg-sidebar-accent text-sidebar-primary"
+                          ? "bg-sidebar-accent text-sidebar-primary arioso:bg-sidebar-primary arioso:text-sidebar-primary-foreground"
                           : "text-sidebar-item hover:bg-sidebar-accent hover:text-sidebar-accent-foreground"
                       )}
                     >
@@ -217,15 +217,15 @@ export function Sidebar({ mobileOpen, onMobileOpenChange }: SidebarProps) {
         className={cn(
           "flex items-center gap-3 rounded-full px-4 py-2 text-sm font-medium transition-colors duration-150 touch-target",
           isActive
-            ? "bg-sidebar-accent text-sidebar-primary"
+            ? "bg-sidebar-accent text-sidebar-primary arioso:bg-sidebar-primary arioso:text-sidebar-primary-foreground"
             : "text-sidebar-item hover:bg-sidebar-accent hover:text-sidebar-accent-foreground"
         )}
       >
         <item.icon
-          className={cn("h-5 w-5 flex-shrink-0", isActive ? "text-sidebar-primary" : "text-sidebar-item-icon")}
+          className={cn("h-5 w-5 flex-shrink-0", isActive ? "text-sidebar-primary arioso:text-sidebar-primary-foreground" : "text-sidebar-item-icon")}
         />
         <span className="truncate text-sm">{item.name}</span>
-        {!!item.badge && <span className="ml-auto text-xs font-semibold tabular-nums text-muted-foreground" aria-label={`${item.badge} da sistemare`}>{item.badge}</span>}
+        {!!item.badge && <span className="ml-auto text-xs font-semibold tabular-nums text-muted-foreground arioso:text-sidebar-item-icon" aria-label={`${item.badge} da sistemare`}>{item.badge}</span>}
       </Link>
     );
   };
@@ -242,12 +242,12 @@ export function Sidebar({ mobileOpen, onMobileOpenChange }: SidebarProps) {
         className={cn(
           "flex min-h-14 w-full flex-col items-center justify-center gap-1 rounded-lg px-1 text-center text-xs font-medium leading-tight transition-colors duration-150",
           isActive
-            ? "bg-sidebar-accent text-sidebar-primary"
+            ? "bg-sidebar-accent text-sidebar-primary arioso:bg-sidebar-primary arioso:text-sidebar-primary-foreground"
             : "text-sidebar-item hover:bg-sidebar-accent hover:text-sidebar-accent-foreground"
         )}
       >
-        <item.icon className={cn("h-5 w-5 shrink-0", isActive ? "text-sidebar-primary" : "text-sidebar-item-icon")} />
-        <span className="w-full truncate">{item.short ?? item.name}{item.badge ? <span className="tabular-nums text-muted-foreground"> {item.badge}</span> : null}</span>
+        <item.icon className={cn("h-5 w-5 shrink-0", isActive ? "text-sidebar-primary arioso:text-sidebar-primary-foreground" : "text-sidebar-item-icon")} />
+        <span className="w-full truncate">{item.short ?? item.name}{item.badge ? <span className="tabular-nums text-muted-foreground arioso:text-sidebar-item-icon"> {item.badge}</span> : null}</span>
       </Link>
     );
   };
@@ -260,7 +260,7 @@ export function Sidebar({ mobileOpen, onMobileOpenChange }: SidebarProps) {
         className={cn(
           "flex items-center gap-3 rounded-full px-4 py-2 text-sm font-medium transition-colors duration-150 touch-target",
           location.pathname === "/impostazioni"
-            ? "bg-sidebar-accent text-sidebar-primary"
+            ? "bg-sidebar-accent text-sidebar-primary arioso:bg-sidebar-primary arioso:text-sidebar-primary-foreground"
             : "text-sidebar-item hover:bg-sidebar-accent hover:text-sidebar-accent-foreground"
         )}
       >
@@ -275,7 +275,7 @@ export function Sidebar({ mobileOpen, onMobileOpenChange }: SidebarProps) {
         className={cn(
           "flex items-center gap-3 rounded-full px-4 py-2 text-sm font-medium transition-colors duration-150 touch-target",
           location.pathname === "/diagnostica"
-            ? "bg-sidebar-accent text-sidebar-primary"
+            ? "bg-sidebar-accent text-sidebar-primary arioso:bg-sidebar-primary arioso:text-sidebar-primary-foreground"
             : "text-sidebar-item hover:bg-sidebar-accent hover:text-sidebar-accent-foreground"
         )}
       >
@@ -285,7 +285,7 @@ export function Sidebar({ mobileOpen, onMobileOpenChange }: SidebarProps) {
       <Button
         variant="ghost"
         onClick={handleSignOut}
-        className="flex w-full justify-start items-center gap-3 rounded-full px-4 py-2 text-sm font-medium text-destructive hover:bg-destructive/10 transition-colors duration-150 touch-target"
+        className="flex w-full justify-start items-center gap-3 rounded-full px-4 py-2 text-sm font-medium text-destructive hover:bg-destructive/10 arioso:text-sidebar-item arioso:hover:bg-sidebar-accent arioso:hover:text-sidebar-accent-foreground transition-colors duration-150 touch-target"
       >
         <LogOut className="h-5 w-5 flex-shrink-0" />
         <span className="truncate text-sm">Esci</span>
@@ -305,7 +305,7 @@ export function Sidebar({ mobileOpen, onMobileOpenChange }: SidebarProps) {
 
       {/* iPad orizzontale e finestre medie (1024-1279px): barra compatta con
           icona + nome breve, così al contenuto resta quasi tutta la larghezza. */}
-      <aside aria-label="Navigazione principale" className="fixed bottom-4 left-4 top-4 z-50 hidden w-24 flex-col overflow-hidden rounded-xl border border-sidebar-border bg-sidebar lg:flex xl:hidden">
+      <aside aria-label="Navigazione principale" className="fixed bottom-4 left-4 top-4 z-50 hidden w-24 flex-col overflow-hidden rounded-xl border border-sidebar-border bg-sidebar arioso:rounded-2xl arioso:border-transparent arioso:shadow-lg lg:flex xl:hidden">
         <div className="flex justify-center pb-2 pt-4">
           <Link to="/" aria-label="AMG HO.RE.CA, Home" className="flex h-11 w-11 items-center justify-center overflow-hidden rounded-full bg-white">
             <img src={agencyLogo} alt="" className="h-full w-full object-contain p-1" />
@@ -325,7 +325,7 @@ export function Sidebar({ mobileOpen, onMobileOpenChange }: SidebarProps) {
           <button
             type="button"
             onClick={handleSignOut}
-            className="flex min-h-14 w-full flex-col items-center justify-center gap-1 rounded-lg px-1 text-xs font-medium text-destructive transition-colors duration-150 hover:bg-destructive/10"
+            className="flex min-h-14 w-full flex-col items-center justify-center gap-1 rounded-lg px-1 text-xs font-medium text-destructive transition-colors duration-150 hover:bg-destructive/10 arioso:text-sidebar-item arioso:hover:bg-sidebar-accent"
           >
             <LogOut className="h-5 w-5" />
             Esci
@@ -334,7 +334,7 @@ export function Sidebar({ mobileOpen, onMobileOpenChange }: SidebarProps) {
       </aside>
 
       {/* Computer (da 1280px): colonna completa staccata dai bordi come una card. */}
-      <aside aria-label="Navigazione principale" className="fixed bottom-4 left-4 top-4 z-50 hidden w-64 flex-col overflow-hidden rounded-xl border border-sidebar-border bg-sidebar xl:flex">
+      <aside aria-label="Navigazione principale" className="fixed bottom-4 left-4 top-4 z-50 hidden w-64 flex-col overflow-hidden rounded-xl border border-sidebar-border bg-sidebar arioso:rounded-2xl arioso:border-transparent arioso:shadow-lg xl:flex">
         <div className="flex items-center gap-3 px-4 pb-2 pt-4">
           <div className="flex h-11 w-11 flex-shrink-0 items-center justify-center overflow-hidden rounded-full bg-white">
             <img src={agencyLogo} alt="AMG Logo" className="h-full w-full object-contain p-1" />
@@ -356,7 +356,7 @@ export function Sidebar({ mobileOpen, onMobileOpenChange }: SidebarProps) {
       {/* Mobile sidebar - with safe areas */}
       <aside
         className={cn(
-          "fixed inset-y-0 left-0 z-50 w-72 max-w-full bg-sidebar rounded-r-xl border-r border-sidebar-border flex flex-col transition-transform duration-200 motion-reduce:transition-none ease-out lg:hidden safe-top safe-bottom",
+          "fixed inset-y-0 left-0 z-50 w-72 max-w-full bg-sidebar rounded-r-xl arioso:rounded-r-2xl border-r border-sidebar-border flex flex-col transition-transform duration-200 motion-reduce:transition-none ease-out lg:hidden safe-top safe-bottom",
           mobileOpen ? "translate-x-0 shadow-lg" : "-translate-x-full"
         )}
       >

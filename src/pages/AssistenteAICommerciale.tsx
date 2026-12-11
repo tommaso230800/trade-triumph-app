@@ -39,6 +39,7 @@ import {
 } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { formatEuroInt, formatNumber } from "@/lib/format";
+import { TitoloAccento } from "@/components/ui/titolo-accento";
 
 const formatCurrency = (value: number) =>
   formatEuroInt(value);
@@ -333,7 +334,7 @@ ${analysisData.alertMessage ? `⚠️ ALERT: ${analysisData.alertMessage}` : ""}
         {/* Header */}
         <div>
           <h1 className="font-display text-2xl font-bold tracking-tight text-foreground">
-            AI Commerciale
+            <TitoloAccento testo="AI Commerciale" />
           </h1>
           <p className="text-sm text-muted-foreground">
             Motore decisionale basato su dati reali
