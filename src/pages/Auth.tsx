@@ -8,7 +8,7 @@ import { Loader2, User, Lock, Eye, EyeOff, AlertCircle, CheckCircle2, ArrowLeft,
 import { toast } from "sonner";
 import { supabase } from "@/integrations/supabase/client";
 import { requestPasswordRecovery, signInWithUsername } from "@/lib/agencyAuth";
-import agencyLogo from "@/assets/agency-logo.jpg";
+import { AgencyLogo } from "@/components/brand/AgencyLogo";
 import { TitoloAccento } from "@/components/ui/titolo-accento";
 
 const FEATURES = [
@@ -91,15 +91,7 @@ export default function Auth() {
     <div className="min-h-[100dvh] bg-background lg:grid lg:grid-cols-2">
       {/* Identità del portale (solo desktop) */}
       <div className="hidden border-r border-border bg-card lg:flex lg:flex-col lg:justify-between lg:p-12">
-        <div className="flex items-center gap-4">
-          <div className="h-14 w-14 overflow-hidden rounded-xl border border-border bg-background panel:rounded-full panel:border-0 panel:bg-white">
-            <img src={agencyLogo} alt="Logo AMG" className="h-full w-full object-contain p-2" />
-          </div>
-          <div>
-            <p className="font-display text-xl font-bold tracking-tight text-foreground">AMG HO.RE.CA</p>
-            <p className="text-sm text-muted-foreground">Mazzi Group · Business &amp; Strategy</p>
-          </div>
-        </div>
+        <AgencyLogo variant="completo" className="w-80 text-foreground" />
         <div className="space-y-6">
           <div className="space-y-3">
             <h2 className="font-display text-4xl font-bold tracking-tight text-foreground">
@@ -132,9 +124,7 @@ export default function Auth() {
       <div className="flex min-h-[100dvh] flex-col items-center justify-center px-4 py-8 pb-[max(2rem,env(safe-area-inset-bottom))] pt-[max(2rem,env(safe-area-inset-top))] sm:p-8">
         <div className="w-full max-w-md">
           <div className="mb-8 text-center lg:text-left">
-            <div className="mx-auto mb-4 flex h-16 w-16 items-center justify-center overflow-hidden rounded-xl border border-border bg-card panel:rounded-full panel:border-0 panel:bg-white lg:hidden">
-              <img src={agencyLogo} alt="Logo AMG" className="h-full w-full object-contain p-2" />
-            </div>
+            <AgencyLogo variant="completo" className="mx-auto mb-8 w-64 text-foreground lg:hidden" />
             <h1 className="font-display text-2xl font-bold tracking-tight text-foreground">
               <TitoloAccento testo={mode === "login" ? "Accedi al portale" : "Recupera password"} />
             </h1>
@@ -239,7 +229,7 @@ export default function Auth() {
             )}
           </div>
 
-          <p className="mt-6 text-center text-xs text-muted-foreground lg:hidden">AMG HO.RE.CA · Mazzi Group</p>
+          <p className="mt-6 text-center text-xs text-muted-foreground lg:hidden">Agenzia Mazzi Group · Rappresentanze Food &amp; Beverage</p>
         </div>
       </div>
     </div>

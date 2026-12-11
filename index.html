@@ -43,12 +43,12 @@
       #splash { position: fixed; inset: 0; z-index: 2147483000; display: grid; place-items: center; background: #f2f5fa; transition: opacity 250ms ease; padding: env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left); }
       #splash.sp-out { opacity: 0; pointer-events: none; }
       #splash .sp-stage { perspective: 900px; }
-      #splash .sp-tile { --p: 0; --r: calc(1 - var(--p)); position: relative; width: min(46vw, 184px); aspect-ratio: 360 / 373; transform-style: preserve-3d; transform: rotateX(calc(var(--r) * 16deg)) rotateY(calc(var(--r) * -40deg)) scale(calc(0.88 + 0.12 * var(--p))); }
+      #splash .sp-tile { --p: 0; --r: calc(1 - var(--p)); position: relative; width: min(72vw, 300px); aspect-ratio: 900 / 607; transform-style: preserve-3d; transform: rotateX(calc(var(--r) * 16deg)) rotateY(calc(var(--r) * -40deg)) scale(calc(0.88 + 0.12 * var(--p))); }
       #splash .sp-tile img { position: absolute; inset: 0; width: 100%; height: 100%; user-select: none; -webkit-user-drag: none; }
       #splash .sp-depth { opacity: 0.22; }
       #splash .sp-base { opacity: 0.16; }
       #splash .sp-fill { clip-path: inset(calc(var(--r) * 100%) 0 0 0); -webkit-clip-path: inset(calc(var(--r) * 100%) 0 0 0); }
-      #splash.sp-dark .sp-tile img { filter: invert(1); }
+      #splash.sp-dark .sp-depth { filter: invert(1); }
       #splash.sp-still .sp-tile { transform: none; }
       #splash.sp-still .sp-depth { display: none; }
     </style>
@@ -73,7 +73,11 @@
           var d = localStorage.getItem("app-design"), t = localStorage.getItem("app-theme");
           var dark = d === "pannelli" || ((!d || d === "classico") && t === "dark");
           el.style.background = d === "pannelli" ? "#121419" : dark ? "#0f141d" : d === "unslop" ? "#fafafa" : d === "tremor" ? "#f9fafb" : d === "arioso" ? "#eef0f7" : "#f2f5fa";
-          if (dark) el.classList.add("sp-dark");
+          if (dark) {
+            el.classList.add("sp-dark");
+            // Versione chiara del logo: invertire i colori renderebbe azzurro il rosso del marchio.
+            tile.querySelectorAll(".sp-base, .sp-fill").forEach(function (img) { img.src = "/splash-logo-dark.png"; });
+          }
         } catch (e) {}
         var still = window.matchMedia && window.matchMedia("(prefers-reduced-motion: reduce)").matches;
         if (still) el.classList.add("sp-still");
