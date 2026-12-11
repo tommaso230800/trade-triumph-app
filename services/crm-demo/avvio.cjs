@@ -102,7 +102,13 @@ async function prepara() {
            or u.id in (select m.user_id from public.agency_members m where m.active and m.username_norm = lower(p_chiave))
         limit 1 $f$;
       revoke all on function public.demo_trova_utente(text) from public, anon, authenticated;
-      grant execute on function public.demo_trova_utente(text) to amg_demo_gateway;`);
+      grant execute on function public.demo_trova_utente(text) to amg_demo_gateway;
+      -- updateUser({ data }) dell'app: unisce i metadati del profilo (es. design scelto).
+      create or replace function public.demo_aggiorna_metadati(p_id uuid, p_dati jsonb)
+      returns void language sql security definer set search_path = public as $f$
+        update auth.users set raw_user_meta_data = coalesce(raw_user_meta_data, '{}'::jsonb) || coalesce(p_dati, '{}'::jsonb) where id = p_id $f$;
+      revoke all on function public.demo_aggiorna_metadati(uuid, jsonb) from public, anon, authenticated;
+      grant execute on function public.demo_aggiorna_metadati(uuid, jsonb) to amg_demo_gateway;`);
     await db.unsafe(`alter role amg_demo_gateway password '${pw}'`);
     return pw;
   } finally {

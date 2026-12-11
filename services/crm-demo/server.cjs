@@ -320,7 +320,14 @@ async function handle(req, res) {
       if (!usr) return send(res, 400, { error: 'invalid_grant', error_description: 'Invalid login credentials', code: 'invalid_credentials', msg: 'Invalid login credentials' });
       return send(res, 200, session(usr));
     }
-    if (ep === 'user') { const c = claims(req); if (!c) return send(res, 401, { msg: 'Sessione non valida' }); const usr = await findUser(c.sub); if (!usr) return send(res, 401, { msg: 'Utente inesistente' }); return send(res, 200, userObj(usr)); }
+    if (ep === 'user') {
+      const c = claims(req); if (!c) return send(res, 401, { msg: 'Sessione non valida' });
+      // updateUser({ data }): come Supabase, unisce i metadati del profilo (es. design scelto).
+      if (req.method === 'PUT' && body && typeof body.data === 'object' && body.data) {
+        await sql.unsafe(`select public.demo_aggiorna_metadati($1::uuid, ($2::text)::jsonb)`, [c.sub, JSON.stringify(body.data)], { simple: false, prepare: false });
+      }
+      const usr = await findUser(c.sub); if (!usr) return send(res, 401, { msg: 'Utente inesistente' }); return send(res, 200, userObj(usr));
+    }
     if (ep === 'logout') return send(res, 204);
     if (ep === 'recover') return send(res, 200, {});
     return send(res, 200, {});
