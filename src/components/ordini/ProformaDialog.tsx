@@ -6,7 +6,7 @@ import { Separator } from "@/components/ui/separator";
 import { format } from "date-fns";
 import { it } from "date-fns/locale";
 import { Printer, X, Download, Loader2, Gift, Send } from "lucide-react";
-import agencyLogo from "@/assets/agency-logo.jpg";
+import agencyLogo from "@/assets/agency-logo-proforma.png";
 import { renderProformaPdf } from "@/lib/proformaPdf";
 import { parseLocalDate } from "@/lib/periodRange";
 import { OrderEmailComposer, OrderEmailHistory, type PreparedOrderEmail } from "./OrderEmailComposer";
@@ -163,16 +163,13 @@ export function ProformaDialog({ open, onOpenChange, data: originalData }: Profo
         <div ref={contentRef} className="light proforma-content space-y-6 rounded-lg bg-white p-4 text-black print:p-8">
           {/* Header with Logo */}
           <div className="flex items-start justify-between gap-3">
-            <div className="flex min-w-0 items-center gap-3 sm:gap-4">
-              <img 
-                src={agencyLogo} 
-                alt="Mazzi Group" 
-                className="h-12 w-auto object-contain sm:h-16"
+            <div className="flex min-w-0 flex-col gap-2">
+              <img
+                src={agencyLogo}
+                alt="AMG · Agenzia Mazzi Group"
+                className="h-12 w-auto self-start object-contain sm:h-16"
               />
-              <div>
-                <h1 className="text-xl font-bold text-foreground">MAZZI GROUP</h1>
-                <p className="text-sm text-muted-foreground">Agenzia di Rappresentanza</p>
-              </div>
+              <p className="text-sm text-muted-foreground">Agenzia di rappresentanza · Food &amp; Beverage</p>
             </div>
             <div className="shrink-0 text-right">
               <h2 className="text-base font-semibold text-primary">PROFORMA</h2>
