@@ -30,7 +30,7 @@ import { Button } from "@/components/ui/button";
 import { useMemo, useState } from "react";
 import { supabase } from "@/integrations/supabase/client";
 import { useAziende } from "@/hooks/useAziende";
-import agencyLogo from "@/assets/agency-logo.jpg";
+import { AgencyLogo } from "@/components/brand/AgencyLogo";
 import {
   Collapsible,
   CollapsibleContent,
@@ -307,8 +307,8 @@ export function Sidebar({ mobileOpen, onMobileOpenChange }: SidebarProps) {
           icona + nome breve, così al contenuto resta quasi tutta la larghezza. */}
       <aside aria-label="Navigazione principale" className="fixed bottom-4 left-4 top-4 z-50 hidden w-24 flex-col overflow-hidden rounded-xl border border-sidebar-border bg-sidebar arioso:rounded-2xl arioso:border-transparent arioso:shadow-lg lg:flex xl:hidden">
         <div className="flex justify-center pb-2 pt-4">
-          <Link to="/" aria-label="AMG HO.RE.CA, Home" className="flex h-11 w-11 items-center justify-center overflow-hidden rounded-full bg-white">
-            <img src={agencyLogo} alt="" className="h-full w-full object-contain p-1" />
+          <Link to="/" aria-label="Agenzia Mazzi Group, Home" className="flex h-11 items-center justify-center rounded-lg px-2 text-sidebar-foreground">
+            <AgencyLogo variant="marchio" title="" className="w-16" />
           </Link>
         </div>
         {/* Un solo elenco scorrevole: su iPad orizzontale (768px di altezza) le
@@ -335,14 +335,10 @@ export function Sidebar({ mobileOpen, onMobileOpenChange }: SidebarProps) {
 
       {/* Computer (da 1280px): colonna completa staccata dai bordi come una card. */}
       <aside aria-label="Navigazione principale" className="fixed bottom-4 left-4 top-4 z-50 hidden w-64 flex-col overflow-hidden rounded-xl border border-sidebar-border bg-sidebar arioso:rounded-2xl arioso:border-transparent arioso:shadow-lg xl:flex">
-        <div className="flex items-center gap-3 px-4 pb-2 pt-4">
-          <div className="flex h-11 w-11 flex-shrink-0 items-center justify-center overflow-hidden rounded-full bg-white">
-            <img src={agencyLogo} alt="AMG Logo" className="h-full w-full object-contain p-1" />
-          </div>
-          <div className="min-w-0">
-            <p className="truncate font-display text-sm font-bold text-sidebar-foreground">AMG HO.RE.CA</p>
-            <p className="truncate text-xs text-sidebar-item-icon">Business &amp; Strategy</p>
-          </div>
+        <div className="px-6 pb-2 pt-6">
+          <Link to="/" aria-label="Agenzia Mazzi Group, Home" className="block w-48 rounded-lg text-sidebar-foreground">
+            <AgencyLogo variant="compatto" title="" className="w-full" />
+          </Link>
         </div>
         <nav className="min-h-0 flex-1 space-y-1 overflow-y-auto px-3 py-4">
           {navigation.map((item) => (
@@ -362,12 +358,8 @@ export function Sidebar({ mobileOpen, onMobileOpenChange }: SidebarProps) {
       >
         {/* Logo */}
         <div className="flex h-16 sm:h-20 items-center gap-3 px-3 sm:px-4 border-b border-sidebar-border">
-          <div className="flex h-10 w-10 sm:h-14 sm:w-14 items-center justify-center rounded-full bg-white overflow-hidden flex-shrink-0">
-            <img src={agencyLogo} alt="AMG Logo" className="w-full h-full object-contain p-1" />
-          </div>
-          <div className="flex-1 min-w-0">
-            <h1 className="font-display text-sm font-bold text-sidebar-foreground truncate">AMG HO.RE.CA</h1>
-            <p className="text-xs text-sidebar-item-icon truncate">Business & Strategy</p>
+          <div className="flex-1 min-w-0 text-sidebar-foreground">
+            <AgencyLogo variant="compatto" className="w-36 sm:w-44" />
           </div>
           <Button
             variant="ghost"
