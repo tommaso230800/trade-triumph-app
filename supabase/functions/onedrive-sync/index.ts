@@ -1,7 +1,7 @@
 import { corsHeaders } from '../_shared/cors.ts';
 import { createClient } from 'npm:@supabase/supabase-js@2';
 import { z } from 'npm:zod@3';
-import { graphLink, nextCheckpoint, validName } from './protocol.ts';
+import { graphLink, improntaContenuto, nextCheckpoint, serveAnalisi, validName } from './protocol.ts';
 import { resolveDataOwner } from '../_shared/agency.ts';
 const GATEWAY = 'https://connector-gateway.lovable.dev/microsoft_onedrive';
 const json = (data: unknown, status = 200) => new Response(JSON.stringify(data), {status, headers:{...corsHeaders,'Content-Type':'application/json'}});
@@ -143,6 +143,10 @@ Deno.serve(async req => {
         const existingDocs=ids.length?await checked(db.from('documenti').select('*').eq('user_id',userId).eq('onedrive_drive_id',state.drive_id).in('onedrive_item_id',ids)):[];
         const itemsById=new Map(existingItems.map((i:any)=>[i.item_id,i]));
         const docsById=new Map(existingDocs.map((d:any)=>[d.onedrive_item_id,d]));
+        // Ultima analisi AI di ogni file: se il contenuto è lo stesso (file solo rinominato o spostato) non si rianalizza.
+        const jobsAnalisi=ids.length?await checked(db.from('onedrive_jobs').select('item_id,status,payload').eq('user_id',userId).eq('operation','analyze').in('item_id',ids).order('created_at',{ascending:false})):[];
+        const ultimaAnalisi=new Map<string,any>();
+        for(const j of jobsAnalisi??[])if(!ultimaAnalisi.has(j.item_id))ultimaAnalisi.set(j.item_id,j);
         const documents:any[]=[],index:any[]=[],analysis:any[]=[];
         for(const i of values){
           const old:any=itemsById.get(i.id),doc:any=docsById.get(i.id);
@@ -159,7 +163,8 @@ Deno.serve(async req => {
               const fields={nome_file:i.name,dimensione:i.size??0,mime_type:i.file?.mimeType??null,onedrive_item_id:i.id,onedrive_drive_id:state.drive_id,onedrive_etag:i.eTag??null,onedrive_web_url:i.webUrl??null,onedrive_modified_at:i.lastModifiedDateTime??null,sync_stato:'solo_riferimento',sync_origine:'onedrive',storage_path:`onedrive://${state.drive_id}/${i.id}`,updated_at:new Date().toISOString()};
               documents.push({...doc,id:docId,...fields,user_id:userId,entita:doc?.entita??'generico',tipo:doc?.tipo??'altro',stato_elaborazione:doc?.stato_elaborazione??'da_verificare',association_status:doc?.association_status??'review'});
               if(doc)updated++;else imported++;
-              if(access.ai_enabled&&!state.ai_paused_reason&&(i.file?.mimeType==='application/pdf'||i.file?.mimeType?.startsWith('image/')||i.file?.mimeType?.startsWith('text/')))analysis.push({user_id:userId,item_id:i.id,operation:'analyze',payload:{documentoId:docId},idempotency_key:`${userId}:analyze:${i.id}:${i.eTag}`});
+              const impronta=improntaContenuto(i);
+              if(access.ai_enabled&&!state.ai_paused_reason&&(i.file?.mimeType==='application/pdf'||i.file?.mimeType?.startsWith('image/')||i.file?.mimeType?.startsWith('text/'))&&serveAnalisi(impronta,ultimaAnalisi.get(i.id)))analysis.push({user_id:userId,item_id:i.id,operation:'analyze',payload:{documentoId:docId,...(impronta?{contenuto:impronta}:{})},idempotency_key:`${userId}:analyze:${i.id}:${i.eTag}`});
             }
           }
           index.push({id:old?.id??crypto.randomUUID(),user_id:userId,drive_id:state.drive_id,item_id:i.id,parent_id:i.parentReference?.id??null,name:i.name,is_folder:!!i.folder,size:i.size??0,mime_type:i.file?.mimeType??null,etag:i.eTag??null,web_url:i.webUrl??null,modified_at:i.lastModifiedDateTime??null,deleted:false,documento_id:docId,updated_at:new Date().toISOString()});
