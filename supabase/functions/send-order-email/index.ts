@@ -5,7 +5,7 @@ import { ORDER_EMAIL_SELECT, orderEmailVersion } from '../_shared/orderEmailSnap
 import { encodeUtf8Base64, foldBase64, decodePdfBase64 } from './encoding.ts';
 import { resolveDataOwner } from '../_shared/agency.ts';
 import { dispatchPending } from '../_shared/pushDispatch.ts';
-import { AGENCY_SENDER, allowedMailboxes, requiredSenderFor } from './senders.ts';
+import { AGENCY_SENDER, allowedMailboxes, requiredSenderFor } from '../_shared/senders.ts';
 
 const GATEWAY_URL = 'https://connector-gateway.lovable.dev/google_mail/gmail/v1';
 const email = z.string().email().max(254).refine(v => !/[\r\n]/.test(v));

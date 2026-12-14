@@ -1,5 +1,5 @@
 // Posta di lavoro: categorie, filtri e testi. Funzioni pure (test in postaLavoro.test.ts).
-import { PERSONAL_SENDERS } from "../../supabase/functions/send-order-email/senders";
+import { PERSONAL_SENDERS } from "../../supabase/functions/_shared/senders";
 import type { StatusTone } from "@/lib/orderStatus";
 
 /** Casella personale del profilo: la posta di lavoro esiste solo per chi ne ha una (oggi "tommaso"). */

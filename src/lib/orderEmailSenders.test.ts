@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { allowedMailboxes, requiredSenderFor } from '../../supabase/functions/send-order-email/senders';
+import { allowedMailboxes, requiredSenderFor } from '../../supabase/functions/_shared/senders';
 
 describe('Order email sender choice', () => {
   it('uses the agency mailbox by default for everyone', () => {

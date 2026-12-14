@@ -1,6 +1,6 @@
 // deno-lint-ignore-file no-explicit-any -- le righe con any sono segnate anche per eslint
 // Posta di lavoro: legge la casella Gmail personale di UN profilo (username con
-// casella in send-order-email/senders.ts → oggi solo "tommaso",
+// casella in _shared/senders.ts → oggi solo "tommaso",
 // tommasosalti@gmail.com), classifica ogni email e la collega ad azienda,
 // cliente e ordine.
 //
@@ -30,7 +30,7 @@ import { resolveCliente } from "../_shared/resolveCliente.ts";
 import { cercaOrdineCandidato, type CandidatoOrdine } from "../_shared/matchOrdineCandidati.ts";
 import { xlsxBytesToSheetText } from "../_shared/xlsxToCsv.ts";
 import { confrontaOrdine, type CRMRiga, type PDFRiga, type ConfrontoEsito } from "../_shared/orderMatchEngineApp.ts";
-import { PERSONAL_SENDERS } from "../send-order-email/senders.ts";
+import { PERSONAL_SENDERS } from "../_shared/senders.ts";
 import { allegatoLeggibile, base64UrlToBytes, codiciOrdine, leggiMessaggio, queryPosta, type GmailMessage, type MessaggioLetto } from "./gmail.ts";
 import { normalizzaClassificazione, promptSistema, testoAvviso, type Classificazione } from "./classifica.ts";
 
