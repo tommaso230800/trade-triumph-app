@@ -400,6 +400,20 @@
       "when": 1796974514125,
       "tag": "0056_salva_modifica_ordine",
       "breakpoints": true
+    },
+    {
+      "idx": 57,
+      "version": "7",
+      "when": 1796974574125,
+      "tag": "0057_disattiva_onedrive",
+      "breakpoints": true
+    },
+    {
+      "idx": 58,
+      "version": "7",
+      "when": 1796974634125,
+      "tag": "0058_documenti_email_scheda",
+      "breakpoints": true
     }
   ]
 }

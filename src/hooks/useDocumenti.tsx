@@ -133,7 +133,8 @@ export function useDocumenti(entita?: DocumentoEntita, entita_id?: string | null
     queryFn: async () => {
       const all: Documento[] = [];
       for (let from=0;;from+=1000) {
-        let q = supabase.from("documenti").select("*").is("deleted_at", null).order("created_at", { ascending: false }).order('id').range(from,from+999);
+        // I riferimenti solo-OneDrive (onedrive://) restano nel database ma non si mostrano: OneDrive non è più collegato.
+        let q = supabase.from("documenti").select("*").is("deleted_at", null).not("storage_path", "like", "onedrive://%").order("created_at", { ascending: false }).order('id').range(from,from+999);
         if(entita_id && entita === 'azienda') q=q.or(`company_id.eq.${entita_id},and(entita.eq.azienda,entita_id.eq.${entita_id})`);
         else if(entita_id && entita === 'cliente') q=q.or(`customer_id.eq.${entita_id},and(entita.eq.cliente,entita_id.eq.${entita_id})`);
         else {if(entita)q=q.eq('entita',entita);if(entita_id)q=q.eq('entita_id',entita_id);}
@@ -287,12 +288,9 @@ export function useDeleteDocumento() {
 }
 
 export async function getDocumentoSignedUrl(storage_path: string, _expiresIn = 60) {
+  // OneDrive non è più collegato all'app: il file resta su OneDrive e si apre da lì.
   if (storage_path.startsWith('onedrive://')) {
-    const { invokeOneDrive } = await import('@/hooks/useOneDriveSync');
-    const itemId = storage_path.split('/').at(-1);
-    if (!itemId) throw new Error('Riferimento OneDrive non valido');
-    const result = await invokeOneDrive<{ url: string }>({ action: 'download', itemId });
-    return result.url;
+    throw new Error("Questo file è conservato solo su OneDrive: aprilo da OneDrive.");
   }
   // Documenti archiviati dall'agente email su Railway: il servizio verifica che l'utente veda quel documento.
   if (storage_path.includes('/agente-email/')) {

@@ -35,7 +35,6 @@ import {
   AlertTriangle, LayoutTemplate } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { IntegrityCheckPanel } from "@/components/metrics/IntegrityCheckPanel";
-import { OneDrivePanel } from "@/components/impostazioni/OneDrivePanel";
 import { AccountSecurityCard } from "@/components/impostazioni/AccountSecurityCard";
 import { AgenteEmailCard } from "@/components/impostazioni/AgenteEmailCard";
 
@@ -393,9 +392,6 @@ const Impostazioni = () => {
             </Button>
           </CardContent>
         </Card>
-
-        {/* Integrazione Microsoft OneDrive — centro di controllo sincronizzazione */}
-        <OneDrivePanel />
 
         {/* Integrity Check — Fase 1.5 */}
         <IntegrityCheckPanel />

@@ -2,8 +2,7 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import { useParams, useNavigate } from "react-router-dom";
 import { OrderEmailSettings } from "@/components/aziende/OrderEmailSettings";
 import { MandateAssignment } from "@/components/fiscal/MandateAssignment";
-import { DocumentiSection } from "@/components/documenti/DocumentiSection";
-import { FileArchive } from '@/components/documenti/FileArchive';
+import { DocumentiEmail } from '@/components/documenti/DocumentiEmail';
 import { AcceptedConditions } from '@/components/proposte/AcceptedConditions';
 
 import { MainLayout } from "@/components/layout/MainLayout";
@@ -1233,7 +1232,7 @@ const AziendaDettaglio = () => {
       </Sheet>
 
       <div className="px-4 pb-6 lg:px-0">
-        <section className="space-y-4"><h2 className="text-base font-semibold">File e documenti azienda</h2><FileArchive companyId={id}/></section>
+        <section className="space-y-4"><h2 className="text-base font-semibold">Documenti da email</h2><DocumentiEmail aziendaId={id}/></section>
       </div>
       {eliminaProdotto.dialog}
     </MainLayout>

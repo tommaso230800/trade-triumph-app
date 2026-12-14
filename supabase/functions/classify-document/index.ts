@@ -89,18 +89,10 @@ Deno.serve(async (req) => {
     docId = input.data.documento_id;
     const url = Deno.env.get("SUPABASE_URL"), key = Deno.env.get("SUPABASE_ANON_KEY"), aiKey = Deno.env.get("LOVABLE_API_KEY");
     if (!url || !key || !aiKey) return response({ error: "Analisi non configurata" }, 503);
-    const service = Deno.env.get('SUPABASE_SERVICE_ROLE_KEY');
-    let workerId: string | null = null;
-    if (input.data.worker_user_id && service) {
-      const admin = createClient(url, service);
-      const { data: secret } = await admin.from('onedrive_worker_keys').select('token').eq('user_id',input.data.worker_user_id).maybeSingle();
-      const { data: access } = await admin.from('onedrive_access').select('ai_enabled').eq('user_id',input.data.worker_user_id).maybeSingle();
-      if (!secret || req.headers.get('x-onedrive-worker') !== secret.token || !access?.ai_enabled) return response({error:'Analisi non autorizzata'},403);
-      workerId = input.data.worker_user_id;
-    }
-    const db = createClient(url, workerId && service ? service : key, { global: { headers: workerId ? {} : { Authorization: req.headers.get("Authorization") || "" } } });
-    const auth = workerId ? null : await db.auth.getUser();
-    const authUser = workerId ? {id:workerId} : auth?.data.user;
+    // OneDrive scollegato (0057): niente più accesso del worker OneDrive, solo utenti autenticati.
+    const db = createClient(url, key, { global: { headers: { Authorization: req.headers.get("Authorization") || "" } } });
+    const auth = await db.auth.getUser();
+    const authUser = auth?.data.user;
     if (!authUser) return response({ error: "Accedi per analizzare i file" }, 401);
     // Agency members share one archive owned by the agency data owner.
     const ownerLookup = await db.rpc('agency_data_owner', { _uid: authUser.id });
@@ -122,11 +114,9 @@ Deno.serve(async (req) => {
 
     const media: Exclude<Extract<GeminiChatMessage, { role: "user" }>["content"], string | null | undefined> = [];
     const readFile = async () => {
-      if (!doc.storage_path.startsWith("onedrive://")) return db.storage.from("documenti").download(doc.storage_path);
-      const conn=Deno.env.get("MICROSOFT_ONEDRIVE_API_KEY");
-      const r=await fetch(`https://connector-gateway.lovable.dev/microsoft_onedrive/drives/${encodeURIComponent(doc.onedrive_drive_id)}/items/${encodeURIComponent(doc.onedrive_item_id)}/content`,{headers:{Authorization:`Bearer ${aiKey}`,"X-Connection-Api-Key":conn??""}});
-      if(!r.ok)return {data:null,error:new Error(`Microsoft [${r.status}]: ${await r.text()}`)};
-      return {data:await r.blob(),error:null};
+      // I file solo-OneDrive non si leggono più: OneDrive non è collegato all'app.
+      if (doc.storage_path.startsWith("onedrive://")) return { data: null, error: new Error("File conservato solo su OneDrive: non più analizzabile dall'app") };
+      return db.storage.from("documenti").download(doc.storage_path);
     };
     let pdfInviato: Awaited<ReturnType<typeof primePagine>> | null = null;
     let text = (input.data.text || "").trim();
