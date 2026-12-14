@@ -393,6 +393,13 @@
       "when": 1796974513125,
       "tag": "0055_applica_chat_cliente_fusione_clienti",
       "breakpoints": true
+    },
+    {
+      "idx": 56,
+      "version": "7",
+      "when": 1796974514125,
+      "tag": "0056_salva_modifica_ordine",
+      "breakpoints": true
     }
   ]
 }

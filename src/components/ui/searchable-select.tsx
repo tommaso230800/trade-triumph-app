@@ -1,6 +1,7 @@
 import * as React from "react";
 import { Check, ChevronsUpDown, Plus, Search } from "lucide-react";
 import { cn } from "@/lib/utils";
+import { SelezioneInline } from "./searchable-select-inline";
 import { Button } from "@/components/ui/button";
 import {
   Command,
@@ -20,6 +21,8 @@ export interface SearchableSelectOption {
   value: string;
   label: string;
   searchTerms?: string[];
+  /** Dato distintivo (città, P.IVA…) mostrato per gli omonimi o quando la ricerca trova un alias. */
+  detail?: string;
 }
 
 interface SearchableSelectProps {
@@ -33,9 +36,31 @@ interface SearchableSelectProps {
   className?: string;
   onCreateNew?: () => void;
   createNewLabel?: string;
+  /**
+   * "inline": pannello nel flusso del modulo, subito sotto il campo, con la
+   * ricerca in testa e i risultati che scendono verso la tastiera (moduli
+   * ordine). Predefinito "popover": comportamento storico degli altri menu.
+   */
+  modalita?: "popover" | "inline";
+  /** Solo inline: nome da mostrare se il valore non è tra le opzioni (es. cliente nel cestino). */
+  selectedLabel?: string;
+  /** Solo inline: stati dell'elenco. */
+  loading?: boolean;
+  error?: boolean;
+  onRetry?: () => void;
+  /** Solo inline: etichetta per lettori di schermo. */
+  ariaLabel?: string;
+  id?: string;
+  /** Solo inline: avvisa apertura/chiusura del pannello. */
+  onAperturaChange?: (aperto: boolean) => void;
 }
 
-export function SearchableSelect({
+export function SearchableSelect(props: SearchableSelectProps) {
+  if (props.modalita === "inline") return <SelezioneInline {...props} />;
+  return <SearchableSelectPopover {...props} />;
+}
+
+function SearchableSelectPopover({
   options,
   value,
   onValueChange,

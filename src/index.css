@@ -1124,3 +1124,9 @@ a[href*="lovable.dev"][style*="position:fixed"] {
 /* Arioso — pulsanti a pillola. Restano col loro raggio i pulsanti alti o su
    più righe (righe d'elenco, schede) e quelli senza angoli. */
 .design-arioso .ui-btn:not(.h-auto):not(.whitespace-normal):not(.rounded-none) { border-radius: 9999px; }
+
+/* Ricerca Cliente/Azienda nei moduli ordine con tastiera aperta su schermo
+   basso: intestazione e piede della finestra lasciano spazio all'elenco. */
+[data-ricerca-compatta] [data-nascondi-in-ricerca] {
+  display: none !important;
+}
