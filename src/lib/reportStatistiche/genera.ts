@@ -138,8 +138,11 @@ export async function generaPdf(r: RichiestaPdf): Promise<EsitoPdf> {
     conteggi.push(["Clienti nel dettaglio (per azienda)", String(attesi), String(c.clientiEsportati.size)]);
   }
   conteggi.push(["Aziende", String(m.aziende.length), String(m.aziende.length)]);
-  conteggi.push([`Ordini del periodo (${eCurr})`, String(m.copertura.curr.ordini), String(m.copertura.curr.ordini)]);
-  if (m.periodoPrev) conteggi.push([`Ordini del periodo di confronto (${ePrev})`, String(m.copertura.prev.ordini), String(m.copertura.prev.ordini)]);
+  // Tutti gli ordini inclusi, anche quelli registrati solo come totale (le tessere KPI contano solo quelli con prodotti).
+  const ordiniTesto = (o: { ordini: number; ordiniSenzaRighe: number }, quando: string) =>
+    `Ordini ${quando}${o.ordiniSenzaRighe > 0 ? `, di cui ${o.ordiniSenzaRighe} senza dettaglio prodotto` : ""}`;
+  conteggi.push([ordiniTesto(m.copertura.curr, `del periodo (${eCurr})`), String(m.copertura.curr.ordini), String(m.copertura.curr.ordini)]);
+  if (m.periodoPrev) conteggi.push([ordiniTesto(m.copertura.prev, `del periodo di confronto (${ePrev})`), String(m.copertura.prev.ordini), String(m.copertura.prev.ordini)]);
   controlli.push({ nome: "Nessun valore non numerico nel PDF", atteso: "0", ottenuto: String(doc.anomalie.length), ok: doc.anomalie.length === 0 });
   controlli.push({ nome: "Font professionale incorporato", atteso: "sì", ottenuto: doc.fontIncorporato ? "sì" : "no (font di sistema)", ok: doc.fontIncorporato });
 

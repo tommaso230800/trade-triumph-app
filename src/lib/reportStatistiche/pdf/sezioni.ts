@@ -263,12 +263,12 @@ export function classificaClienti(c: Contesto, opz: { limite?: number } = {}) {
     { titolo: `Valore ${c.eCurr}`, w: 23, align: "right" },
     ...(p ? [{ titolo: `Valore ${c.ePrev}`, w: 23, align: "right" as const }, { titolo: "Differenza", w: 23, align: "right" as const }, { titolo: "Var. %", w: 15, align: "right" as const }] : []),
     { titolo: "Quota", w: 13, align: "right" },
-    { titolo: "Quota cumulata", w: 14, align: "right" },
+    { titolo: "Quota cumul.", w: 15, align: "right" },
     { titolo: `Cartoni ${c.eCurr}`, w: 15, align: "right" },
     { titolo: "Ordini", w: 12, align: "right" },
     { titolo: "Refe- renze", w: 13, align: "right" },
     ...(conNa ? [{ titolo: "Ordini solo totale", w: 20, align: "right" as const }] : []),
-    { titolo: "Ultimo ordine", w: 19, align: "right" },
+    { titolo: "Ultimo ordine", w: 23, align: "right" },
     { titolo: "Stato", w: 25 },
   ];
   let cum = 0;
@@ -360,19 +360,22 @@ export function opportunita(c: Contesto, opz: { conSintesi?: boolean } = {}) {
     const attivi = a.clienti.filter((x) => x.curr.ordini > 0);
     if (attivi.length < 2) continue;
     const top = a.prodotti.filter((x) => x.curr.valore > 0).slice().sort((x, y) => y.curr.valore - x.curr.valore).slice(0, 5);
-    if (!top.length) continue;
+    // Solo i prodotti che qualche cliente attivo non compra ancora: gli altri non sono uno spazio di sviluppo.
+    const conSpazio = top
+      .map((pr) => ({ pr, senza: attivi.filter((cl) => !cl.prodotti.some((r) => r.id === pr.id && vend(r.curr))) }))
+      .filter((x) => x.senza.length > 0);
+    if (!conSpazio.length) continue;
     righe.push({ tipo: "gruppo", celle: [], testo: `${a.nome} · ${plurale(attivi.length, "cliente attivo", "clienti attivi")}`, segue: { livello: 0, testo: a.nome } });
-    for (const pr of top) {
-      const senza = attivi.filter((cl) => !cl.prodotti.some((r) => r.id === pr.id && vend(r.curr)));
+    for (const { pr, senza } of conSpazio) {
       righe.push({ tipo: "dato", celle: [
         { t: pr.nome, sotto: [pr.codice, pr.formato].filter(Boolean).join(" · ") || undefined },
         `${pr.clientiCurr} di ${attivi.length}`,
-        senza.length ? `${senza.slice(0, 6).map((x) => x.nome).join(", ")}${senza.length > 6 ? ` e altri ${senza.length - 6}` : ""}` : "Tutti i clienti attivi lo acquistano",
+        `${senza.slice(0, 6).map((x) => x.nome).join(", ")}${senza.length > 6 ? ` e altri ${senza.length - 6}` : ""}`,
       ] });
     }
   }
   tabella(doc, [{ titolo: "Prodotto", aCapo: true, w: 66 }, { titolo: "Clienti che lo acquistano", w: 30, align: "right" }, { titolo: "Clienti attivi che non lo acquistano", aCapo: true }], righe,
-    { vuoto: "Servono almeno due clienti attivi per azienda per individuare spazi di sviluppo.", contestoBase: "Spazi di sviluppo" });
+    { vuoto: "Nessuno spazio: i prodotti più venduti sono già presso tutti i clienti attivi (servono almeno due clienti attivi per azienda).", contestoBase: "Spazi di sviluppo" });
 
   const nuovi = m.clienti.filter((x) => x.stato === "nuovo").sort((a, b) => b.curr.valore - a.curr.valore);
   if (nuovi.length) {

@@ -179,7 +179,12 @@ export function tabella(doc: Documento, colonne: Colonna[], righe: Riga[], opz: 
         const xr = col.align === "right" ? xs[i] + ws[i] - PAD_X : col.align === "center" ? xs[i] + ws[i] / 2 : xs[i] + PAD_X;
         if (c.badge && c.t) { doc.badge(c.t, c.badge, xr, yb, col.align ?? "left"); return; }
         doc.font(c.peso ?? pesoBase, SIZE, c.colore ?? (r.tipo === "totale" ? C.navy : C.testo));
-        const linee = col.aCapo ? doc.aCapo(c.t, ws[i] - 2 * PAD_X) : [c.t];
+        // Un numero non va mai a capo né invade la colonna accanto: se non entra, si rimpicciolisce.
+        const spazio = ws[i] - 2 * PAD_X;
+        if (!col.aCapo && doc.larghezzaTesto(c.t) > spazio) {
+          doc.font(c.peso ?? pesoBase, Math.max(6.5, (SIZE * spazio) / doc.larghezzaTesto(c.t)), c.colore ?? (r.tipo === "totale" ? C.navy : C.testo));
+        }
+        const linee = col.aCapo ? doc.aCapo(c.t, spazio) : [c.t];
         doc.testo(linee, xr, yb, { align: col.align ?? "left" });
         if (c.sotto) {
           doc.font("normale", 7.5, C.secondario);
