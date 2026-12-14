@@ -283,7 +283,18 @@ export class Documento {
         else { this.font("bold", 9, C.navy); this.testo("AMG · Agenzia Mazzi Group", MARGINE, 12.5); }
         if (m.azienda) {
           if (m.azienda.logo) this.immagine(m.azienda.logo, W - MARGINE - 34, 7, 34, 8, "right", `logo-${m.azienda.nome}`);
-          else { this.font("semi", 9, C.navy); this.testo(m.azienda.nome, W - MARGINE, 12.5, { align: "right" }); }
+          else {
+            // Il nome non deve invadere la sezione al centro: prima si riduce il
+            // carattere, poi (solo se ancora non entra) si accorcia con "…".
+            this.font("normale", 7.5, C.secondario);
+            const spazio = W / 2 - MARGINE - this.larghezzaTesto(m.sezione) / 2 - 4;
+            let size = 9;
+            this.font("semi", size, C.navy);
+            while (size > 7 && this.larghezzaTesto(m.azienda.nome) > spazio) this.font("semi", (size -= 0.5), C.navy);
+            let nome = m.azienda.nome;
+            while (nome.length > 4 && this.larghezzaTesto(nome) > spazio) nome = `${nome.slice(0, -2).trimEnd()}…`;
+            this.testo(nome, W - MARGINE, 12.5, { align: "right" });
+          }
         }
         this.font("normale", 7.5, C.secondario);
         this.testo(m.sezione, W / 2, 12.5, { align: "center" });

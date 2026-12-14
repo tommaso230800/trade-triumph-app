@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState } from "react";
-import { AlertTriangle, CheckCircle2, Download, FileText, ImageOff, Loader2, RotateCcw } from "lucide-react";
+import { AlertTriangle, CheckCircle2, FileText, ImageOff, Loader2, RotateCcw } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { Label } from "@/components/ui/label";
@@ -11,6 +11,9 @@ import { toast } from "sonner";
 import type { FiltriReport, OpzioniModello, OrdinaClienti, OrdinaProdotti } from "@/lib/reportStatistiche/calcolo";
 import { TIPI_REPORT, periodoItaliano, type TipoReport } from "@/lib/reportStatistiche/nomi";
 import type { RisultatoEsportazione } from "@/lib/reportStatistiche/esporta";
+import { dispositivoTouch, scaricaFile } from "@/lib/reportStatistiche/consegna";
+import { messaggioErrore, registraErrore } from "@/lib/registroErrori";
+import { PulsanteConsegna } from "@/components/report/PulsanteConsegna";
 
 interface Props {
   open: boolean;
@@ -79,20 +82,25 @@ export function EsportaReportStatistiche({ open, onOpenChange, filtri, nomi, ord
     localStorage.setItem(PREF, JSON.stringify({ tipo, catalogoPerCliente, anagraficaCompleta, ordinaClienti }));
     setStato({ fase: "lavoro", testo: "Preparazione", pct: 1 });
     try {
-      const { esportaReport, scarica } = await import("@/lib/reportStatistiche/esporta");
+      const { esportaReport } = await import("@/lib/reportStatistiche/esporta");
       const opzioni: OpzioniModello = { includiMaiVenduti: maiVenduti, catalogoPerCliente, anagraficaCompleta, ordinaProdotti, ordinaClienti };
       const esito = await esportaReport({ tipo, filtri, opzioni, filtriTesto: filtriTesto.filter((f) => !f.startsWith("Azienda:")) }, (testo, pct) => setStato({ fase: "lavoro", testo, pct }));
       if (tipo === "mandanti" && esito.esiti.length === 0) {
         setStato({ fase: "errore", messaggio: "Nessuna azienda ha ordini nel periodo scelto: non c'è nessun PDF da creare. Allarga il periodo o togli un filtro." });
         return;
       }
-      scarica(esito.file, esito.nome);
       setStato({ fase: "fatto", esito });
-      if (esito.completo) toast.success("Report scaricato", { description: esito.nome });
-      else toast.warning("Report scaricato con controlli non superati", { description: "Apri il dettaglio nella finestra." });
+      // Su iPhone il file si consegna con un tocco (Salva o condividi): un download
+      // che parte da solo dopo l'attesa può essere bloccato da Safari.
+      const touch = dispositivoTouch();
+      if (!touch) scaricaFile(esito.file, esito.nome);
+      if (!esito.completo) toast.warning("Report creato con controlli non superati", { description: "Apri il dettaglio nella finestra." });
+      else if (touch) toast.success("Report pronto", { description: "Tocca Salva o condividi." });
+      else toast.success("Report scaricato", { description: esito.nome });
     } catch (e) {
       console.error(e);
-      setStato({ fase: "errore", messaggio: "Non sono riuscito a leggere i dati o a creare il PDF. Controlla la connessione e riprova." });
+      registraErrore("report-statistiche-pdf", messaggioErrore(e), { tipo });
+      setStato({ fase: "errore", messaggio: "Non sono riuscito a leggere i dati o a creare il PDF. Controlla la connessione e riprova; se succede ancora, il dettaglio è nella pagina Diagnostica del menu." });
     }
   };
 
@@ -217,9 +225,7 @@ export function EsportaReportStatistiche({ open, onOpenChange, filtri, nomi, ord
             )}
             <div className="flex flex-col-reverse gap-2 sm:flex-row sm:justify-end">
               <Button variant="outline" className="h-11" onClick={() => setStato({ fase: "scelta" })}>Altro report</Button>
-              <Button className="h-11 gap-2" onClick={async () => { const { scarica } = await import("@/lib/reportStatistiche/esporta"); if (stato.fase === "fatto") scarica(stato.esito.file, stato.esito.nome); }}>
-                <Download className="h-4 w-4" /> Scarica di nuovo
-              </Button>
+              <PulsanteConsegna file={stato.esito.file} nome={stato.esito.nome} />
             </div>
           </div>
         )}
