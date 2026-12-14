@@ -46,6 +46,9 @@ import { formatEuroInt } from "@/lib/format";
 import { usePersistentState, oneOf } from "@/hooks/usePersistentState";
 import { useFatturatoClientiAnno } from "@/hooks/useFatturatoClientiAnno";
 import { Bump } from "@/components/ui/moments";
+import { useSituazioneClienti } from "@/hooks/useSituazioneClienti";
+import { quandoFa } from "@/lib/situazioneClienti";
+import { RitardoRiordino, UltimoOrdine, VariazioneAnnua } from "@/components/clienti/SituazioneCliente";
 
 const statusConfig = {
   premium: { label: "Premium", className: "bg-primary/10 text-primary hover:bg-primary/20" },
@@ -160,6 +163,8 @@ const Clienti = () => {
   const annoCorrente = new Date().getFullYear();
   const fatturatoAnno = (id: string) => perClienteAnno?.get(id)?.fatturato ?? 0;
   const ordiniAnno = (id: string) => perClienteAnno?.get(id)?.ordini ?? 0;
+  // Ultimo ordine, confronto con l'anno scorso e ritardo sul riordino: stesse regole della scheda cliente.
+  const situazione = useSituazioneClienti();
   const filtersActive = searchTerm.trim() !== "" || statusFilter !== "tutti";
   const createCliente = useCreateCliente();
   const [doppioniVisti, setDoppioniVisti] = useState(false);
@@ -659,6 +664,7 @@ const Clienti = () => {
               {clienti.map((cliente) => {
                 const tel = telHref(cliente.telefono);
                 const wa = whatsappHref(cliente.telefono);
+                const sit = situazione.per(cliente.id);
                 return (
                   <li key={cliente.id} className="flex items-center gap-2 py-2 pl-4 pr-2">
                     <Link to={`/clienti/${cliente.id}`} className="min-w-0 flex-1 py-1">
@@ -666,15 +672,19 @@ const Clienti = () => {
                       <p className="truncate text-xs text-muted-foreground">
                         {[cliente.citta, cliente.consorzio].filter(Boolean).join(" · ") || cliente.azienda || "—"}
                       </p>
-                      <div className="mt-1 flex items-center gap-2">
+                      <div className="mt-1 flex flex-wrap items-center gap-x-2 gap-y-1">
                         <span className="text-sm font-semibold tabular-nums text-card-foreground">
                           {perClienteAnno ? formatCurrency(fatturatoAnno(cliente.id)) : "—"}
                         </span>
                         <span className="text-xs text-muted-foreground">{annoCorrente}</span>
-                        <Badge className={statusConfig[cliente.status].className}>
-                          {statusConfig[cliente.status].label}
-                        </Badge>
+                        <VariazioneAnnua valore={sit.variazione} />
                       </div>
+                      {(situazione.pronto.ultimo || sit.ritardo) && (
+                        <div className="mt-1 flex flex-wrap items-center gap-x-2 gap-y-1 text-xs text-muted-foreground">
+                          {situazione.pronto.ultimo && <UltimoOrdine data={sit.ultimoOrdine} />}
+                          <RitardoRiordino ritardo={sit.ritardo} />
+                        </div>
+                      )}
                     </Link>
                     {tel && (
                       <Button asChild variant="ghost" size="icon" aria-label={`Chiama ${cliente.nome}`}>
@@ -698,26 +708,29 @@ const Clienti = () => {
                 <TableHeader>
                   <TableRow className="bg-muted/50">
                     <TableHead>Cliente</TableHead>
-                    <TableHead>Contatti</TableHead>
-                    <TableHead className="hidden lg:table-cell">Consorzio</TableHead>
+                    <TableHead className="hidden 2xl:table-cell">Contatti</TableHead>
                     <TableHead className="text-right">Fatturato {annoCorrente}</TableHead>
-                    <TableHead className="text-right">Ordini {annoCorrente}</TableHead>
+                    <TableHead className="text-right">vs {annoCorrente - 1}</TableHead>
+                    <TableHead className="hidden xl:table-cell text-right">Ordini {annoCorrente}</TableHead>
+                    <TableHead>Ultimo ordine</TableHead>
                     <TableHead>Stato</TableHead>
                     <TableHead className="w-12"><span className="sr-only">Azioni</span></TableHead>
                   </TableRow>
                 </TableHeader>
                 <TableBody>
-                  {clienti.map((cliente) => (
+                  {clienti.map((cliente) => {
+                    const sit = situazione.per(cliente.id);
+                    return (
                     <TableRow key={cliente.id}>
-                      <TableCell>
+                      <TableCell className="max-w-48 lg:max-w-xs">
                         <Link to={`/clienti/${cliente.id}`} className="block min-w-0 hover:underline">
                           <p className="truncate font-medium text-card-foreground">{cliente.nome}</p>
                           <p className="truncate text-xs text-muted-foreground">
-                            {[cliente.azienda, cliente.citta].filter(Boolean).join(" · ") || "—"}
+                            {[cliente.azienda, cliente.citta, cliente.consorzio].filter(Boolean).join(" · ") || "—"}
                           </p>
                         </Link>
                       </TableCell>
-                      <TableCell>
+                      <TableCell className="hidden 2xl:table-cell">
                         <div className="space-y-1 text-xs text-muted-foreground">
                           {cliente.telefono && (
                             <a href={telHref(cliente.telefono) ?? undefined} className="flex items-center gap-2 hover:text-foreground">
@@ -734,29 +747,32 @@ const Clienti = () => {
                           {!cliente.telefono && !cliente.email && <span>—</span>}
                         </div>
                       </TableCell>
-                      <TableCell className="hidden lg:table-cell">
-                        {cliente.consorzio ? (
-                          <Badge variant="outline">{cliente.consorzio}</Badge>
-                        ) : (
-                          <span className="text-muted-foreground">—</span>
-                        )}
-                      </TableCell>
                       <TableCell className="text-right">
                         <span className="text-sm font-semibold tabular-nums text-card-foreground">
                           {perClienteAnno ? formatCurrency(fatturatoAnno(cliente.id)) : "—"}
                         </span>
                       </TableCell>
-                      <TableCell className="text-right tabular-nums">{perClienteAnno ? ordiniAnno(cliente.id) : "—"}</TableCell>
+                      <TableCell className="text-right">
+                        {situazione.pronto.confronto ? (sit.variazione === null ? <span className="text-xs text-muted-foreground">N/D</span> : <VariazioneAnnua valore={sit.variazione} />) : "—"}
+                      </TableCell>
+                      <TableCell className="hidden xl:table-cell text-right tabular-nums">{perClienteAnno ? ordiniAnno(cliente.id) : "—"}</TableCell>
+                      <TableCell className="text-sm tabular-nums">
+                        {situazione.pronto.ultimo ? (quandoFa(sit.ultimoOrdine) ?? <span className="text-muted-foreground">—</span>) : "—"}
+                      </TableCell>
                       <TableCell>
-                        <Badge className={statusConfig[cliente.status].className}>
-                          {statusConfig[cliente.status].label}
-                        </Badge>
+                        <div className="flex flex-wrap items-center gap-1">
+                          <RitardoRiordino ritardo={sit.ritardo} />
+                          <Badge className={statusConfig[cliente.status].className}>
+                            {statusConfig[cliente.status].label}
+                          </Badge>
+                        </div>
                       </TableCell>
                       <TableCell>
                         <ClienteActions cliente={cliente} onEdit={openEditDialog} onDelete={(id) => deleteCliente.mutate(id)} />
                       </TableCell>
                     </TableRow>
-                  ))}
+                    );
+                  })}
                 </TableBody>
               </Table>
             </div>

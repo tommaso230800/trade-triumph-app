@@ -5,7 +5,6 @@ import { Link } from "react-router-dom";
 import { format } from "date-fns";
 import { it } from "date-fns/locale";
 import { MainLayout } from "@/components/layout/MainLayout";
-import { DashRevenueChart } from "@/components/dashboard/DashRevenueChart";
 import { DashCard } from "@/components/dashboard/modern/DashCard";
 import { useKPIYoY } from "@/hooks/useKPIYoY";
 import { useAdvancedKPIStats, type AdvancedKPIFilters } from "@/hooks/useAdvancedKPIStats";
@@ -40,6 +39,9 @@ import { NumeroAnimato, SlidingThumb, useSlidingThumb } from "@/components/ui/mo
 
 // html2canvas + jsPDF pesano ~590kB: caricati solo al primo "Apri proforma",
 // non nel bundle iniziale della dashboard (pagina più visitata dell'app).
+// Il grafico (recharts, la libreria più pesante dell'app) si scarica a parte:
+// il primo avvio non lo aspetta, e le altre pagine non lo scaricano affatto.
+const DashRevenueChart = lazy(() => import("@/components/dashboard/DashRevenueChart").then((m) => ({ default: m.DashRevenueChart })));
 const ProformaDialog = lazy(() =>
   import("@/components/ordini/ProformaDialog").then((m) => ({ default: m.ProformaDialog }))
 );
@@ -635,12 +637,14 @@ const Index = () => {
               {isLoading ? (
                 <Skeleton className="h-56 w-full rounded-xl" />
               ) : (
-                <DashRevenueChart
-                  data={yoy?.monthlyComparison || []}
-                  currentMonthIndex={currentMonthIndex}
-                  yearCurr={yoy?.yearCurr ?? now.getFullYear()}
-                  yearPrev={yoy?.yearPrev ?? now.getFullYear() - 1}
-                />
+                <Suspense fallback={<Skeleton className="h-56 w-full rounded-xl" />}>
+                  <DashRevenueChart
+                    data={yoy?.monthlyComparison || []}
+                    currentMonthIndex={currentMonthIndex}
+                    yearCurr={yoy?.yearCurr ?? now.getFullYear()}
+                    yearPrev={yoy?.yearPrev ?? now.getFullYear() - 1}
+                  />
+                </Suspense>
               )}
             </DashCard>
 

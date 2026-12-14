@@ -36,15 +36,5 @@ export function useBackendHealth() {
   });
 }
 
-export async function logClientError(source: string, message: string, details?: any) {
-  try {
-    const { data: { user } } = await supabase.auth.getUser();
-    await (supabase as any).from("error_log").insert({
-      user_id: user?.id ?? null,
-      source, message,
-      details: details ?? null,
-      route: typeof window !== "undefined" ? window.location.pathname : null,
-      user_agent: typeof navigator !== "undefined" ? navigator.userAgent : null,
-    });
-  } catch {}
-}
+// Implementazione spostata in lib/registroErrori (la usa anche React Query); nome e firma invariati.
+export { logClientError } from "@/lib/registroErrori";

@@ -1,4 +1,5 @@
-import { MutationCache, QueryClient } from "@tanstack/react-query";
+import { MutationCache, QueryCache, QueryClient } from "@tanstack/react-query";
+import { registraErroreDati } from "@/lib/registroErrori";
 import { createSyncStoragePersister } from "@tanstack/query-sync-storage-persister";
 
 /**
@@ -8,7 +9,10 @@ import { createSyncStoragePersister } from "@tanstack/query-sync-storage-persist
  * - data persisted to localStorage and rehydrated on next launch
  */
 export const queryClient = new QueryClient({
-  mutationCache: new MutationCache({ onSuccess: () => {
+  // Caricamenti e salvataggi falliti finiscono in Diagnostica › Ultimi errori
+  // (prima si registravano solo gli errori di schermata e di codice).
+  queryCache: new QueryCache({ onError: (error, query) => registraErroreDati("caricamento", error, query.queryKey) }),
+  mutationCache: new MutationCache({ onError: (error, _v, _c, mutation) => registraErroreDati("salvataggio", error, mutation.options.mutationKey), onSuccess: () => {
     queryClient.invalidateQueries({queryKey:['fiscal-commissions']});
     queryClient.invalidateQueries({queryKey:['fiscal-entries']});
     queryClient.invalidateQueries({queryKey:['reorder_intelligence_v1']});

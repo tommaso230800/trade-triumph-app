@@ -3,15 +3,27 @@ import { useErrorLog, useBackendHealth } from "@/hooks/useDiagnostica";
 import { useCanOperate } from "@/hooks/useUserRole";
 import { Card } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
-import { Activity, AlertCircle, CheckCircle2, ShieldOff, Loader2, Database } from "lucide-react";
+import { Activity, AlertCircle, CheckCircle2, ShieldOff, Database } from "lucide-react";
 import { format } from "date-fns";
 import { NotificationDiagnostics } from "@/components/notifiche/NotificationDiagnostics";
 import { FusioniClientiPanel } from "@/components/clienti/FusioniClientiPanel";
+import { Skeleton } from "@/components/ui/skeleton";
+import { raggruppaErrori } from "@/lib/registroErrori";
+
+// Etichette leggibili delle fonti registrate.
+const FONTI: Record<string, string> = {
+  schermata: "Schermata",
+  errore_js: "Codice",
+  promise: "Codice",
+  caricamento: "Caricamento dati",
+  salvataggio: "Salvataggio",
+};
 
 export default function Diagnostica() {
   const { allowed: isAdmin, isLoading: accessLoading } = useCanOperate();
   const { data: health } = useBackendHealth();
   const { data: errors = [], isLoading } = useErrorLog();
+  const gruppi = raggruppaErrori(errors as Array<{ id: string; source: string | null; message: string; created_at: string; route: string | null; level: string }>);
 
   if (!isAdmin && !accessLoading) {
     return (
@@ -70,20 +82,22 @@ export default function Diagnostica() {
             <h2 className="font-bold text-base">Ultimi errori</h2>
           </div>
           {isLoading ? (
-            <div className="p-8 flex justify-center"><Loader2 className="h-6 w-6 animate-spin" /></div>
-          ) : errors.length === 0 ? (
+            <div className="space-y-3 p-4" aria-busy="true" aria-label="Caricamento errori">
+              {Array.from({ length: 3 }).map((_, i) => <Skeleton key={i} className="h-12 w-full" />)}
+            </div>
+          ) : gruppi.length === 0 ? (
             <div className="p-8 text-center text-muted-foreground">Nessun errore registrato</div>
           ) : (
             <div className="divide-y divide-border">
-              {errors.map((e: any) => (
+              {gruppi.map((e) => (
                 <div key={e.id} className="p-4 text-sm">
-                  <div className="flex items-center gap-2 mb-1">
-                    <Badge variant="destructive">{e.level}</Badge>
-                    {e.source && <Badge variant="outline">{e.source}</Badge>}
-                    <span className="text-xs text-muted-foreground ml-auto">{format(new Date(e.created_at), "dd/MM HH:mm:ss")}</span>
+                  <div className="mb-1 flex flex-wrap items-center gap-2">
+                    {e.source && <Badge variant="outline">{FONTI[e.source] ?? e.source}</Badge>}
+                    {e.volte > 1 && <span className="text-xs font-semibold tabular-nums text-muted-foreground">{e.volte} volte</span>}
+                    <span className="ml-auto text-xs tabular-nums text-muted-foreground">{e.volte > 1 ? "ultima " : ""}{format(new Date(e.created_at), "dd/MM HH:mm")}</span>
                   </div>
-                  <p className="font-mono text-xs break-all">{e.message}</p>
-                  {e.route && <p className="text-xs text-muted-foreground">Route: {e.route}</p>}
+                  <p className="break-all font-mono text-xs">{e.message}</p>
+                  {e.route && <p className="text-xs text-muted-foreground">Pagina: {e.route}</p>}
                 </div>
               ))}
             </div>
