@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useState } from "react";
 import { Apertura } from "@/components/ui/moments";
-import { AlertTriangle, Info, PackageSearch, RotateCcw, Search } from "lucide-react";
+import { AlertTriangle, FileDown, Info, PackageSearch, RotateCcw, Search } from "lucide-react";
+import { EsportaReportStatistiche } from "@/components/statistiche/EsportaReportStatistiche";
 import { MainLayout } from "@/components/layout/MainLayout";
 import { PageHeader } from "@/components/layout/PageHeader";
 import { Button } from "@/components/ui/button";
@@ -71,6 +72,7 @@ export default function StatisticheProdotti() {
   const [filtersOpen, setFiltersOpen] = useState(false);
   const activeFilterCount = [f.azienda, f.cliente, f.prodotto].filter(Boolean).length + (f.includeUnsold ? 1 : 0);
   const [search, setSearch] = useState("");
+  const [esporta, setEsporta] = useState(false);
   const [visible, setVisible] = useState(PAGE);
   const set = (patch: Partial<Filters>) => { setF((prev) => ({ ...prev, ...patch })); setVisible(PAGE); };
   useEffect(() => { localStorage.setItem(STORAGE_KEY, JSON.stringify({ ...f, savedYear: Number(todayIso().slice(0, 4)) })); }, [f]);
@@ -119,7 +121,25 @@ export default function StatisticheProdotti() {
         <PageHeader
           title="Statistiche prodotti"
           description="Valore ordini, cartoni e pezzi venduti per ogni referenza"
-          actions={search || JSON.stringify(f) !== JSON.stringify(defaultFilters()) ? <Button variant="outline" className="h-11 gap-2" onClick={() => { setF(defaultFilters()); setSearch(""); }}><RotateCcw className="h-4 w-4" /> Azzera filtri</Button> : undefined}
+          actions={
+            <div className="flex flex-wrap gap-2">
+              {(search || JSON.stringify(f) !== JSON.stringify(defaultFilters())) && <Button variant="outline" className="h-11 gap-2" onClick={() => { setF(defaultFilters()); setSearch(""); }}><RotateCcw className="h-4 w-4" /> Azzera filtri</Button>}
+              <Button className="h-11 gap-2" onClick={() => setEsporta(true)}><FileDown className="h-4 w-4" /> Esporta PDF</Button>
+            </div>
+          }
+        />
+        <EsportaReportStatistiche
+          open={esporta}
+          onOpenChange={setEsporta}
+          filtri={{ periodo: range, annoConfronto: f.compareYear === "none" ? null : f.compareYear, aziendaId: f.azienda || null, clienteId: f.cliente || null, prodottoId: f.prodotto || null, ricerca: search }}
+          nomi={{
+            azienda: f.azienda ? aziendaNames.get(f.azienda) ?? null : null,
+            cliente: f.cliente ? (clienti ?? []).find((c) => c.id === f.cliente)?.nome ?? null : null,
+            prodotto: f.prodotto ? (catalogo ?? []).find((p) => p.id === f.prodotto)?.nome ?? null : null,
+          }}
+          ordinaPagina={f.sort === "fatturato" ? "valore" : f.sort === "nome" ? "nome" : "cartoni"}
+          includiMaiVendutiPagina={f.includeUnsold}
+          aziende={(aziende ?? []).filter((a) => !(a as { deleted_at?: string | null }).deleted_at).map((a) => ({ id: a.id, nome: a.nome, logo_url: a.logo_url ?? null }))}
         />
 
         {/* Filtri: richiudibili su telefono, sempre aperti da tablet in su */}
