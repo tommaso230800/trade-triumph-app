@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { controlliAnalytics, frasi, generaPdfAnalytics, nomeFileAnalytics, righeClienti, statoAnalytics, type DatiAnalyticsPdf } from "./genera";
+import { controlliAnalytics, frasi, nonAssegnati, generaPdfAnalytics, nomeFileAnalytics, righeClienti, statoAnalytics, type DatiAnalyticsPdf } from "./genera";
 
 const MESI = ["Gennaio", "Febbraio", "Marzo", "Aprile", "Maggio", "Giugno", "Luglio", "Agosto", "Settembre", "Ottobre", "Novembre", "Dicembre"];
 
@@ -12,6 +12,8 @@ function dati(conConfronto = true): DatiAnalyticsPdf {
     filtriTesto: [],
     totali: { fatturato: 1000, ordini: 3, cartoni: 10, pezzi: 120, ordineMedio: 333.33, scontoMedio: 0, scontoCascataMedio: 2, scontoMerceMedio: 0, costoAcquisto: 0, utileLordo: 1000, marginePct: 100, costiMancanti: true },
     totaliPrev: conConfronto ? { fatturato: 900, ordini: 4 } : null,
+    senzaCliente: { fatturato: 0, ordini: 0, cartoni: 0 },
+    senzaAzienda: { fatturato: 0, ordini: 0, cartoni: 0 },
     clienti: [
       { id: "a", nome: "Bar Alfa", citta: "Siena", fatturato: 700, ordini: 2, cartoni: 7, pezzi: 84 },
       { id: "b", nome: "Bar Beta", citta: null, fatturato: 300, ordini: 1, cartoni: 3, pezzi: 36 },
@@ -54,6 +56,28 @@ describe("PDF Analytics", () => {
     expect(k.find((x) => x.informativo)?.ottenuto).toBe("950,00 €");
     const rotto = dati();
     rotto.clienti[0].fatturato = 690;
+    expect(controlliAnalytics(rotto).find((x) => x.nome.startsWith("Somma clienti"))?.ok).toBe(false);
+  });
+
+  it("ordini senza cliente né azienda: riga a parte, totali che tornano, frase di avviso", async () => {
+    // Come in produzione: un ordine nel totale della pagina senza cliente né azienda.
+    const d = dati();
+    d.totali = { ...d.totali, fatturato: 1050, ordini: 4, cartoni: 11 };
+    d.mesiPeriodo[0] = { ...d.mesiPeriodo[0], fatturato: 650, ordini: 3 };
+    d.senzaCliente = { fatturato: 50, ordini: 1, cartoni: 1 };
+    d.senzaAzienda = { fatturato: 50, ordini: 1, cartoni: 1 };
+    const na = nonAssegnati(d);
+    expect(na.clienti).toMatchObject({ presente: true, fatturato: 50, ordini: 1 });
+    const k = controlliAnalytics(d);
+    expect(k.filter((x) => !x.informativo).every((x) => x.ok)).toBe(true);
+    expect(k.find((x) => x.nome.startsWith("Ordini senza cliente"))?.ottenuto).toBe("50,00 € · 1 ordini");
+    expect(frasi(d, righeClienti(d), true, "2025").join(" ")).toContain("50,00 € in 1 ordine senza cliente né azienda");
+    const e = await generaPdfAnalytics(d, { font: null, logoAmg: null });
+    expect(e.controlli.filter((x) => !x.ok).map((x) => x.nome)).toEqual(["Font professionale incorporato"]);
+    expect(nonAssegnati(dati()).clienti.presente).toBe(false);
+    // Una differenza che NON viene da ordini senza cliente resta un errore visibile.
+    const rotto = dati();
+    rotto.totali = { ...rotto.totali, fatturato: 1050 };
     expect(controlliAnalytics(rotto).find((x) => x.nome.startsWith("Somma clienti"))?.ok).toBe(false);
   });
 

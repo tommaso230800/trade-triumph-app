@@ -43,6 +43,27 @@ export function scaricaFile(file: Blob, nome: string) {
 }
 
 /**
+ * Apre il PDF per guardarlo subito. Da chiamare dentro il tocco/click.
+ * - iPhone/iPad: lo stesso passaggio del vecchio export (link al file dentro
+ *   il tocco), che apre il visore PDF di iOS con il pulsante Condividi.
+ * - Computer: nuova scheda con il visore PDF del browser; se il browser la
+ *   blocca, il file si scarica.
+ */
+export function apriFile(file: Blob, nome: string) {
+  if (dispositivoTouch()) {
+    scaricaFile(file, nome);
+    return;
+  }
+  const href = URL.createObjectURL(file);
+  // Senza "noopener" nelle opzioni: con quello window.open restituisce sempre
+  // null e non si saprebbe se la scheda è stata bloccata.
+  const finestra = window.open(href, "_blank");
+  setTimeout(() => URL.revokeObjectURL(href), 60_000);
+  if (finestra) finestra.opener = null;
+  else scaricaFile(file, nome);
+}
+
+/**
  * Da chiamare dentro il gestore di un tocco/click. Usa il foglio di
  * condivisione quando c'è, altrimenti scarica il file.
  */

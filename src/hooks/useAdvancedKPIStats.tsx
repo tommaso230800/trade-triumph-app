@@ -162,6 +162,10 @@ export function useAdvancedKPIStats(filters: AdvancedKPIFilters, opzioni?: { man
       let scontoMerceTotale = 0;      // somma sconto_merce €
       let scontoRigheNumeratore = 0;  // somma sconto cascata sc1/sc2/sc3 ponderato sul subtotale riga
       let subtotaleRigheTotale = 0;
+      // Solo lettura, per il PDF: ordini nel totale senza cliente o senza azienda
+      // (es. da completare). Non cambiano nessun altro numero della pagina.
+      const senzaCliente = { fatturato: 0, ordini: 0, cartoni: 0 };
+      const senzaAzienda = { fatturato: 0, ordini: 0, cartoni: 0 };
 
       const clientiMap = new Map<string, ClienteKPI>();
       const aziendeMap = new Map<string, AziendaKPI>();
@@ -330,6 +334,9 @@ export function useAdvancedKPIStats(filters: AdvancedKPIFilters, opzioni?: { man
         pezziTotali += ordinePezzi;
         ordiniPerMeseMap[mese].cartoni += ordineCartoni;
         ordiniPerMeseMap[mese].pezzi += ordinePezzi;
+
+        if (!ordine.cliente_id) { senzaCliente.fatturato += totaleOrdine; senzaCliente.ordini += contaOrdine; senzaCliente.cartoni += ordineCartoni; }
+        if (!ordine.azienda_id) { senzaAzienda.fatturato += totaleOrdine; senzaAzienda.ordini += contaOrdine; senzaAzienda.cartoni += ordineCartoni; }
 
         // Client KPIs
         const clienteId = ordine.cliente_id;
@@ -523,6 +530,8 @@ export function useAdvancedKPIStats(filters: AdvancedKPIFilters, opzioni?: { man
         topDecliners,
         ordiniPerMese,
         mensilePerAzienda: mensilePerAziendaMap,
+        senzaCliente,
+        senzaAzienda,
 
         statusDistribuzione,
         reorderHeatmap,
