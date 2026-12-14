@@ -85,8 +85,8 @@ export function statoAnalytics(curr: number, prev: number | null): StatoCliente 
 const cellaStato = (s: StatoCliente): Cella => (s ? { t: s, badge: COLORE_STATO[s] } : { t: "–", colore: C.secondario });
 
 export function nomeFileAnalytics(perimetro: string, periodo: DateRange, confronto: DateRange | null): string {
-  const chi = perimetro === "Tutte le aziende" ? "Tutte_le_aziende" : perNomeFile(perimetro);
-  const vs = confronto ? `_vs_${confronto.from.slice(0, 4)}` : "";
+  const chi = perimetro === "Tutte le aziende" ? "Tutte_le_aziende" : /^\d+ aziende$/.test(perimetro) ? "Aziende_selezionate" : perNomeFile(perimetro);
+  const vs = confronto ? `_vs_${etichettaPeriodoFile(confronto)}` : "";
   return `AMG_Analisi_Vendite_${chi}_${etichettaPeriodoFile(periodo)}${vs}.pdf`;
 }
 
@@ -288,7 +288,8 @@ export async function generaPdfAnalytics(d: DatiAnalyticsPdf, risorse: { font: F
   const quotaTop = (n: number) => (t.fatturato > 0 ? (somma(ordinati.slice(0, n)) / t.fatturato) * 100 : 0);
   let cum = 0, per80 = 0;
   for (const x of ordinati) { cum += x; per80++; if (t.fatturato > 0 && cum / t.fatturato >= 0.8) break; }
-  tessere(doc, [
+  // Con un solo cliente le quote di concentrazione non dicono nulla.
+  if (clienti.length > 1) tessere(doc, [
     { etichetta: "Clienti con ordini", valore: doc.intero(attivi.length) },
     { etichetta: "Quota primi 5 clienti", valore: t.fatturato > 0 ? doc.pct(quotaTop(5)) : "N/D" },
     { etichetta: "Quota primi 10 clienti", valore: t.fatturato > 0 ? doc.pct(quotaTop(10)) : "N/D" },
@@ -316,7 +317,7 @@ export async function generaPdfAnalytics(d: DatiAnalyticsPdf, risorse: { font: F
     const conDiff = clienti.map((c) => ({ c, diff: c.fatturato - (c.prev ?? 0) })).filter((x) => Math.abs(x.diff) > 0.005);
     const su = conDiff.filter((x) => x.diff > 0).sort((a, b) => b.diff - a.diff).slice(0, 8);
     const giu = conDiff.filter((x) => x.diff < 0).sort((a, b) => a.diff - b.diff).slice(0, 8);
-    if (su.length || giu.length) {
+    if (su.length + giu.length > 1) {
       doc.nuovaPagina({ orientamento: "portrait", sezione: "Clienti", azienda: testata });
       doc.segna("Clienti in crescita e in calo", 1);
       doc.titoloSezione("Clienti in crescita e in calo", `differenza di fatturato rispetto allo stesso periodo ${ePrev}`);

@@ -63,6 +63,7 @@ describe("PDF Analytics", () => {
     expect(f.join(" ")).toContain("Margine non disponibile");
     expect(nomeFileAnalytics("Tutte le aziende", { from: "2026-01-01", to: "2026-12-31" }, { from: "2025-01-01", to: "2025-12-14" })).toBe("AMG_Analisi_Vendite_Tutte_le_aziende_2026_vs_2025.pdf");
     expect(nomeFileAnalytics("Polara", { from: "2026-03-01", to: "2026-03-31" }, null)).toBe("AMG_Analisi_Vendite_POLARA_2026-03.pdf");
+    expect(nomeFileAnalytics("2 aziende", { from: "2026-03-01", to: "2026-03-31" }, { from: "2025-03-01", to: "2025-03-31" })).toBe("AMG_Analisi_Vendite_Aziende_selezionate_2026-03_vs_2025-03.pdf");
   });
 
   it("genera il PDF completo, con e senza confronto", async () => {
@@ -76,4 +77,19 @@ describe("PDF Analytics", () => {
       expect(testo).not.toMatch(/NaN|undefined/);
     }
   });
+
+  it("regge molti dati con nomi lunghi (solo dati di test)", async () => {
+    const d = dati();
+    const nomeLungo = (i: number) => `INGRO CA.RI.CO SOCIETA' A RESPONSABILITA' LIMITATA OPPURE SOCIETA' COOPERATIVA ${i}`;
+    d.clienti = Array.from({ length: 250 }, (_, i) => ({ id: `c${i}`, nome: nomeLungo(i), citta: "Montecatini Terme", fatturato: 4, ordini: 1, cartoni: 1, pezzi: 6 }));
+    d.prev = { clienti: new Map(d.clienti.map((c, i) => [c.id, i % 3 === 0 ? 0 : i % 3 === 1 ? 3 : 5])), aziende: new Map(), marchi: new Map(), prodotti: new Map() };
+    d.prodotti = Array.from({ length: 1200 }, (_, i) => ({ id: `p${i}`, nome: `PRODOTTO CON DESCRIZIONE MOLTO LUNGA DEL FORNITORE ${i} 75CL X 6 VETRO A RENDERE`, azienda: `CANTINE QUATTRO VALLI S.R.L. ${i % 6}`, marchio: "MARCHIO", fatturato: 0.5, pezzi: 1, cartoni: 0, ordini: 1 }));
+    d.totali.fatturato = 1000;
+    const inizio = Date.now();
+    const e = await generaPdfAnalytics(d, { font: null, logoAmg: null });
+    expect(Date.now() - inizio).toBeLessThan(20000);
+    expect(e.controlli.find((k) => k.nome.startsWith("Somma clienti"))?.ok).toBe(true);
+    expect(e.controlli.find((k) => k.nome.startsWith("Nessun valore"))?.ok).toBe(true);
+    expect(e.pagine).toBeGreaterThan(20);
+  }, 30000);
 });

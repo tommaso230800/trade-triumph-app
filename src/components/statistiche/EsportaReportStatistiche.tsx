@@ -11,7 +11,7 @@ import { toast } from "sonner";
 import type { FiltriReport, OpzioniModello, OrdinaClienti, OrdinaProdotti } from "@/lib/reportStatistiche/calcolo";
 import { TIPI_REPORT, periodoItaliano, type TipoReport } from "@/lib/reportStatistiche/nomi";
 import type { RisultatoEsportazione } from "@/lib/reportStatistiche/esporta";
-import { dispositivoTouch, scaricaFile } from "@/lib/reportStatistiche/consegna";
+import { dispositivoTouch, puoCondividere, scaricaFile } from "@/lib/reportStatistiche/consegna";
 import { messaggioErrore, registraErrore } from "@/lib/registroErrori";
 import { PulsanteConsegna } from "@/components/report/PulsanteConsegna";
 
@@ -95,7 +95,7 @@ export function EsportaReportStatistiche({ open, onOpenChange, filtri, nomi, ord
       const touch = dispositivoTouch();
       if (!touch) scaricaFile(esito.file, esito.nome);
       if (!esito.completo) toast.warning("Report creato con controlli non superati", { description: "Apri il dettaglio nella finestra." });
-      else if (touch) toast.success("Report pronto", { description: "Tocca Salva o condividi." });
+      else if (touch) toast.success("Report pronto", { description: puoCondividere(esito.file, esito.nome) ? "Tocca Salva o condividi." : "Tocca Scarica PDF." });
       else toast.success("Report scaricato", { description: esito.nome });
     } catch (e) {
       console.error(e);

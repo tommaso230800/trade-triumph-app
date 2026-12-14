@@ -161,13 +161,15 @@ const Analytics = ({ lockedAziendaId, title, description }: AnalyticsProps = {})
     const prevMappa = (m: Map<string, { prev: number }> | undefined) => new Map(Array.from(m?.entries() || []).map(([id, d]) => [id, d.prev]));
     const MESI = ["Gennaio", "Febbraio", "Marzo", "Aprile", "Maggio", "Giugno", "Luglio", "Agosto", "Settembre", "Ottobre", "Novembre", "Dicembre"];
     const nomiAziende = aziendaIds.length > 1 ? aziendaIds.map((id) => aziendeNames.get(id) ?? id) : [];
+    // Un solo cliente e nessuna azienda scelta: il PDF parla di quel cliente.
+    const clienteTitolo = !aziendaPdf && aziendaIds.length === 0 && selectedClienti.length === 1 ? clientiNames.get(selectedClienti[0]) ?? null : null;
     const filtriTesto = [
       nomiAziende.length ? `Aziende: ${nomiAziende.join(", ")}` : null,
-      selectedClienti.length ? `Clienti: ${selectedClienti.map((id) => clientiNames.get(id) ?? id).join(", ")}` : null,
+      selectedClienti.length && !clienteTitolo ? `Clienti: ${selectedClienti.map((id) => clientiNames.get(id) ?? id).join(", ")}` : null,
       selectedBrands.length ? `Marchi: ${selectedBrands.map((id) => brandsNames.get(id) ?? id).join(", ")}` : null,
     ].filter((x): x is string => !!x);
     return {
-      perimetro: aziendaPdf?.nome ?? (nomiAziende.length ? `${nomiAziende.length} aziende` : "Tutte le aziende"),
+      perimetro: aziendaPdf?.nome ?? clienteTitolo ?? (nomiAziende.length ? `${nomiAziende.length} aziende` : "Tutte le aziende"),
       periodo: { from: iso(dateRange.start), to: iso(dateRange.end) },
       periodoLabel: getPeriodoLabel(),
       confronto: conConfronto ? { from: iso(unAnnoPrima(dateRange.start)), to: iso(unAnnoPrima(confrontoFinoAOggi ? oggiInizio : dateRange.end)) } : null,
