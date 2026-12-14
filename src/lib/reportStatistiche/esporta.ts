@@ -10,6 +10,7 @@ import { generaPdf, type EsitoPdf } from "./genera";
 import { etichettaPeriodoFile, type TipoReport } from "./nomi";
 import type { Immagine } from "./pdf/motore";
 import { caricaFont, logoAmg, logoAzienda, type EsitoLogo } from "./risorse";
+import { scaricaFile } from "./consegna";
 import { creaZip } from "./zip";
 
 export interface RichiestaEsportazione {
@@ -85,13 +86,7 @@ export async function esportaReport(r: RichiestaEsportazione, avanzamento: Avanz
   };
 }
 
+/** Download classico (resta per compatibilità: la consegna sta in consegna.ts). */
 export function scarica(file: Blob, nome: string) {
-  const href = URL.createObjectURL(file);
-  const a = document.createElement("a");
-  a.href = href;
-  a.download = nome;
-  document.body.appendChild(a);
-  a.click();
-  a.remove();
-  setTimeout(() => URL.revokeObjectURL(href), 4000);
+  scaricaFile(file, nome);
 }

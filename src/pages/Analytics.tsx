@@ -55,7 +55,9 @@ import {
   Users,
   Percent,
 } from "lucide-react";
-import { exportKPIToPDF, exportKPIToCSV } from "@/lib/exportKPI";
+import { exportKPIToCSV } from "@/lib/exportKPI";
+import { EsportaPdfAnalytics } from "@/components/report/EsportaPdfAnalytics";
+import type { DatiAnalyticsPdf } from "@/lib/reportAnalytics/genera";
 import { formatNumber } from "@/lib/format";
 import { PageSkeleton, ListSkeleton } from "@/components/ui/page-skeleton";
 
@@ -140,6 +142,54 @@ const Analytics = ({ lockedAziendaId, title, description }: AnalyticsProps = {})
     (stats?.allBrands || []).forEach((b: any) => m.set(b.id, b.name));
     return m;
   }, [stats?.allBrands]);
+
+  // PDF: stessa grafica del report Statistiche, costruito SOLO con i numeri già
+  // calcolati qui sopra (stessi filtri, stesso confronto), così coincide con la pagina.
+  const [pdfAperto, setPdfAperto] = useState(false);
+  const aziendaPdf = useMemo(() => {
+    const id = lockedAziendaId ?? (selectedAziende.length === 1 ? selectedAziende[0] : null);
+    type Az = { id: string; nome: string; logo_url?: string | null };
+    const a = id ? ((stats?.allAziende || []) as Az[]).find((x) => x.id === id) : null;
+    return a ? { id: a.id, nome: a.nome, logo_url: a.logo_url ?? null } : null;
+  }, [lockedAziendaId, selectedAziende, stats?.allAziende]);
+  const preparaPdf = (): Omit<DatiAnalyticsPdf, "azienda"> => {
+    if (!stats) throw new Error("Dati di Analytics non ancora caricati");
+    const iso = (d: Date) => format(d, "yyyy-MM-dd");
+    const unAnnoPrima = (d: Date) => { const x = new Date(d); x.setFullYear(x.getFullYear() - 1); return x; };
+    // Stessa regola della pagina: senza fatturato l'anno prima il confronto non è disponibile.
+    const conConfronto = !!yoy && yoy.prev.fatturato > 0;
+    const prevMappa = (m: Map<string, { prev: number }> | undefined) => new Map(Array.from(m?.entries() || []).map(([id, d]) => [id, d.prev]));
+    const MESI = ["Gennaio", "Febbraio", "Marzo", "Aprile", "Maggio", "Giugno", "Luglio", "Agosto", "Settembre", "Ottobre", "Novembre", "Dicembre"];
+    const nomiAziende = aziendaIds.length > 1 ? aziendaIds.map((id) => aziendeNames.get(id) ?? id) : [];
+    // Un solo cliente e nessuna azienda scelta: il PDF parla di quel cliente.
+    const clienteTitolo = !aziendaPdf && aziendaIds.length === 0 && selectedClienti.length === 1 ? clientiNames.get(selectedClienti[0]) ?? null : null;
+    const filtriTesto = [
+      nomiAziende.length ? `Aziende: ${nomiAziende.join(", ")}` : null,
+      selectedClienti.length && !clienteTitolo ? `Clienti: ${selectedClienti.map((id) => clientiNames.get(id) ?? id).join(", ")}` : null,
+      selectedBrands.length ? `Marchi: ${selectedBrands.map((id) => brandsNames.get(id) ?? id).join(", ")}` : null,
+    ].filter((x): x is string => !!x);
+    return {
+      perimetro: aziendaPdf?.nome ?? clienteTitolo ?? (nomiAziende.length ? `${nomiAziende.length} aziende` : "Tutte le aziende"),
+      periodo: { from: iso(dateRange.start), to: iso(dateRange.end) },
+      periodoLabel: getPeriodoLabel(),
+      confronto: conConfronto ? { from: iso(unAnnoPrima(dateRange.start)), to: iso(unAnnoPrima(confrontoFinoAOggi ? oggiInizio : dateRange.end)) } : null,
+      filtriTesto,
+      totali: {
+        fatturato: stats.fatturatoTotale, ordini: stats.ordiniTotali, cartoni: stats.cartoniTotali, pezzi: stats.pezziTotali, ordineMedio: stats.scontrinoMedio,
+        scontoMedio: stats.scontoMedio, scontoCascataMedio: stats.scontoCascataMedio, scontoMerceMedio: stats.scontoMerceMedio,
+        costoAcquisto: stats.costoAcquistoTotale, utileLordo: stats.utileLordo, marginePct: stats.marginePercentuale, costiMancanti,
+      },
+      totaliPrev: conConfronto ? { fatturato: yoy!.prev.fatturato, ordini: yoy!.prev.ordiniCount } : null,
+      clienti: stats.clientiKPI.map((c) => ({ id: c.id, nome: c.nome, citta: c.citta, fatturato: c.fatturato, ordini: c.ordini_count, cartoni: c.cartoni_totali, pezzi: c.pezzi_totali })),
+      aziende: stats.aziendeKPI.filter((a) => a.fatturato_totale > 0.005 || a.ordini_count > 0).map((a) => ({ id: a.id, nome: a.nome, fatturato: a.fatturato_totale, ordini: a.ordini_count, cartoni: a.cartoni_venduti, prodotti: a.prodotti_venduti })),
+      marchi: stats.brandsKPI.filter((b) => b.fatturato_totale > 0.005).map((b) => ({ id: b.id, nome: b.name, azienda: b.azienda_nome, fatturato: b.fatturato_totale, ordini: b.ordini_count, pezzi: b.quantita_venduta })),
+      prodotti: stats.prodottiKPI.map((x) => ({ id: x.id, nome: x.nome, azienda: x.azienda_nome, marchio: x.brand_nome, fatturato: x.fatturato_totale, pezzi: x.quantita_venduta, cartoni: x.cartoni_venduti, ordini: x.ordini_count })),
+      mesiPeriodo: stats.ordiniPerMese.map((m, i) => ({ mese: MESI[i] ?? m.mese, fatturato: m.fatturato, ordini: m.ordini })),
+      annoSuAnno: yoy ? { annoCurr: yoy.yearCurr, annoPrev: yoy.yearPrev, mesi: yoy.monthlyComparison.map((m) => ({ mese: m.mese, curr: m.curr, prev: m.prev, ordiniCurr: m.ordiniCurr, ordiniPrev: m.ordiniPrev })) } : null,
+      prev: conConfronto ? { clienti: prevMappa(yoy!.clientiYoY), aziende: prevMappa(yoy!.aziendeYoY), marchi: prevMappa(yoy!.brandsYoY), prodotti: prevMappa(yoy!.prodottiYoY) } : null,
+      nomiClienti: new Map(((stats.allClienti || []) as { id: string; nome: string | null; citta?: string | null }[]).map((c) => [c.id, { nome: c.nome ?? "Cliente", citta: c.citta ?? null }])),
+    };
+  };
 
   // Movimento clienti vs anno precedente: stessa soglia ±5% già usata in
   // ClientGrowthWidget, per restare coerenti col resto dell'app.
@@ -331,8 +381,8 @@ const Analytics = ({ lockedAziendaId, title, description }: AnalyticsProps = {})
                 <Button
                   size="sm"
                   className="gap-2"
-                  disabled={!stats}
-                  onClick={() => stats && exportKPIToPDF({ ...stats, yoy: yoyValue, yoyPrevFatturato, topGrowers: clientiClassificati.crescita.slice(0, 5), topDecliners: clientiClassificati.calo.slice(0, 5), periodoLabel: getPeriodoLabel() } as any)}
+                  disabled={!stats || !yoy}
+                  onClick={() => setPdfAperto(true)}
                 >
                   <FileText className="h-4 w-4" />
                   Esporta PDF
@@ -340,6 +390,8 @@ const Analytics = ({ lockedAziendaId, title, description }: AnalyticsProps = {})
               </>
             }
           />
+
+          <EsportaPdfAnalytics open={pdfAperto} onOpenChange={setPdfAperto} prepara={preparaPdf} azienda={aziendaPdf} />
 
           {/* Filtri a pillole */}
           <div className="flex flex-wrap items-center gap-2">
