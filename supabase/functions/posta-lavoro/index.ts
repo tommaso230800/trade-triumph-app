@@ -640,6 +640,13 @@ async function registraErrore(admin: SupabaseClient, profilo: { userId: string; 
 Deno.serve(async (req) => {
   if (req.method === "OPTIONS") return new Response("ok", { headers: corsHeaders });
   if (req.method !== "POST") return json({ error: "Metodo non consentito" }, 405);
+  // Dismessa: la posta è gestita dall'Agente email (Railway) e la pagina non esiste più.
+  // Si ferma qui anche se una chiamata programmata la richiama ancora, così non legge Gmail
+  // e non consuma crediti AI. Tabelle e storico restano intatti. Per riattivarla senza
+  // modificare il codice: variabile POSTA_LAVORO_ATTIVA=1 sulla funzione.
+  if (Deno.env.get("POSTA_LAVORO_ATTIVA") !== "1") {
+    return json({ ok: true, dismessa: true, messaggio: "Posta di lavoro dismessa: la posta è gestita dall'Agente email." });
+  }
   const inizio = Date.now();
   const url = Deno.env.get("SUPABASE_URL") ?? "";
   const serviceKey = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY") ?? "";
