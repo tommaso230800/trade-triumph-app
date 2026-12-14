@@ -39,6 +39,9 @@ export interface DatiAnalyticsPdf {
   /** Totali dell'anno prima sullo stesso periodo (null se non c'è confronto). */
   totaliPrev: { fatturato: number; ordini: number } | null;
   clienti: ClienteAnalytics[];
+  /** Ordini del periodo senza cliente / senza azienda (contati dalla pagina). */
+  senzaCliente: { fatturato: number; ordini: number; cartoni: number };
+  senzaAzienda: { fatturato: number; ordini: number; cartoni: number };
   aziende: AziendaAnalytics[];
   marchi: MarchioAnalytics[];
   prodotti: ProdottoAnalytics[];
@@ -107,19 +110,38 @@ export function righeClienti(d: DatiAnalyticsPdf) {
   return righe.sort((a, b) => b.fatturato - a.fatturato || (b.prev ?? 0) - (a.prev ?? 0) || a.nome.localeCompare(b.nome, "it"));
 }
 
+/**
+ * Ordini del periodo senza cliente (o senza azienda) nel CRM, ad esempio da
+ * completare: sono nel totale della pagina ma in nessuna riga per cliente o
+ * azienda, quindi vanno mostrati a parte invece di sparire. I valori del
+ * periodo sono contati dalla pagina; quello dell'anno prima è ciò che resta del
+ * totale dopo i clienti (le mappe dell'anno prima contano solo ordini con cliente).
+ */
+export function nonAssegnati(d: DatiAnalyticsPdf) {
+  const voce = (r: { fatturato: number; ordini: number; cartoni: number }, prev: Map<string, number> | undefined) => {
+    const p = d.totaliPrev && prev ? Math.round((d.totaliPrev.fatturato - somma([...prev.values()])) * 100) / 100 : null;
+    return { ...r, presente: Math.abs(r.fatturato) > TOLL || r.ordini > 0, prev: p == null ? null : Math.abs(p) > TOLL ? p : 0 };
+  };
+  return { clienti: voce(d.senzaCliente, d.prev?.clienti), aziende: voce(d.senzaAzienda, d.prev?.aziende) };
+}
+
 export function controlliAnalytics(d: DatiAnalyticsPdf): ControlloAnalytics[] {
   const t = d.totali.fatturato;
   const eur = (v: number) => `${formatNumber(v, 2)} €`;
   const c = (nome: string, atteso: number, ottenuto: number, fmt: (v: number) => string = eur): ControlloAnalytics =>
     ({ nome, atteso: fmt(atteso), ottenuto: fmt(ottenuto), ok: Math.abs(atteso - ottenuto) <= TOLL });
+  const na = nonAssegnati(d);
   const out: ControlloAnalytics[] = [
-    c("Somma clienti = fatturato", t, somma(d.clienti.map((x) => x.fatturato))),
-    c("Somma aziende = fatturato", t, somma(d.aziende.map((x) => x.fatturato))),
+    c("Somma clienti + senza cliente = fatturato", t, somma(d.clienti.map((x) => x.fatturato)) + (na.clienti.presente ? na.clienti.fatturato : 0)),
+    c("Somma aziende + senza azienda = fatturato", t, somma(d.aziende.map((x) => x.fatturato)) + (na.aziende.presente ? na.aziende.fatturato : 0)),
     c("Somma mesi = fatturato", t, somma(d.mesiPeriodo.map((x) => x.fatturato))),
     c("Somma mesi = ordini", d.totali.ordini, somma(d.mesiPeriodo.map((x) => x.ordini)), (v) => formatNumber(v, 0)),
   ];
   // I prodotti contano solo le righe d'ordine: voci da statistiche delle aziende e
   // sconti sul totale non sono attribuibili a un prodotto. È un dato informativo.
+  for (const [chi, r] of [["cliente", na.clienti], ["azienda", na.aziende]] as const) {
+    if (r.presente) out.push({ nome: `Ordini senza ${chi} (inclusi sopra)`, atteso: "", ottenuto: `${eur(r.fatturato)} · ${formatNumber(r.ordini, 0)} ordini`, ok: true, informativo: true });
+  }
   const prodotti = somma(d.prodotti.map((x) => x.fatturato));
   out.push({ nome: "Somma prodotti (solo righe d'ordine)", atteso: eur(t), ottenuto: eur(prodotti), ok: true, informativo: true });
   return out;
@@ -138,6 +160,7 @@ export async function generaPdfAnalytics(d: DatiAnalyticsPdf, risorse: { font: F
   const vp = (a: number, b: number | null | undefined) => (p ? doc.varPct(v(a, b)) : undefined);
   const quota = (x: number) => (t.fatturato > 0 ? doc.pct((x / t.fatturato) * 100) : "–");
   const clienti = righeClienti(d);
+  const na = nonAssegnati(d);
   const attivi = clienti.filter((c) => c.fatturato > 0.005);
   const conteggio = (s: StatoCliente) => clienti.filter((c) => c.stato === s).length;
 
@@ -268,7 +291,8 @@ export async function generaPdfAnalytics(d: DatiAnalyticsPdf, risorse: { font: F
     { titolo: "Ordini", w: 14, align: "right" }, { titolo: "Cartoni", w: 16, align: "right" }, { titolo: "Prodotti venduti", w: 18, align: "right" },
   ], [
     ...d.aziende.map((a): Riga => ({ tipo: "dato", celle: [a.nome, doc.euro(a.fatturato), ...colVar(a.fatturato, d.prev?.aziende.get(a.id)), quota(a.fatturato), doc.intero(a.ordini), doc.numero(a.cartoni), doc.intero(a.prodotti)] })),
-    { tipo: "totale", celle: ["Totale", doc.euro(somma(d.aziende.map((a) => a.fatturato))), ...colVar(somma(d.aziende.map((a) => a.fatturato)), p ? somma(d.aziende.map((a) => d.prev?.aziende.get(a.id) ?? 0)) : undefined), t.fatturato > 0 ? "100,0%" : "–", "", doc.numero(somma(d.aziende.map((a) => a.cartoni))), ""] },
+    ...(na.aziende.presente ? [{ tipo: "dato", celle: [{ t: "Ordini senza azienda", sotto: "da completare in Ordini", colore: C.ambra }, doc.euro(na.aziende.fatturato), ...colVar(na.aziende.fatturato, na.aziende.prev ?? undefined), quota(na.aziende.fatturato), doc.intero(na.aziende.ordini), doc.numero(na.aziende.cartoni), "–"] } as Riga] : []),
+    { tipo: "totale", celle: ["Totale", doc.euro(t.fatturato), ...colVar(t.fatturato, p ? tp?.fatturato : undefined), t.fatturato > 0 ? "100,0%" : "–", doc.intero(t.ordini), doc.numero(t.cartoni), ""] },
   ], { contestoBase: "Aziende", vuoto: "Nessuna azienda con fatturato nel periodo." });
   }
   if (d.marchi.length) {
@@ -309,8 +333,16 @@ export async function generaPdfAnalytics(d: DatiAnalyticsPdf, risorse: { font: F
       ...(p ? [doc.euro(c.prev ?? 0), { t: doc.varEuro(vv).t, colore: doc.varEuro(vv).c }, { t: doc.varPct(vv).t, colore: doc.varPct(vv).c }] : []),
       quota(c.fatturato), c.fatturato > 0.005 ? quota(cumulata) : "–", doc.intero(c.ordini), doc.numero(c.cartoni), cellaStato(c.stato),
     ] };
-  }).concat([{ tipo: "totale", celle: ["", "Totale", doc.euro(somma(clienti.map((c) => c.fatturato))),
-    ...(p ? [doc.euro(somma(clienti.map((c) => c.prev ?? 0))), "", ""] : []), t.fatturato > 0 ? "100,0%" : "–", "", doc.intero(somma(clienti.map((c) => c.ordini))), doc.numero(somma(clienti.map((c) => c.cartoni))), ""] }]),
+  }).concat(na.clienti.presente ? [(() => {
+    cumulata += na.clienti.fatturato;
+    const vv = variazione(na.clienti.fatturato, na.clienti.prev ?? 0, p);
+    return { tipo: "dato", celle: [
+      "–", { t: "Ordini senza cliente", sotto: "da completare in Ordini", colore: C.ambra }, doc.euro(na.clienti.fatturato),
+      ...(p ? [doc.euro(na.clienti.prev ?? 0), { t: doc.varEuro(vv).t, colore: doc.varEuro(vv).c }, { t: doc.varPct(vv).t, colore: doc.varPct(vv).c }] : []),
+      quota(na.clienti.fatturato), quota(cumulata), doc.intero(na.clienti.ordini), doc.numero(na.clienti.cartoni), "–",
+    ] } as Riga;
+  })()] : []).concat([{ tipo: "totale", celle: ["", "Totale", doc.euro(t.fatturato),
+    ...(p ? [doc.euro(tp?.fatturato ?? 0), "", ""] : []), t.fatturato > 0 ? "100,0%" : "–", "", doc.intero(t.ordini), doc.numero(t.cartoni), ""] }]),
   { contestoBase: "Classifica clienti", vuoto: "Nessun cliente con ordini nel periodo." });
 
   if (p) {
@@ -420,6 +452,14 @@ export function frasi(d: DatiAnalyticsPdf, clienti: ReturnType<typeof righeClien
   if (t.fatturato > 0 && attivi.length >= 5) out.push(`I primi 5 clienti valgono il ${formatNumber((somma(attivi.slice(0, 5).map((c) => c.fatturato)) / t.fatturato) * 100, 1)}% del fatturato.`);
   const top = d.aziende[0];
   if (top && t.fatturato > 0 && d.aziende.length > 1) out.push(`Azienda principale: ${top.nome}, ${eur(top.fatturato)} (${formatNumber((top.fatturato / t.fatturato) * 100, 1)}% del totale).`);
+  const na = nonAssegnati(d);
+  const quanti = (n: number) => (n === 1 ? "1 ordine" : `${formatNumber(n, 0)} ordini`);
+  if (na.clienti.presente && na.aziende.presente && Math.abs(na.clienti.fatturato - na.aziende.fatturato) <= TOLL && na.clienti.ordini === na.aziende.ordini) {
+    out.push(`${eur(na.clienti.fatturato)} in ${quanti(na.clienti.ordini)} senza cliente né azienda: sono nel totale, completali in Ordini.`);
+  } else {
+    if (na.clienti.presente) out.push(`${eur(na.clienti.fatturato)} in ${quanti(na.clienti.ordini)} senza cliente: sono nel totale, completali in Ordini.`);
+    if (na.aziende.presente) out.push(`${eur(na.aziende.fatturato)} in ${quanti(na.aziende.ordini)} senza azienda: sono nel totale, completali in Ordini.`);
+  }
   if (t.costiMancanti) out.push("Margine non disponibile: mancano i costi di acquisto dei prodotti.");
   else if (t.fatturato > 0) out.push(`Margine lordo ${formatNumber(t.marginePct, 1)}% (utile ${eur(t.utileLordo)}).`);
   return out;

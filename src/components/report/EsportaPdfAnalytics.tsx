@@ -5,7 +5,7 @@ import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { Progress } from "@/components/ui/progress";
 import type { ControlloAnalytics, DatiAnalyticsPdf } from "@/lib/reportAnalytics/genera";
-import { dispositivoTouch, puoCondividere, scaricaFile } from "@/lib/reportStatistiche/consegna";
+import { dispositivoTouch, scaricaFile } from "@/lib/reportStatistiche/consegna";
 import { messaggioErrore, registraErrore } from "@/lib/registroErrori";
 import { PulsanteConsegna } from "@/components/report/PulsanteConsegna";
 
@@ -52,7 +52,7 @@ export function EsportaPdfAnalytics({ open, onOpenChange, prepara, azienda }: Pr
       const touch = dispositivoTouch();
       if (!touch) scaricaFile(file, esito.nomeFile);
       if (!esito.completo) toast.warning("PDF creato con controlli non superati", { description: "Apri il dettaglio nella finestra." });
-      else if (touch) toast.success("PDF pronto", { description: puoCondividere(file, esito.nomeFile) ? "Tocca Salva o condividi." : "Tocca Scarica PDF." });
+      else if (touch) toast.success("PDF pronto", { description: "Tocca Apri PDF per vederlo." });
       else toast.success("PDF scaricato", { description: esito.nomeFile });
     } catch (e) {
       registraErrore("analytics-pdf", messaggioErrore(e));

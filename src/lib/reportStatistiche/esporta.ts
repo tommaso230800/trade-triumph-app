@@ -4,7 +4,7 @@
  * file con l'esito dei controlli. Solo lettura sul database.
  */
 
-import { costruisciModello, type FiltriReport, type OpzioniModello } from "./calcolo";
+import { costruisciModello, SENZA_AZIENDA, type FiltriReport, type OpzioniModello } from "./calcolo";
 import { caricaGrezzi, datiPerimetro, type Avanzamento } from "./dati";
 import { generaPdf, type EsitoPdf } from "./genera";
 import { etichettaPeriodoFile, type TipoReport } from "./nomi";
@@ -62,7 +62,11 @@ export async function esportaReport(r: RichiestaEsportazione, avanzamento: Avanz
   // Un PDF per azienda, ciascuno costruito solo sugli ordini di quell'azienda.
   const generale = await datiPerimetro(grezzi, r.filtri);
   const mg = costruisciModello(generale.fatti, r.filtri, generale.prodotti, generale.anagrafiche, { ...r.opzioni, includiMaiVenduti: false });
-  const aziende = mg.aziende.filter((a) => a.curr.righe + a.prev.righe > 0 || a.nonAttribuitoCurr + a.nonAttribuitoPrev > 0).map((a) => a.id);
+  // Gli ordini senza azienda non sono di nessuna mandante: restano nel report completo,
+  // non generano un PDF a sé (la funzione SQL della pagina non sa filtrarli).
+  const aziende = mg.aziende
+    .filter((a) => a.id !== SENZA_AZIENDA && (a.curr.righe + a.prev.righe > 0 || a.nonAttribuitoCurr + a.nonAttribuitoPrev > 0))
+    .map((a) => a.id);
   const loghi = await loghiPer(aziende);
   const esiti: EsitoPdf[] = [];
   for (const [i, id] of aziende.entries()) {

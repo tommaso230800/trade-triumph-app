@@ -95,7 +95,7 @@ export function EsportaReportStatistiche({ open, onOpenChange, filtri, nomi, ord
       const touch = dispositivoTouch();
       if (!touch) scaricaFile(esito.file, esito.nome);
       if (!esito.completo) toast.warning("Report creato con controlli non superati", { description: "Apri il dettaglio nella finestra." });
-      else if (touch) toast.success("Report pronto", { description: puoCondividere(esito.file, esito.nome) ? "Tocca Salva o condividi." : "Tocca Scarica PDF." });
+      else if (touch) toast.success("Report pronto", { description: esito.nome.endsWith(".zip") ? (puoCondividere(esito.file, esito.nome) ? "Tocca Salva o condividi." : "Tocca Scarica.") : "Tocca Apri PDF per vederlo." });
       else toast.success("Report scaricato", { description: esito.nome });
     } catch (e) {
       console.error(e);
