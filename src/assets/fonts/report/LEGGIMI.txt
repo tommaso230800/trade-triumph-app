@@ -1,0 +1,9 @@
+AMG Report Sans — font dei report PDF.
+
+Derivato da DM Sans (Copyright 2014 The DM Sans Project Authors,
+https://github.com/googlefonts/dm-fonts), licenza SIL Open Font License 1.1
+(vedi OFL.txt). Modifiche: istanze statiche 400/600/700, cifre 0-9 portate
+alla stessa larghezza (numeri tabulari, così gli importi restano incolonnati),
+sottoinsieme latino. Rinominato come richiesto dalla licenza per le versioni
+modificate. AMG Report Display è l'istanza 700 senza modifiche alle cifre, per titoli e
+numeri grandi. Usati solo per incorporarlo nei PDF generati dall'app.
