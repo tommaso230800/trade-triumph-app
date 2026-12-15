@@ -1,7 +1,6 @@
 import { describe, it, expect } from "vitest";
 import { PDFDocument, StandardFonts } from "pdf-lib";
 import { MAX_CARATTERI_ANALISI, MAX_PAGINE_ANALISI, notaParziale, primePagine, testoPerAnalisi } from "../../supabase/functions/classify-document/riduzione";
-import { improntaContenuto, serveAnalisi } from "../../supabase/functions/onedrive-sync/protocol";
 
 async function pdfDi(pagine: number) {
   const doc = await PDFDocument.create();
@@ -53,28 +52,5 @@ describe("PDF inviato all'AI per classificare", () => {
     expect(notaParziale(false, null)).toBe("");
     expect(notaParziale(false, { pagine: 3, totali: 3 })).toBe("");
     expect(notaParziale(true, { pagine: 6, totali: 40 })).toBe("Del testo ricevi solo l'inizio: il documento continua. Del PDF ricevi solo le prime 6 pagine su 40.");
-  });
-});
-
-describe("OneDrive: niente nuova analisi AI se il contenuto non cambia", () => {
-  it("usa l'hash del contenuto, poi il cTag", () => {
-    expect(improntaContenuto({ cTag: "c1", file: { hashes: { quickXorHash: "Q1" } } })).toBe("q:Q1");
-    expect(improntaContenuto({ file: { hashes: { sha1Hash: "S" } } })).toBe("s1:S");
-    expect(improntaContenuto({ cTag: "c1", file: {} })).toBe("c:c1");
-    expect(improntaContenuto({ file: null })).toBeNull();
-  });
-  it("file rinominato o spostato: stesso contenuto già analizzato, nessuna chiamata", () => {
-    expect(serveAnalisi("q:Q1", { status: "done", payload: { documentoId: "d", contenuto: "q:Q1" } })).toBe(false);
-    expect(serveAnalisi("q:Q1", { status: "pending", payload: { documentoId: "d", contenuto: "q:Q1" } })).toBe(false);
-  });
-  it("contenuto cambiato, primo arrivo, errore precedente o impronta assente: si analizza come prima", () => {
-    expect(serveAnalisi("q:Q2", { status: "done", payload: { contenuto: "q:Q1" } })).toBe(true);
-    expect(serveAnalisi("q:Q1", undefined)).toBe(true);
-    expect(serveAnalisi("q:Q1", { status: "error", payload: { contenuto: "q:Q1" } })).toBe(true);
-    expect(serveAnalisi(null, { status: "done", payload: { contenuto: "q:Q1" } })).toBe(true);
-    expect(serveAnalisi("q:Q1", { status: "done", payload: { documentoId: "d" } })).toBe(true);
-  });
-  it("versione precedente ripristinata: si rianalizza, l'ultima analisi era su un altro contenuto", () => {
-    expect(serveAnalisi("q:A", { status: "done", payload: { contenuto: "q:B" } })).toBe(true);
   });
 });

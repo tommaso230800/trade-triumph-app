@@ -53,6 +53,7 @@ import { format } from "date-fns";
 import { toast } from "sonner";
 import { useClienti, useClienteOrdini } from "@/hooks/useClienti";
 import { useAziende } from "@/hooks/useAziende";
+import { useOpzioniAnagrafica } from "@/hooks/useOpzioniAnagrafica";
 import { useProdotti, type Prodotto } from "@/hooks/useProdotti";
 import { useBrands } from "@/hooks/useBrands";
 import { useCanvassAttive, type Canvass } from "@/hooks/useCanvass";
@@ -179,6 +180,8 @@ export function NuovoOrdineDialog({ open, onOpenChange, onOrderCreated, prefill,
   const [saveState, setSaveState] = useState<SaveState>("idle");
   const [exitConfirm, setExitConfirm] = useState(false);
   const [removeIndex, setRemoveIndex] = useState<number | null>(null);
+  // Cambio fornitore con prodotti già inseriti: le righe si tolgono solo dopo conferma.
+  const [aziendaInAttesa, setAziendaInAttesa] = useState<string | null>(null);
   const [showProblems, setShowProblems] = useState(false);
   const submitLock = useRef(false);
   const idOrdineRef = useRef<string | null>(null);
@@ -415,25 +418,9 @@ export function NuovoOrdineDialog({ open, onOpenChange, onOrderCreated, prefill,
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [open, prefill, formData.cliente_id, formData.azienda_id, allProdotti, productHistory, customPrices]);
 
-  const clientiOptions = useMemo(
-    () =>
-      clienti?.map((c) => ({
-        value: c.id,
-        label: c.nome,
-        searchTerms: [c.azienda || "", c.citta || "", c.consorzio || "", c.partita_iva || ""],
-      })) || [],
-    [clienti]
-  );
-
-  const aziendeOptions = useMemo(
-    () =>
-      aziende?.map((a) => ({
-        value: a.id,
-        label: a.nome,
-        searchTerms: [a.settore || "", a.citta || "", a.partita_iva || ""],
-      })) || [],
-    [aziende]
-  );
+  // Cliente e Azienda: intera anagrafica (a blocchi), senza cestino, con alias
+  // verificati, città e P.IVA nella ricerca.
+  const { clientiOptions, aziendeOptions, statoClienti, statoAziende } = useOpzioniAnagrafica();
 
   const prodottiOptions = useMemo(() => {
     if (!formData.azienda_id || !allProdotti) return [];
@@ -972,6 +959,19 @@ export function NuovoOrdineDialog({ open, onOpenChange, onOrderCreated, prefill,
   };
 
   const isSubmitting = createOrdine.isPending || createRigheBatch.isPending;
+  // Il catalogo dipende dal fornitore: con prodotti già inseriti il cambio
+  // chiede conferma, mai una cancellazione silenziosa delle righe.
+  const applicaAzienda = (id: string) => {
+    setFormData((prev) => ({ ...prev, azienda_id: id }));
+    setRigheOrdine([]);
+    setSelectedProdotto("");
+  };
+  const cambiaAzienda = (id: string) => {
+    if (!id || id === formData.azienda_id) return;
+    if (righeOrdine.length > 0) setAziendaInAttesa(id);
+    else applicaAzienda(id);
+  };
+
   const selectedClienteName = clienti?.find((c) => c.id === formData.cliente_id)?.nome;
   const selectedAziendaName = aziende?.find((a) => a.id === formData.azienda_id)?.nome;
   const selectedCliente = clienti?.find((c) => c.id === formData.cliente_id);
@@ -1097,7 +1097,7 @@ export function NuovoOrdineDialog({ open, onOpenChange, onOrderCreated, prefill,
     <Dialog open={open} onOpenChange={handleOpenChange}>
       <DialogContent className="inset-0 left-0 top-0 flex h-[100dvh] max-h-none w-screen max-w-none translate-x-0 translate-y-0 flex-col gap-0 overflow-hidden rounded-none border-0 bg-order-paper p-0 text-order-ink sm:left-1/2 sm:top-1/2 sm:h-[min(92dvh,900px)] sm:w-[calc(100vw-2rem)] sm:max-w-3xl sm:-translate-x-1/2 sm:-translate-y-1/2 sm:rounded-xl sm:border sm:border-order-line lg:max-w-6xl">
         {/* Intestazione compatta: titolo, totale, avanzamento */}
-        <DialogHeader className="shrink-0 space-y-4 border-b border-order-line bg-order-paper px-4 pb-4 pt-[max(1rem,env(safe-area-inset-top))] text-left sm:px-6 sm:pt-6">
+        <DialogHeader data-nascondi-in-ricerca className="shrink-0 space-y-4 border-b border-order-line bg-order-paper px-4 pb-4 pt-[max(1rem,env(safe-area-inset-top))] text-left sm:px-6 sm:pt-6">
           <div className="flex items-start justify-between gap-4 pr-10">
             <div className="min-w-0">
               <DialogTitle className="text-xl font-bold sm:text-2xl">Nuovo ordine</DialogTitle>
@@ -1168,7 +1168,7 @@ export function NuovoOrdineDialog({ open, onOpenChange, onOrderCreated, prefill,
               <div>
                 <SectionTitle n="01" title="Cliente" hint="Facoltativo" />
                 <div className="min-w-0 space-y-3 rounded-xl border border-order-line bg-order-surface p-4 shadow-sm sm:p-6">
-                  <SearchableSelect options={clientiOptions} value={formData.cliente_id} onValueChange={(v) => setFormData({ ...formData, cliente_id: v })} placeholder="Cerca e seleziona il cliente" searchPlaceholder="Nome, città, P.IVA…" emptyMessage="Nessun cliente trovato" className={fieldCls} />
+                  <SearchableSelect modalita="inline" id="nuovo-ordine-cliente" ariaLabel="Cliente" options={clientiOptions} value={formData.cliente_id} onValueChange={(v) => setFormData((prev) => ({ ...prev, cliente_id: v }))} selectedLabel={selectedClienteName} placeholder="Cerca e seleziona il cliente" searchPlaceholder="Nome, città, P.IVA…" emptyMessage="Nessun cliente trovato" className={fieldCls} {...statoClienti} />
                   {selectedCliente && (
                     <div className="min-w-0 rounded-lg bg-order-paper p-3">
                       <div className="flex items-start justify-between gap-3">
@@ -1193,13 +1193,14 @@ export function NuovoOrdineDialog({ open, onOpenChange, onOrderCreated, prefill,
                   <div className="min-w-0 space-y-2">
                     <Label className="text-xs text-order-muted">Azienda fornitrice <span className="text-destructive">*</span></Label>
                     <SearchableSelect
+                      modalita="inline"
+                      id="nuovo-ordine-azienda"
+                      ariaLabel="Azienda fornitrice"
                       options={aziendeOptions}
                       value={formData.azienda_id}
-                      onValueChange={(v) => {
-                        setFormData({ ...formData, azienda_id: v });
-                        setRigheOrdine([]);
-                        setSelectedProdotto("");
-                      }}
+                      onValueChange={cambiaAzienda}
+                      selectedLabel={selectedAziendaName}
+                      {...statoAziende}
                       placeholder="Seleziona fornitore"
                       searchPlaceholder="Cerca fornitore…"
                       emptyMessage="Nessuna azienda trovata"
@@ -1215,12 +1216,7 @@ export function NuovoOrdineDialog({ open, onOpenChange, onOrderCreated, prefill,
                               key={f.id}
                               type="button"
                               aria-pressed={formData.azienda_id === f.id}
-                              onClick={() => {
-                                if (formData.azienda_id === f.id) return;
-                                setFormData({ ...formData, azienda_id: f.id });
-                                setRigheOrdine([]);
-                                setSelectedProdotto("");
-                              }}
+                              onClick={() => cambiaAzienda(f.id)}
                               className="chip min-h-11 max-w-full"
                             >
                               <span className="truncate">{f.nome}</span>
@@ -1443,12 +1439,12 @@ export function NuovoOrdineDialog({ open, onOpenChange, onOrderCreated, prefill,
 
         {/* Totali sempre visibili su telefono e tablet, sopra i pulsanti */}
         {currentStep > 0 && currentStep < LAST_STEP && (
-          <div className="shrink-0 border-t border-order-line bg-order-paper px-4 py-3 sm:px-6 lg:hidden">
+          <div data-nascondi-in-ricerca className="shrink-0 border-t border-order-line bg-order-paper px-4 py-3 sm:px-6 lg:hidden">
             <TotalsStrip compact />
           </div>
         )}
         {/* Barra azioni fissa, rispetta la safe area */}
-        <div className="shrink-0 border-t border-order-line bg-order-surface px-4 pb-[max(0.75rem,env(safe-area-inset-bottom))] pt-3 sm:px-6 sm:pb-4">
+        <div data-nascondi-in-ricerca className="shrink-0 border-t border-order-line bg-order-surface px-4 pb-[max(0.75rem,env(safe-area-inset-bottom))] pt-3 sm:px-6 sm:pb-4">
           {statoSalvataggio === "errore" && erroreSalvataggio && currentStep === LAST_STEP && (
             <p role="alert" className="mb-2 flex items-start gap-2 rounded-lg bg-destructive/10 p-3 text-sm text-destructive">
               <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0" />{erroreSalvataggio}
@@ -1505,6 +1501,21 @@ export function NuovoOrdineDialog({ open, onOpenChange, onOrderCreated, prefill,
           <AlertDialogFooter>
             <AlertDialogCancel className="h-11">Annulla</AlertDialogCancel>
             <AlertDialogAction className="h-11 bg-destructive text-destructive-foreground hover:bg-destructive/90" onClick={() => removeIndex !== null && removeRiga(removeIndex)}>Elimina riga</AlertDialogAction>
+          </AlertDialogFooter>
+        </AlertDialogContent>
+      </AlertDialog>
+
+      <AlertDialog open={aziendaInAttesa !== null} onOpenChange={(v) => !v && setAziendaInAttesa(null)}>
+        <AlertDialogContent>
+          <AlertDialogHeader>
+            <AlertDialogTitle>Cambiare fornitore?</AlertDialogTitle>
+            <AlertDialogDescription>
+              {righeOrdine.length === 1 ? "La riga inserita è" : `Le ${righeOrdine.length} righe inserite sono`} del catalogo di {selectedAziendaName ?? "questo fornitore"}: passando a {aziende?.find((a) => a.id === aziendaInAttesa)?.nome ?? "un altro fornitore"} verranno tolte dall'ordine.
+            </AlertDialogDescription>
+          </AlertDialogHeader>
+          <AlertDialogFooter>
+            <AlertDialogCancel className="h-11">Tieni il fornitore</AlertDialogCancel>
+            <AlertDialogAction className="h-11" onClick={() => { if (aziendaInAttesa) applicaAzienda(aziendaInAttesa); setAziendaInAttesa(null); }}>Cambia e togli le righe</AlertDialogAction>
           </AlertDialogFooter>
         </AlertDialogContent>
       </AlertDialog>

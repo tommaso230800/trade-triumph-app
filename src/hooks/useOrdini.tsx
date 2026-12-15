@@ -37,6 +37,8 @@ export type Ordine = {
   clienti?: { nome: string; azienda: string | null } | null;
   aziende?: { nome: string; logo_url: string | null } | null;
   ordini_righe?: { count: number }[];
+  /** Versione della riga (aumenta a ogni salvataggio): evita di sovrascrivere il lavoro di un collega. */
+  version?: number;
 };
 
 export function useOrdini(

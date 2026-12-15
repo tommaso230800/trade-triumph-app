@@ -1,7 +1,7 @@
 import { useParams, Link, useNavigate, useSearchParams } from "react-router-dom";
 import { OrderCompactList } from "@/components/ordini/OrderCompactList";
 import { Skeleton } from "@/components/ui/skeleton";
-import { FileArchive } from '@/components/documenti/FileArchive';
+import { DocumentiEmail } from '@/components/documenti/DocumentiEmail';
 import { AcceptedConditions } from '@/components/proposte/AcceptedConditions';
 
 import { MainLayout } from "@/components/layout/MainLayout";
@@ -195,7 +195,7 @@ const ClienteDettaglio = () => {
     { id: "ordini", label: `Ordini${ordini?.length ? ` (${ordini.length})` : ""}` },
     { id: "condizioni", label: "Condizioni" },
     { id: "visite", label: "Visite" },
-    { id: "documenti", label: "Documenti" },
+    { id: "documenti", label: "Documenti da email" },
   ];
   // Dati reali per l'assistente della chat: gli stessi numeri mostrati qui sopra.
   const datiCommerciali: DatiCommerciali = {
@@ -800,7 +800,7 @@ const ClienteDettaglio = () => {
           </TabsContent>
 
           <TabsContent value="documenti" className="mt-0">
-            <FileArchive customerId={id} />
+            <DocumentiEmail clienteId={id} />
           </TabsContent>
         </Tabs>
       </div>

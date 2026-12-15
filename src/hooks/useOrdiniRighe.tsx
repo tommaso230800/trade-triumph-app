@@ -24,7 +24,7 @@ export type OrdineRiga = {
   stralcio_dal?: string | null;
   stralcio_note?: string | null;
   created_at: string;
-  prodotti?: { nome: string; pezzi_per_cartone: number; prezzo_listino: number } | null;
+  prodotti?: { nome: string; pezzi_per_cartone: number; prezzo_listino: number; azienda_id?: string | null } | null;
 };
 
 export function useOrdiniRighe(ordineId?: string) {
@@ -35,7 +35,7 @@ export function useOrdiniRighe(ordineId?: string) {
         .from("ordini_righe")
         .select(`
           *,
-          prodotti (nome, pezzi_per_cartone, prezzo_listino)
+          prodotti (nome, pezzi_per_cartone, prezzo_listino, azienda_id)
         `)
         .order("created_at", { ascending: true });
 

@@ -14,13 +14,14 @@ const pages = [
   ["Promemoria", "/promemoria"], ["Conversazioni", "/conversazioni"], ["Riordino", "/riordino"], ["Intelligenza", "/intelligenza-commerciale"], ["Prepara Visita", "/prepara-visita"],
   ["AI Commerciale", "/ai-commerciale"], ["Impostazioni", "/impostazioni"], ["Problematiche", "/impostazioni/problematiche"], ["Diagnostica", "/diagnostica"], ["Centro notifiche", "/notifiche"],
 ];
-// Pagina "File e documenti" rimossa: un documento si apre nella scheda del
-// cliente o dell'azienda a cui appartiene (l'archivio lì legge ?doc=).
+// Archivio file generico e OneDrive rimossi: si cercano solo i documenti arrivati
+// per email, che si aprono nella sezione "Documenti da email" della scheda del
+// cliente (scheda Documenti) o dell'azienda a cui appartengono.
 type DocLinkable = { id: string; customer_id?: string | null; company_id?: string | null; documenti_aziende?: Array<{ azienda_id: string }> | null };
 function docLink(d: DocLinkable): string {
-  if (d.customer_id) return `/clienti/${d.customer_id}?doc=${d.id}`;
+  if (d.customer_id) return `/clienti/${d.customer_id}?tab=documenti`;
   const azienda = d.company_id ?? d.documenti_aziende?.[0]?.azienda_id;
-  if (azienda) return `/aziende/${azienda}?doc=${d.id}`;
+  if (azienda) return `/aziende/${azienda}`;
   return "/aziende";
 }
 
@@ -48,6 +49,7 @@ export function InternalSearch() {
         supabase.from("ordini").select("id,codice,data_ordine,clienti(nome)").is("deleted_at", null).ilike("codice", like).order("data_ordine", { ascending: false }).limit(15),
         supabase.from("prodotti").select("id,nome,codice,azienda_id").is("deleted_at", null).or(`nome.ilike.${like},codice.ilike.${like}`).limit(15),
         supabase.from("documenti").select("id,titolo,nome_file,category,customer_id,company_id,documenti_aziende(azienda_id)").is("deleted_at", null)
+          .contains("tags", ["da-email"]).not("storage_path", "like", "onedrive://%")
           .or(`titolo.ilike.${like},nome_file.ilike.${like},riepilogo.ilike.${like}`).limit(10),
       ]);
       for (const r of responses) if (r.error) throw r.error;

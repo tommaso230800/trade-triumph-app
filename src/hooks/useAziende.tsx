@@ -1,5 +1,6 @@
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import { supabase } from "@/integrations/supabase/client";
+import { leggiTutto } from "@/lib/ordiniContabili";
 import { toast } from "sonner";
 
 export type Azienda = {
@@ -21,25 +22,28 @@ export type Azienda = {
   default_sc2: number;
   default_sc3: number;
   created_at: string;
+  /** Nel cestino: resta per lo storico, mai proposta nei nuovi abbinamenti. */
+  deleted_at?: string | null;
 };
 
 export function useAziende(searchTerm?: string) {
   return useQuery({
     queryKey: ["aziende", searchTerm],
     queryFn: async () => {
-      let query = supabase
-        .from("aziende")
-        .select("*")
-        .order("created_at", { ascending: false });
-
+      // A blocchi: oltre 1.000 righe PostgREST tronca la risposta.
       const safeTerm = searchTerm?.trim().slice(0, 100);
-      if (safeTerm) {
-        query = query.or(`nome.ilike.%${safeTerm}%,settore.ilike.%${safeTerm}%,citta.ilike.%${safeTerm}%`);
-      }
-
-      const { data, error } = await query;
-      if (error) throw error;
-      return data as unknown as Azienda[];
+      const data = await leggiTutto<Azienda>((da, a) => {
+        let query = supabase
+          .from("aziende")
+          .select("*")
+          .order("created_at", { ascending: false })
+          .order("id", { ascending: true });
+        if (safeTerm) {
+          query = query.or(`nome.ilike.%${safeTerm}%,settore.ilike.%${safeTerm}%,citta.ilike.%${safeTerm}%`);
+        }
+        return query.range(da, a) as unknown as PromiseLike<{ data: Azienda[] | null; error: { message: string } | null }>;
+      });
+      return data;
     },
   });
 }
