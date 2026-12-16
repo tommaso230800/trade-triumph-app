@@ -1,6 +1,6 @@
 import { useEffect, useState } from "react";
 import { useQuery } from "@tanstack/react-query";
-import { useNavigate } from "react-router-dom";
+import { useNavigate, useSearchParams } from "react-router-dom";
 import { Search, Building2, Users, ShoppingCart, Package, ArrowUpRight, FileText, History } from "lucide-react";
 import { leggiRecenti, modelloRicerca, salvaRecente, sembraNumero, type Recente } from "@/lib/ricercaInterna";
 import { supabase } from "@/integrations/supabase/client";
@@ -37,6 +37,15 @@ export function InternalSearch() {
     const onKey = (e: KeyboardEvent) => { if ((e.metaKey || e.ctrlKey) && e.key === "k") { e.preventDefault(); setOpen(v => !v); } };
     window.addEventListener("keydown", onKey); return () => window.removeEventListener("keydown", onKey);
   }, []);
+  // Pulsante "Cerca" del widget iPhone: arriva come ?cerca=1, apre la ricerca e ripulisce l'URL.
+  const [searchParams, setSearchParams] = useSearchParams();
+  useEffect(() => {
+    if (searchParams.get("cerca") !== "1") return;
+    setOpen(true);
+    const next = new URLSearchParams(searchParams);
+    next.delete("cerca");
+    setSearchParams(next, { replace: true });
+  }, [searchParams, setSearchParams]);
   const results = useQuery({
     queryKey: ["internal_search", debounced], enabled: open && debounced.length >= 2,
     queryFn: async () => {
