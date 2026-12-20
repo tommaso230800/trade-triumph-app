@@ -35,6 +35,7 @@ import {
 import { formatNumber } from "@/lib/format";
 import { csvCell } from "@/lib/csvSafe";
 import { PromemoriaWidget } from "@/components/dashboard/PromemoriaWidget";
+import { useWidgetIphone } from "@/hooks/useWidgetIphone";
 import { NumeroAnimato, SlidingThumb, useSlidingThumb } from "@/components/ui/moments";
 
 // html2canvas + jsPDF pesano ~590kB: caricati solo al primo "Apri proforma",
@@ -214,6 +215,16 @@ const Index = () => {
   const ticketDelta = ticket !== null ? deltaPct(ticket, ticketPrev) : null;
   const cartoniTotali = stats?.cartoniTotali ?? 0;
   const pezziTotali = stats?.pezziTotali ?? 0;
+
+  // Widget iPhone (solo app nativa): gli stessi numeri di questa schermata,
+  // passati solo con il periodo "Mese" e a dati definitivi.
+  useWidgetIphone({
+    pronto: period === "mese" && !!stats && !!yoy && !statsPrecedenti && !yoyPrecedenti,
+    fatturatoMese: fatturato,
+    fatturatoAnnoScorso: yoy ? yoy.prev.fatturato : null,
+    variazionePct: fatturatoDelta,
+    ordini,
+  });
   // Senza costi di acquisto (utile = fatturato) il margine non è calcolabile: N/D, non 100%.
   const costiMancanti = !!stats && stats.fatturatoTotale > 0 && Math.abs((stats.utileLordo ?? 0) - stats.fatturatoTotale) < 0.005;
   const marginePct = costiMancanti ? null : stats?.marginePercentuale ?? null;

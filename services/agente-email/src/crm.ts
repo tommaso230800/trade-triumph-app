@@ -156,6 +156,16 @@ export class Crm implements CrmLettura {
       throw e;
     }
   }
+  /** Notifica personale al titolare (riepilogo dell'assistente). Migrazione 0059; senza, "non_disponibile". */
+  async notifica(evento: string, titolo: string, testo: string, link: string): Promise<string> {
+    try {
+      return String(await rpc("agente_email_notifica", { p_token: this.token, p_evento: evento, p_titolo: titolo, p_testo: testo, p_link: link }));
+    } catch (e) {
+      if (e instanceof ErroreCrm && /agente_email_notifica|PGRST202|0040/.test(e.message)) return "non_disponibile";
+      throw e;
+    }
+  }
+
   async annullaLotto(lotto: string): Promise<Record<string, unknown>> {
     return (await rpc("agente_email_annulla_lotto", { p_token: this.token, p_lotto: lotto })) as Record<string, unknown>;
   }

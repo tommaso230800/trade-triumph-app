@@ -147,6 +147,16 @@ CREATE TABLE IF NOT EXISTS agente.ai_cache (
   creato_at timestamptz NOT NULL DEFAULT now()
 );
 
+-- Assistente AMG: testo per la ricerca (mai per posta personale o pubblicità), tipo della
+-- comunicazione, richiesta di risposta e risposta inviata dall'assistente.
+ALTER TABLE agente.messaggi ADD COLUMN IF NOT EXISTS testo_ricerca text;
+ALTER TABLE agente.messaggi ADD COLUMN IF NOT EXISTS etichette text[];
+ALTER TABLE agente.messaggi ADD COLUMN IF NOT EXISTS da_rispondere boolean;
+ALTER TABLE agente.messaggi ADD COLUMN IF NOT EXISTS risposto_at timestamptz;
+ALTER TABLE agente.messaggi ADD COLUMN IF NOT EXISTS risposta_id text;
+-- Riepilogo giornaliero dell'assistente: ultimo giorno (Europe/Rome) già inviato.
+ALTER TABLE agente.impostazioni ADD COLUMN IF NOT EXISTS riepilogo_ultimo date;
+
 CREATE TABLE IF NOT EXISTS agente.esecuzioni (
   id bigserial PRIMARY KEY,
   casella text NOT NULL,
