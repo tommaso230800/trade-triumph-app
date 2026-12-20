@@ -8,7 +8,7 @@
 // come dato non attendibile (protezione da istruzioni malevole nelle mail).
 
 import { euro, normalizza } from "../_shared/chatCommerciale.ts";
-import { STRUMENTI as STRUMENTI_CATALOGO, eseguiStrumento as eseguiCatalogo, etichetta as etichettaCatalogo, type Db } from "../chat-cliente/strumenti.ts";
+import { STRUMENTI as STRUMENTI_CATALOGO, eseguiStrumento as eseguiCatalogo, etichetta as etichettaCatalogo, type Db } from "../_shared/chatClienteStrumenti.ts";
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 type Sb = any;

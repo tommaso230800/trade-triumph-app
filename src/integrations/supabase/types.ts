@@ -457,6 +457,158 @@ export type Database = {
           },
         ]
       }
+      assistente_azioni: {
+        Row: {
+          conversazione_id: string | null
+          created_at: string
+          dati: NonNullable<Json>
+          errore: string | null
+          eseguita_at: string | null
+          esito: NonNullable<Json>
+          id: string
+          stato: string
+          tipo: string
+          updated_at: string
+          user_id: string
+        }
+        ComputedFields: never
+        Insert: {
+          conversazione_id?: string | null
+          created_at?: string
+          dati?: NonNullable<Json>
+          errore?: string | null
+          eseguita_at?: string | null
+          esito?: NonNullable<Json>
+          id: string
+          stato?: string
+          tipo: string
+          updated_at?: string
+          user_id: string
+        }
+        Update: {
+          conversazione_id?: string | null
+          created_at?: string
+          dati?: NonNullable<Json>
+          errore?: string | null
+          eseguita_at?: string | null
+          esito?: NonNullable<Json>
+          id?: string
+          stato?: string
+          tipo?: string
+          updated_at?: string
+          user_id?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "assistente_azioni_conversazione_id_fkey"
+            columns: ["conversazione_id"]
+            isOneToOne: false
+            referencedRelation: "assistente_conversazioni"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      assistente_conversazioni: {
+        Row: {
+          created_at: string
+          id: string
+          titolo: string
+          updated_at: string
+          user_id: string
+        }
+        ComputedFields: never
+        Insert: {
+          created_at?: string
+          id?: string
+          titolo?: string
+          updated_at?: string
+          user_id: string
+        }
+        Update: {
+          created_at?: string
+          id?: string
+          titolo?: string
+          updated_at?: string
+          user_id?: string
+        }
+        Relationships: []
+      }
+      assistente_memoria: {
+        Row: {
+          attiva: boolean
+          created_at: string
+          id: string
+          testo: string
+          tipo: string
+          updated_at: string
+          user_id: string
+        }
+        ComputedFields: never
+        Insert: {
+          attiva?: boolean
+          created_at?: string
+          id?: string
+          testo: string
+          tipo: string
+          updated_at?: string
+          user_id: string
+        }
+        Update: {
+          attiva?: boolean
+          created_at?: string
+          id?: string
+          testo?: string
+          tipo?: string
+          updated_at?: string
+          user_id?: string
+        }
+        Relationships: []
+      }
+      assistente_messaggi: {
+        Row: {
+          conversazione_id: string
+          created_at: string
+          fonti: NonNullable<Json>
+          id: string
+          proposte: NonNullable<Json>
+          ruolo: string
+          testo: string
+          updated_at: string
+          user_id: string
+        }
+        ComputedFields: never
+        Insert: {
+          conversazione_id: string
+          created_at?: string
+          fonti?: NonNullable<Json>
+          id?: string
+          proposte?: NonNullable<Json>
+          ruolo: string
+          testo: string
+          updated_at?: string
+          user_id: string
+        }
+        Update: {
+          conversazione_id?: string
+          created_at?: string
+          fonti?: NonNullable<Json>
+          id?: string
+          proposte?: NonNullable<Json>
+          ruolo?: string
+          testo?: string
+          updated_at?: string
+          user_id?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "assistente_messaggi_conversazione_id_fkey"
+            columns: ["conversazione_id"]
+            isOneToOne: false
+            referencedRelation: "assistente_conversazioni"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       azienda_order_email_settings: {
         Row: {
           azienda_id: string
@@ -3622,6 +3774,31 @@ export type Database = {
         }
         Relationships: []
       }
+      onedrive_dismissione: {
+        Row: {
+          creato_at: string
+          id: number
+          rif: string
+          tipo: string
+          valore: NonNullable<Json>
+        }
+        ComputedFields: never
+        Insert: {
+          creato_at?: string
+          id?: number
+          rif: string
+          tipo: string
+          valore: NonNullable<Json>
+        }
+        Update: {
+          creato_at?: string
+          id?: number
+          rif?: string
+          tipo?: string
+          valore?: NonNullable<Json>
+        }
+        Relationships: []
+      }
       onedrive_items: {
         Row: {
           deleted: boolean
@@ -4297,6 +4474,70 @@ export type Database = {
           },
           {
             foreignKeyName: "ordini_conferme_ordine_id_fkey"
+            columns: ["ordine_id"]
+            isOneToOne: false
+            referencedRelation: "ordini_contabili"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      ordini_modifiche: {
+        Row: {
+          azienda_dopo: string | null
+          azienda_prima: string | null
+          cliente_dopo: string | null
+          cliente_prima: string | null
+          created_at: string
+          op_id: string
+          ordine_id: string
+          righe_aggiornate: number
+          righe_nuove: number
+          righe_rimosse: number
+          user_id: string
+          versione_dopo: number | null
+          versione_prima: number | null
+        }
+        ComputedFields: never
+        Insert: {
+          azienda_dopo?: string | null
+          azienda_prima?: string | null
+          cliente_dopo?: string | null
+          cliente_prima?: string | null
+          created_at?: string
+          op_id: string
+          ordine_id: string
+          righe_aggiornate?: number
+          righe_nuove?: number
+          righe_rimosse?: number
+          user_id?: string
+          versione_dopo?: number | null
+          versione_prima?: number | null
+        }
+        Update: {
+          azienda_dopo?: string | null
+          azienda_prima?: string | null
+          cliente_dopo?: string | null
+          cliente_prima?: string | null
+          created_at?: string
+          op_id?: string
+          ordine_id?: string
+          righe_aggiornate?: number
+          righe_nuove?: number
+          righe_rimosse?: number
+          user_id?: string
+          versione_dopo?: number | null
+          versione_prima?: number | null
+        }
+        Relationships: [
+          {
+            foreignKeyName: "ordini_modifiche_ordine_id_fkey"
+            columns: ["ordine_id"]
+            isOneToOne: false
+            referencedRelation: "ordini"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "ordini_modifiche_ordine_id_fkey"
             columns: ["ordine_id"]
             isOneToOne: false
             referencedRelation: "ordini_contabili"
@@ -6828,6 +7069,16 @@ export type Database = {
       }
       agente_email_contesto: { Args: { p_token: string }; Returns: Json }
       agente_email_e_titolare: { Args: { p_uid: string }; Returns: boolean }
+      agente_email_notifica: {
+        Args: {
+          p_evento: string
+          p_link: string
+          p_testo: string
+          p_titolo: string
+          p_token: string
+        }
+        Returns: string
+      }
       agente_email_ordini: {
         Args: {
           p_al: string
@@ -6875,6 +7126,7 @@ export type Database = {
         }
         Returns: undefined
       }
+      assistente_uso_oggi: { Args: Record<PropertyKey, never>; Returns: number }
       attiva_blocco_codici_prodotti: {
         Args: Record<PropertyKey, never>
         Returns: string
@@ -6920,6 +7172,34 @@ export type Database = {
       correct_fiscal_attributions: {
         Args: { p_items: Json; p_mandate_id: string }
         Returns: number
+      }
+      documenti_email_scheda: {
+        Args: {
+          p_azienda?: string
+          p_cliente?: string
+          p_limite?: number
+          p_offset?: number
+        }
+        Returns: {
+          azienda_id: string
+          azienda_nome: string
+          cliente_id: string
+          cliente_nome: string
+          created_at: string
+          data_documento: string
+          id: string
+          mime_type: string
+          nome_file: string
+          numero_documento: string
+          ordine_codice: string
+          ordine_id: string
+          stato: string
+          storage_path: string
+          tipo: string
+          titolo: string
+          totale: number
+          versione_di: string
+        }[]
       }
       enqueue_notifica: {
         Args: {
@@ -7049,6 +7329,18 @@ export type Database = {
       }
       remove_commercial_proposal: { Args: { p_id: string }; Returns: undefined }
       riepilogo_cliente: { Args: { p_cliente: string }; Returns: Json }
+      salva_modifica_ordine: {
+        Args: {
+          p_operazione: string
+          p_ordine_id: string
+          p_righe_aggiornate?: Json
+          p_righe_nuove?: Json
+          p_righe_rimosse?: string[]
+          p_testata: Json
+          p_versione_attesa: number
+        }
+        Returns: Json
+      }
       save_commission_receipt: {
         Args: {
           p_receipt: Json

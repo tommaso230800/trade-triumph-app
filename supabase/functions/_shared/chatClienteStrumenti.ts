@@ -36,7 +36,7 @@ import {
   testoSconti,
   trovaAzienda,
   vantaggioPromo,
-} from "../_shared/chatCommerciale.ts";
+} from "./chatCommerciale.ts";
 
 /* ───────────── accesso al database (client Supabase con il token utente) ───────────── */
 

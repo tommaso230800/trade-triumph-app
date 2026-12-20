@@ -421,6 +421,13 @@
       "when": 1796974694125,
       "tag": "0059_assistente_amg",
       "breakpoints": true
+    },
+    {
+      "idx": 60,
+      "version": "7",
+      "when": 1797806471640,
+      "tag": "0060_attiva_assistente_amg",
+      "breakpoints": true
     }
   ]
 }

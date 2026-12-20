@@ -1,7 +1,7 @@
 import { createClient } from "npm:@supabase/supabase-js@2";
 import { corsHeaders } from "../_shared/cors.ts";
 import { requireUser } from "../_shared/requireUser.ts";
-import { type Contesto, type Db, eseguiStrumento, etichetta, STRUMENTI } from "./strumenti.ts";
+import { type Contesto, type Db, eseguiStrumento, etichetta, STRUMENTI } from "../_shared/chatClienteStrumenti.ts";
 // Chat per cliente: l'agente scrive o detta, l'AI risponde da assistente
 // commerciale e indica cosa salvare (promemoria, appuntamento, nota, resoconto
 // visita, prodotto della concorrenza, aggiornamento anagrafica, ordine).

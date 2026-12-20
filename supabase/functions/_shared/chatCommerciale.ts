@@ -2,7 +2,7 @@
  * Logica pura degli strumenti commerciali della chat cliente (funzione
  * chat-cliente): prezzi netti, ricerca nel catalogo, aggregati di vendita,
  * promozioni valide. Niente accesso al database qui: le query stanno in
- * chat-cliente/strumenti.ts, i test in src/lib/chatCommerciale.test.ts.
+ * _shared/chatClienteStrumenti.ts, i test in src/lib/chatCommerciale.test.ts.
  *
  * Stesse regole dell'app:
  *  - prezzo netto = prezzo × (1 − sc1) × (1 − sc2) × (1 − sc3), sconti a cascata
