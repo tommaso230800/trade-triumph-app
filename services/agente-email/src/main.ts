@@ -5,7 +5,8 @@
 import { config } from "./config.ts";
 import { preparaDb, sql } from "./db.ts";
 import { avviaApi } from "./api.ts";
-import { giro } from "./motore.ts";
+import { ambiente, giro } from "./motore.ts";
+import { forseRiepilogo, riempiTestiRicerca } from "./assistente.ts";
 import { provaAccesso } from "./sorgenti/imap.ts";
 import { diagnosi, rielabora, ripristina } from "./diagnosi.ts";
 
@@ -29,7 +30,19 @@ if (process.env.DIAGNOSI_CERCA) void diagnosi(process.env.DIAGNOSI_CERCA).catch(
 if (process.env.RIPRISTINA_AZIONI) await ripristina(process.env.RIPRISTINA_AZIONI).catch((e) => console.error("[diagnosi]", (e as Error).message));
 if (process.env.DIAGNOSI_RIELABORA) await rielabora(process.env.DIAGNOSI_RIELABORA).catch((e) => console.error("[diagnosi]", (e as Error).message));
 
-const ciclo = () => giro().catch((e) => console.error(new Date().toISOString(), "giro", (e as Error).message));
+const ciclo = () =>
+  giro()
+    .catch((e) => console.error(new Date().toISOString(), "giro", (e as Error).message))
+    // Assistente AMG: testo cercabile per le mail già lette e riepilogo del mattino (una volta al giorno).
+    .then(() => riempiTestiRicerca())
+    .then(async () => {
+      const amb = await ambiente();
+      if (amb) {
+        const esito = await forseRiepilogo(amb);
+        if (esito) console.log(new Date().toISOString(), "riepilogo assistente:", esito);
+      }
+    })
+    .catch((e) => console.error(new Date().toISOString(), "assistente", (e as Error).message));
 void ciclo();
 const timer = setInterval(ciclo, 30_000);
 

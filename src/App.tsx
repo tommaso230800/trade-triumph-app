@@ -40,6 +40,7 @@ function RouteErrorBoundary({ children }: { children: React.ReactNode }) {
 
 const RiordinoForecast = lazy(() => import("./pages/RiordinoForecast"));
 const Promemoria = lazy(() => import("./pages/Promemoria"));
+const Assistente = lazy(() => import("./pages/Assistente"));
 const Conversazioni = lazy(() => import("./pages/Conversazioni"));
 const IntelligenzaCommerciale = lazy(() => import("./pages/IntelligenzaCommerciale"));
 const Diagnostica = lazy(() => import("./pages/Diagnostica"));
@@ -60,11 +61,11 @@ const App = () => (
       persister: persister!,
       maxAge: 1000 * 60 * 60 * 24,
       buster: "v3",
-      // Dati personali (promemoria, notifiche) mai salvati sul dispositivo:
+      // Dati personali (promemoria, notifiche, assistente) mai salvati sul dispositivo:
       // con un altro account sullo stesso telefono non devono essere leggibili.
       dehydrateOptions: {
         shouldDehydrateQuery: (q) =>
-          defaultShouldDehydrateQuery(q) && !["promemoria", "notifiche", "posta_lavoro", "chat_cliente"].includes(String(q.queryKey[0])),
+          defaultShouldDehydrateQuery(q) && !["promemoria", "notifiche", "posta_lavoro", "chat_cliente", "assistente"].includes(String(q.queryKey[0])),
       },
     }}
   >
@@ -106,6 +107,7 @@ const App = () => (
                 <Route path="/ai-commerciale" element={<AssistenteAICommerciale />} />
                 <Route path="/riordino" element={<RiordinoForecast />} />
                 <Route path="/promemoria" element={<Promemoria />} />
+                <Route path="/assistente" element={<Assistente />} />
                 <Route path="/conversazioni" element={<Conversazioni />} />
                 <Route path="/conversazioni/:clienteId" element={<Conversazioni />} />
                 <Route path="/posta" element={<Navigate to="/impostazioni/agente-email" replace />} />

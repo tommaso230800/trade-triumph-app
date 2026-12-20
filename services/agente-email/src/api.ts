@@ -11,6 +11,7 @@ import { Crm, ErroreCrm, abbina, eTitolare, leggiComeUtente, utenteDaJwt } from 
 import { impostazioni, leggiFile, sql } from "./db.ts";
 import { ambiente, analizzaGrezzo, elaboraSubito, giro, guasti, registra } from "./motore.ts";
 import { abbinaMail, allegatoMail, dettaglioMail, elencoMail, idDaRif, vistoMail } from "./mail.ts";
+import { cercaMail, intestazioniMail, riepilogoMail, segnaRisposta, testoAllegato } from "./assistente.ts";
 import { descriviErroreImap, ultimi } from "./sorgenti/imap.ts";
 import type { Analisi } from "./analisi/piano.ts";
 import { statoAi } from "./ai.ts";
@@ -330,6 +331,33 @@ async function instrada(req: http.IncomingMessage, res: http.ServerResponse, h: 
   if (msc && metodo === "POST") {
     await sql`update agente.azioni set stato = 'scartata' where chiave = ${decodeURIComponent(msc[1])} and stato in ('in_coda','errore','simulata','da_applicare')`;
     return invia(res, h, 200, await coda());
+  }
+
+  // ── Assistente AMG (sola lettura, più la registrazione della risposta inviata) ──
+  if (p === "/assistente/cerca" && metodo === "GET") {
+    const g = (k: string) => url.searchParams.get(k) ?? undefined;
+    return invia(res, h, 200, await cercaMail({ q: g("q"), mittente: g("mittente"), destinatario: g("destinatario"), dal: g("dal"), al: g("al"), cliente: g("cliente"), mandante: g("mandante"), etichetta: g("etichetta"), da_rispondere: g("da_rispondere") === "1", limite: Number(g("limite") ?? 15) || 15 }, await ambiente()));
+  }
+  if (p === "/assistente/riepilogo" && metodo === "GET") return invia(res, h, 200, await riepilogoMail(await ambiente()));
+  const mas = /^\/assistente\/mail\/(\d+)\/(intestazioni|allegati\/(\d+)\/testo|risposta)$/.exec(p);
+  if (mas) {
+    const id = BigInt(mas[1]);
+    if (mas[2] === "intestazioni" && metodo === "GET") {
+      const r = await intestazioniMail(id);
+      if (!r) throw new Errore(404, "Mail non trovata o contenuto non conservato");
+      return invia(res, h, 200, r);
+    }
+    if (mas[3] && metodo === "GET") {
+      const r = await testoAllegato(id, Number(mas[3]));
+      if (!r) throw new Errore(404, "Allegato non trovato");
+      return invia(res, h, 200, r);
+    }
+    if (mas[2] === "risposta" && metodo === "POST") {
+      const b = await corpo(req, 64 * 1024);
+      const pid = typeof b.provider_message_id === "string" ? b.provider_message_id.trim() : "";
+      if (!pid || pid.length > 200) throw new Errore(400, "Identificativo Gmail mancante");
+      return invia(res, h, 200, { ok: await segnaRisposta(id, pid) });
+    }
   }
 
   if (p === "/campioni" && metodo === "GET") return invia(res, h, 200, elencoCampioni());

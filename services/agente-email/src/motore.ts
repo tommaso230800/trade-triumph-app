@@ -14,6 +14,7 @@ import { interprete } from "./ai.ts";
 import { Crm } from "./crm.ts";
 import { impostazioni, salvaFile, sql, leggiFile, type Impostazioni } from "./db.ts";
 import { leggiMessaggio } from "./analisi/mime.ts";
+import { datiRicerca } from "./assistente-regole.ts";
 import { idDa, ordineDaVerificare, pianifica, type Analisi, type Correzioni, type CrmLettura, type Filo } from "./analisi/piano.ts";
 import { stessoFilo } from "./analisi/testo.ts";
 import { aggiungiGiorni } from "./analisi/date.ts";
@@ -207,8 +208,11 @@ export async function elaboraUno(m: RigaMessaggio, amb: Ambiente): Promise<void>
       }
       // Dopo una correzione: le proposte precedenti non più valide escono dalla coda.
       await tx`delete from agente.azioni where messaggio_id = ${m.id} and stato in ('da_applicare','in_coda','simulata','errore') and not (chiave = any(${chiavi}))`;
+      // Assistente AMG: testo cercabile, tipo e "da rispondere" (null per posta personale e pubblicità).
+      const ric = datiRicerca(msg, analisi, config.caselle.map((c) => c.indirizzo));
       await tx`update agente.messaggi set analisi = ${sql.json(analisiDaSalvare(analisi) as never)}, categoria = ${analisi.categoria},
-        mittente = ${analisi.mittenteEffettivo ?? analisi.mittente}, oggetto = ${msg.oggetto.slice(0, 300)}, aggiornato_at = now() where id = ${m.id}`;
+        mittente = ${analisi.mittenteEffettivo ?? analisi.mittente}, oggetto = ${msg.oggetto.slice(0, 300)},
+        testo_ricerca = ${ric.testo}, etichette = ${ric.etichette}, da_rispondere = ${ric.daRispondere}, aggiornato_at = now() where id = ${m.id}`;
     });
     await applicaAzioni(amb.crm, m.id);
     const [{ n }] = await sql<{ n: number }[]>`select count(*)::int as n from agente.azioni where messaggio_id = ${m.id} and stato = 'errore'`;

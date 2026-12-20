@@ -106,9 +106,10 @@ describe("conferma dopo un ordine mandato per email", () => {
     expect(c?.crm?.conferma, JSON.stringify(a.azioni.map((x) => [x.tipo, x.titolo, x.daVerificare]))).toBeTruthy();
     expect((c!.crm!.conferma as { ordine_id: string }).ordine_id).toBe(o.id);
     expect(c!.daVerificare).toBeTruthy(); // le differenze sono elencate
-    // Abbinata all'ordine: l'ordine si segna verificato anche con differenze (te le elenca la coda).
+    // Abbinata all'ordine ma con differenze non risolte: l'ordine NON si segna verificato
+    // (le differenze sono nella coda; lo verifica Tommaso dopo il controllo).
     expect(c!.crm!.verifica_ordine).toBe(o.id);
-    expect(ordineDaVerificare(c!.crm!)).toBe(o.id);
+    expect(ordineDaVerificare(c!.crm!)).toBeNull();
     expect(a.azioni.some((x) => x.tipo === "ordine" || x.tipo === "bozza_ordine")).toBe(false);
   });
 
@@ -152,6 +153,9 @@ describe("conferma dopo un ordine mandato per email", () => {
     expect(ordineDaVerificare({ ...vecchia, lotto: "prova-1" })).toBeNull();
     expect(ordineDaVerificare({ tipo: "conferma", conferma: { id: "c" }, documento: { entita: "azienda", entita_id: "a1" } })).toBeNull();
     expect(ordineDaVerificare({ tipo: "conferma", notifica: {} })).toBeNull();
+    // Differenze non risolte: l'ordine resta da verificare a mano.
+    expect(ordineDaVerificare({ ...vecchia, verifica_ordine: "o1", da_verificare: "Nettare pesca: ordinati 12, confermati 10" })).toBeNull();
+    expect(ordineDaVerificare({ ...vecchia, verifica_ordine: "o1", da_verificare: null })).toBe("o1");
   });
 
   it("stessa conferma rielaborata dopo la creazione dell'ordine → nessun doppione", async () => {

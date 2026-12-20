@@ -1209,6 +1209,8 @@ export async function pianifica(msg: Messaggio, ctx: Contesto, crm: CrmLettura, 
  */
 export function ordineDaVerificare(p: Record<string, unknown>): string | null {
   if (p.lotto) return null;
+  // Con differenze non risolte l'ordine NON è verificato: lo segna Tommaso dopo il controllo.
+  if (typeof p.da_verificare === "string" && p.da_verificare.trim()) return null;
   if (typeof p.verifica_ordine === "string") return p.verifica_ordine;
   const doc = p.documento as { entita?: string; entita_id?: string } | undefined;
   if (!p.conferma || doc?.entita !== "ordine" || typeof doc.entita_id !== "string") return null;

@@ -264,14 +264,14 @@ const SELECT_AZIONI = sql`
   a.payload->'motivo'->'scadenza'->>'tipo' as sc_tipo, a.payload->'motivo'->'scadenza'->>'frase' as sc_frase,
   a.payload->'promemoria'->>'scadenza_dal' as sc_dal, a.payload->'promemoria'->>'scadenza_al' as sc_al`;
 
-function nomiDa(amb: Ambiente | null): Nomi {
+export function nomiDa(amb: Ambiente | null): Nomi {
   return {
     aziende: new Map((amb?.ctx.aziende ?? []).map((a) => [a.id, a.nome])),
     clienti: new Map((amb?.ctx.clienti ?? []).map((c) => [c.id, c.nome])),
   };
 }
 
-async function carica(filtro: { id?: bigint; rif?: string } = {}): Promise<{ righe: RigaMail[]; azioni: RigaAzione[] }> {
+export async function carica(filtro: { id?: bigint; rif?: string } = {}): Promise<{ righe: RigaMail[]; azioni: RigaAzione[] }> {
   const righe = await sql<RigaMail[]>`
     select m.id::text, m.casella, m.ricevuta, m.mittente, m.oggetto, m.stato, m.categoria, m.errore, m.analisi, m.correzioni,
       (m.raw_sha is not null) as contenuto, m.lotto
@@ -332,7 +332,7 @@ export async function elencoMail(f: Filtri, amb: Ambiente | null) {
 
 // Messaggi letti di recente: il dettaglio e gli allegati non rileggono ogni volta il PDF.
 const cacheMsg = new Map<string, Promise<Messaggio>>();
-async function messaggio(sha: string, ricevuta: Date): Promise<Messaggio | null> {
+export async function messaggio(sha: string, ricevuta: Date): Promise<Messaggio | null> {
   let p = cacheMsg.get(sha);
   if (!p) {
     p = (async () => {

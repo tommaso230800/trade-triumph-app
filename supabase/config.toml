@@ -56,3 +56,9 @@ verify_jwt = false
 
 [functions.chat-cliente]
 verify_jwt = false
+
+[functions.assistente-amg]
+verify_jwt = false
+
+[functions.assistente-email]
+verify_jwt = false
