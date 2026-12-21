@@ -10,7 +10,8 @@ const KEY = ["agente-email", "mail"] as const;
 export type FiltriMail = { vista: VistaMail; q: string; mandante: string; cliente: string; categoria: string; dal: string; al: string };
 
 export function useElencoMail(f: FiltriMail, enabled = true) {
-  const qs = new URLSearchParams(Object.entries(f).filter(([, v]) => v && v !== "tutte") as [string, string][]).toString();
+  // "Oggi" legge lo stesso elenco di "Tutte": il riepilogo si compone nella pagina.
+  const qs = new URLSearchParams(Object.entries(f).filter(([, v]) => v && v !== "tutte" && v !== "oggi") as [string, string][]).toString();
   return useQuery({
     queryKey: [...KEY, "elenco", qs],
     enabled,
@@ -66,9 +67,11 @@ function useAzioneMail<C>(percorso: (id: string) => string, successo?: string) {
 export const useAbbinaMail = () =>
   useAzioneMail<{ ordine_id: string | null; mandante_id?: string | null; cliente_id?: string | null }>((id) => `/mail/${id}/abbina`);
 export const useVistoMail = () => useAzioneMail<object>((id) => `/mail/${id}/visto`, "Segnata come controllata");
+/** "Ignora" o "Ripristina": la mail esce (o torna) nelle code, senza abbinarla a niente. */
+export const useIgnoraMail = () => useAzioneMail<{ ignora: boolean }>((id) => `/mail/${id}/ignora`);
 export const useRiprovaMail = () => useAzioneMail<object>((id) => `/messaggi/${id}/riprova?risposta=mail`, "Mail rielaborata");
 export const useCorreggiMail = () =>
-  useAzioneMail<{ mandante_id?: string | null; cliente_id?: string | null; categoria?: string }>((id) => `/messaggi/${id}/correggi?risposta=mail`, "Correzione salvata");
+  useAzioneMail<{ mandante_id?: string | null; cliente_id?: string | null; categoria?: string; prodotti?: Record<string, string> }>((id) => `/messaggi/${id}/correggi?risposta=mail`, "Correzione salvata");
 
 /** Allegato originale della mail (letto dal worker, mai salvato sul dispositivo). */
 export async function scaricaAllegatoMail(id: string, indice: number): Promise<Blob> {

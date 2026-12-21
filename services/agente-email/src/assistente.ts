@@ -146,7 +146,7 @@ export async function riepilogoMail(amb: Ambiente | null) {
   const IMPORTANTI = new Set(["sollecito", "conferma", "ordine", "variazione_prezzo", "appuntamento", "proforma"]);
   for (const e of extra) {
     const r = riep.get(e.id);
-    if (!r) continue;
+    if (!r || r.stato === "ignorata") continue;
     if (e.da_rispondere && !e.risposto_at) daRispondere.push(voce(r, "Contiene una richiesta"));
     const recente = Date.now() - Date.parse(r.ricevuta) < 36 * 3_600_000;
     const urgente = !!e.scadenza && e.scadenza <= tra2;

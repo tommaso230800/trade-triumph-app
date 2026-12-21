@@ -39,7 +39,16 @@ export type StatoAgente = {
 export type Parte = { id: string; nome: string; motivi?: string[] } | null;
 
 /** Riga del documento che il bot non ha saputo abbinare: la sceglie Tommaso (e il bot la ricorda). */
-export type RigaDaAbbinare = { testo: string; originale: string; quantita: string; motivo: string; candidati: { id: string; nome: string }[] };
+export type RigaDaAbbinare = {
+  testo: string; originale: string; quantita: string; motivo: string; candidati: { id: string; nome: string }[];
+  /** Importo della riga sul documento, se scritto (es. "1,90 €"). */
+  importo?: string;
+  /** La descrizione sembra bancale, spese o contrassegno: si propone "Non è un prodotto". */
+  non_prodotto_suggerito?: boolean;
+};
+
+/** Valore speciale per una riga che non è un prodotto (bancale, contrassegno): la si salta, anche nelle mail future. */
+export const NON_PRODOTTO = "non_prodotto";
 
 export type VoceCoda = {
   chiave: string | null;

@@ -8,7 +8,7 @@ import type { Allegato, Contesto, Messaggio, OrdineCrm, Prodotto } from "../tipi
 import { confrontaOrdine, type CRMRiga, type PDFRiga, type ConfrontoEsito } from "../vendor/orderMatchEngine.ts";
 import { clientiPlausibili, mandantiElenco, type EsitoAi, type RichiestaAi } from "./ai.ts";
 import { eAllegatoDiServizio } from "./allegati.ts";
-import { improntaRighe, rigaAmg, testoRiga, totaleRighe, type EsitoRiga, type RigaAmg } from "./catalogo.ts";
+import { improntaRighe, NON_PRODOTTO, rigaAmg, sembraNonProdotto, testoRiga, totaleRighe, type EsitoRiga, type RigaAmg } from "./catalogo.ts";
 import { classifica, type Categoria, type Segnale } from "./classifica.ts";
 import { aggiungiGiorni, etichettaScadenza, leggiData, leggiScadenza, momentoRichiamo, senzaAccenti, ymdRoma, type PreferenzeRichiamo, type Scadenza } from "./date.ts";
 import { leggiDocumento, leggiRighe, numero, righeDaElenco, treSconti, type DocCommerciale, type RigaDoc } from "./documento.ts";
@@ -55,7 +55,7 @@ export type CandidatoOrdine = {
   prodotti?: string;
 };
 
-export type RigaDaAbbinare = { testo: string; originale: string; quantita: string; motivo: string; candidati: { id: string; nome: string }[] };
+export type RigaDaAbbinare = { testo: string; originale: string; quantita: string; motivo: string; candidati: { id: string; nome: string }[]; importo?: string; non_prodotto_suggerito?: boolean };
 
 export type Correzioni = {
   categoria?: Categoria; mandante_id?: string | null; cliente_id?: string | null; ordine_id?: string | null;
@@ -63,6 +63,8 @@ export type Correzioni = {
   prodotti?: Record<string, string>;
   /** "Lascia da abbinare": nessun abbinamento automatico per questa mail (scelta di Tommaso). */
   sospesa?: boolean;
+  /** "Ignora": la mail non riguarda il lavoro o non va abbinata a niente. Esce dalle code, reversibile. */
+  ignorata?: boolean;
 };
 
 export type Analisi = {
@@ -458,13 +460,28 @@ export async function pianifica(msg: Messaggio, ctx: Contesto, crm: CrmLettura, 
   const catalogo: Prodotto[] = mandante ? ctx.prodotti.filter((p) => p.azienda_id === mandante!.voce.id) : [];
   // Abbinamenti scelti a mano: quelli ricordati per la mandante, poi quelli di questa mail.
   const scelti = new Map<string, string>([...Object.entries(mandante ? (ctx.abbinamenti?.[mandante.voce.id] ?? {}) : {}), ...Object.entries(cor.prodotti ?? {})]);
+  // Voci indicate da Tommaso come "non è un prodotto" (bancale, contrassegno…): escono dalle
+  // righe del documento e il loro importo si toglie dall'imponibile per i controlli.
+  const vociNonProdotto: string[] = [];
+  for (const d of docs) {
+    if (!d.doc?.righe.length) continue;
+    const via = d.doc.righe.filter((r) => scelti.get(testoRiga(r)) === NON_PRODOTTO);
+    if (!via.length) continue;
+    d.doc.righe = d.doc.righe.filter((r) => scelti.get(testoRiga(r)) !== NON_PRODOTTO);
+    const importo = via.reduce((t, r) => t + (r.importo ?? (r.prezzo != null && r.quantita != null ? r.prezzo * r.quantita : 0)), 0);
+    if (d.doc.imponibile != null && importo > 0) d.doc.imponibile = Math.round((d.doc.imponibile - importo) * 100) / 100;
+    for (const r of via) vociNonProdotto.push(`${r.descrizione}${r.importo != null ? ` ${r.importo.toLocaleString("it-IT", { minimumFractionDigits: 2 })} €` : ""}`);
+  }
+  if (vociNonProdotto.length) base.motivo.voci_non_prodotto = vociNonProdotto;
   const daAbbinare = (esiti: EsitoRiga[]): RigaDaAbbinare[] =>
     esiti.filter((e) => !e.riga).map((e) => ({
       testo: testoRiga(e.doc),
       originale: `${e.doc.codice ? `${e.doc.codice} · ` : ""}${e.doc.descrizione}`.slice(0, 200),
       quantita: e.doc.quantita != null ? `${e.doc.quantita.toLocaleString("it-IT")} ${e.doc.unita === "cartoni" ? "ct" : e.doc.unita === "pezzi" ? "pz" : ""}`.trim() : "",
-      motivo: e.problemi[0] ?? "prodotto non riconosciuto",
+      motivo: sembraNonProdotto(e.doc.descrizione) ? "Sembra una voce non prodotto (bancale, spese, contrassegno): se è così, segnala come «Non è un prodotto»" : (e.problemi[0] ?? "prodotto non riconosciuto"),
       candidati: e.candidati.map((c) => ({ id: c.id, nome: c.nome })),
+      ...(e.doc.importo != null ? { importo: `${e.doc.importo.toLocaleString("it-IT", { minimumFractionDigits: 2 })} €` } : {}),
+      ...(sembraNonProdotto(e.doc.descrizione) ? { non_prodotto_suggerito: true } : {}),
     }));
   const documentoCrm = (a: Allegato, extra: Record<string, unknown>) => ({
     id: idDa(`doc:${mandante?.voce.id ?? "-"}:${a.sha256}`),
@@ -938,7 +955,7 @@ export async function pianifica(msg: Messaggio, ctx: Contesto, crm: CrmLettura, 
   if (segnali.includes("ordine") && !docs.some((d) => usati.has(d.indice))) {
     const tabella = leggiRighe(testoAnalisi.split("\n").map((l) => l.split(/\t|\s{2,}|;|\|/).map((t, i) => ({ x: i, fine: i + 1, testo: t.trim() })).filter((c) => c.testo)));
     // Senza tabella: elenco puntato "5 confezioni di Tonica Mediterranea".
-    const righe = tabella.length ? tabella : righeDaElenco(testoAnalisi);
+    const righe = (tabella.length ? tabella : righeDaElenco(testoAnalisi)).filter((r) => scelti.get(testoRiga(r)) !== NON_PRODOTTO);
     if (righe.length) {
       const prima = azioni.length;
       await trattaOrdine(null, { ...leggiDocumento(testoAnalisi, [], riferimento), righe }, null);

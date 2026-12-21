@@ -47,10 +47,13 @@ interface Props {
   /** Chiamata quando un collegamento porta a un'altra pagina (chiude il pannello). */
   onApri?: () => void;
   className?: string;
+  /** Domanda da inviare subito all'apertura (arriva da un'altra pagina). */
+  domanda?: { testo: string; n: number } | null;
+  onDomandaUsata?: () => void;
 }
 
 /** Assistente AMG: chat con cronologia, voce, fonti, azioni da confermare e attività da completare. */
-export function AssistentePannello({ vistaIniziale = "chat", onApri, className }: Props) {
+export function AssistentePannello({ vistaIniziale = "chat", onApri, className, domanda, onDomandaUsata }: Props) {
   const [vista, setVista] = useState<"chat" | "attivita">(vistaIniziale);
   const [conv, setConv] = useState<string | null>(() => {
     try {
@@ -122,6 +125,17 @@ export function AssistentePannello({ vistaIniziale = "chat", onApri, className }
     if (risposta) await gestisciApprovazione(pulito, risposta);
     else if (!riprova) setTesto((x) => x || "");
   };
+
+  // Domanda arrivata da un'altra pagina: si invia una sola volta, appena il pannello è pronto.
+  const domandaInviata = useRef(0);
+  const mandaRef = useRef(manda);
+  mandaRef.current = manda;
+  useEffect(() => {
+    if (!domanda || domandaInviata.current === domanda.n) return;
+    domandaInviata.current = domanda.n;
+    void mandaRef.current(domanda.testo);
+    onDomandaUsata?.();
+  }, [domanda, onDomandaUsata]);
 
   const detta = () => {
     if (!Vocale) {
