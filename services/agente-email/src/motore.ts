@@ -17,6 +17,7 @@ import { leggiMessaggio } from "./analisi/mime.ts";
 import { datiRicerca } from "./assistente-regole.ts";
 import { idDa, ordineDaVerificare, pianifica, type Analisi, type Correzioni, type CrmLettura, type Filo } from "./analisi/piano.ts";
 import { stessoFilo } from "./analisi/testo.ts";
+import { NON_PRODOTTO } from "./analisi/catalogo.ts";
 import { aggiungiGiorni } from "./analisi/date.ts";
 import { descriviErroreImap, leggiNuovi } from "./sorgenti/imap.ts";
 import type { Contesto, Messaggio } from "./tipi.ts";
@@ -129,9 +130,10 @@ export async function ambiente(): Promise<Ambiente | null> {
   const crm = new Crm(imp.crm_token);
   const ctx = await crm.contesto();
   // Abbinamenti scelti a mano (memoria del bot): valgono per tutte le mail della stessa mandante.
-  const abb = await sql<{ azienda_id: string; testo: string; prodotto_id: string }[]>`select azienda_id::text, testo, prodotto_id::text from agente.abbinamenti`;
+  const abb = await sql<{ azienda_id: string; testo: string; prodotto_id: string | null }[]>`select azienda_id::text, testo, prodotto_id::text from agente.abbinamenti`;
   ctx.abbinamenti = {};
-  for (const r of abb) (ctx.abbinamenti[r.azienda_id] ??= {})[r.testo] = r.prodotto_id;
+  // prodotto_id vuoto = voce "non è un prodotto" scelta da Tommaso.
+  for (const r of abb) (ctx.abbinamenti[r.azienda_id] ??= {})[r.testo] = r.prodotto_id ?? NON_PRODOTTO;
   // Riferimenti esterni già confermati (numero di conferma della mandante, rif. del cliente → ordine).
   ctx.riferimenti = await sql<NonNullable<Contesto["riferimenti"]>>`select azienda_id::text, tipo, valore, ordine_id::text from agente.riferimenti`;
   return { imp, crm, ctx };

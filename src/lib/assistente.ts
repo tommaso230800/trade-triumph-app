@@ -275,3 +275,11 @@ export async function caricaMessaggi(conversazioneId: string): Promise<Messaggio
   if (error) throw new Error("Messaggi non disponibili.");
   return ((data ?? []) as MessaggioAssistente[]).map((m) => ({ ...m, fonti: m.fonti ?? [], proposte: m.proposte ?? [] }));
 }
+
+/** Evento per aprire l'Assistente da qualsiasi pagina con una domanda già scritta (es. dalla pagina Mail). */
+export const EVENTO_CHIEDI_ASSISTENTE = "amg:chiedi-assistente";
+export function chiediAssistente(testo: string) {
+  const t = testo.trim();
+  if (!t) return;
+  window.dispatchEvent(new CustomEvent<{ testo: string }>(EVENTO_CHIEDI_ASSISTENTE, { detail: { testo: t } }));
+}

@@ -168,6 +168,16 @@ export function prezzoAlPezzo(doc: RigaDoc, ppc: number, listinoPezzo: number | 
   return { prezzo: null, motivo: `prezzo ${doc.prezzo.toLocaleString("it-IT")} €: al pezzo o al cartone?` };
 }
 
+/**
+ * Scelta "non è un prodotto" (bancale, contrassegno, spese di trasporto…): la riga
+ * non diventa una riga d'ordine e non conta nel confronto con l'ordine.
+ */
+export const NON_PRODOTTO = "non_prodotto";
+
+/** Righe che SEMBRANO voci accessorie: solo un suggerimento, decide Tommaso. */
+export const sembraNonProdotto = (descrizione: string) =>
+  /\b(bancal[ei]|pallet|epal|contrassegn|spes[ae]\s+(di\s+)?(trasporto|spedizione|incasso|bancari)|trasporto|spedizione|imballo|imballaggio|cauzione|commissione|diritti?\s+fiss)/i.test(descrizione);
+
 /** Chiave di una riga per gli abbinamenti scelti a mano: il testo della mandante, normalizzato. */
 export const testoRiga = (doc: Pick<RigaDoc, "descrizione">) => normalizza(doc.descrizione);
 

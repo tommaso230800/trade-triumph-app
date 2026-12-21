@@ -3,6 +3,7 @@
 // mandante senza email in anagrafica, cliente con ragione sociale lunga.
 import { describe, expect, it } from "vitest";
 import { pianifica } from "../src/analisi/piano.ts";
+import { NON_PRODOTTO, sembraNonProdotto } from "../src/analisi/catalogo.ts";
 import { dividiTesto } from "../src/analisi/testo.ts";
 import { righeDaElenco } from "../src/analisi/documento.ts";
 import type { Contesto, Messaggio } from "../src/tipi.ts";
@@ -157,5 +158,34 @@ describe("prodotti abbinati a mano", () => {
     expect((await piano(altra)).azioni.find((x) => x.tipo === "bozza_ordine")!.abbinare).toHaveLength(2);
     const fuori = await piano(ctx, { [ab[0].testo]: "b0000000-0000-4000-8000-0000000000c1" });
     expect(fuori.azioni.find((x) => x.tipo === "bozza_ordine")!.abbinare).toHaveLength(2);
+  });
+});
+
+describe("voci che non sono prodotti (bancale, contrassegno)", () => {
+  const piano = (prodotti?: Record<string, string>, c: Contesto = ctx) =>
+    pianifica(mail(`\n\n${firma}\n${originale}`), c, crmFinto(), { caselle: CASELLE, preferenze: PREF, lotto: null, correzioni: prodotti ? { prodotti } : {} });
+
+  it("riga segnata «Non è un prodotto» → esce dalle righe da abbinare e dalla bozza", async () => {
+    const prima = await piano();
+    const ab = prima.azioni.find((x) => x.tipo === "bozza_ordine")!.abbinare!;
+    const a = await piano({ [ab[0].testo]: NON_PRODOTTO });
+    const bozza = a.azioni.find((x) => x.tipo === "bozza_ordine")!;
+    expect(bozza.abbinare?.map((r) => r.originale)).toEqual(["Tè al Limone"]);
+    const righe = (bozza.crm!.bozza as { payload: { righe: { prodotto_id: string }[] } }).payload.righe;
+    expect(righe.every((r) => r.prodotto_id !== NON_PRODOTTO)).toBe(true);
+  });
+
+  it("ricordata per la mandante → vale anche per le mail successive", async () => {
+    const prima = await piano();
+    const ab = prima.azioni.find((x) => x.tipo === "bozza_ordine")!.abbinare!;
+    const a = await piano(undefined, { ...ctx, abbinamenti: { [MANDANTE]: { [ab[1].testo]: NON_PRODOTTO } } });
+    expect(a.azioni.find((x) => x.tipo === "bozza_ordine")!.abbinare?.map((r) => r.originale)).toEqual(["Arancia Rossa"]);
+  });
+
+  it("descrizioni tipiche riconosciute come probabili voci non prodotto", () => {
+    expect(sembraNonProdotto("BANCALE EPAL")).toBe(true);
+    expect(sembraNonProdotto("Spese pagamento contrassegno")).toBe(true);
+    expect(sembraNonProdotto("Spese di trasporto")).toBe(true);
+    expect(sembraNonProdotto("ARANCIA ROSSA 200 ml")).toBe(false);
   });
 });

@@ -118,6 +118,8 @@ CREATE TABLE IF NOT EXISTS agente.abbinamenti (
   creato_at timestamptz NOT NULL DEFAULT now(),
   PRIMARY KEY (azienda_id, testo)
 );
+-- prodotto_id vuoto = "non è un prodotto" (bancale, contrassegno…): la riga si salta.
+ALTER TABLE agente.abbinamenti ALTER COLUMN prodotto_id DROP NOT NULL;
 
 -- Riferimenti esterni confermati (a mano o dal bot): numero di conferma della mandante e
 -- riferimento del cliente → ordine CRM. Servono a riconoscere le comunicazioni successive.

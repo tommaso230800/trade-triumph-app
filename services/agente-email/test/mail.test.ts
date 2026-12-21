@@ -104,3 +104,13 @@ describe("riepilogo mail", () => {
     expect(r.collegamenti.some((c) => c.tipo === "ordine")).toBe(false);
   });
 });
+
+describe("mail ignorata", () => {
+  it("esce dalle code: niente azione richiesta, stato ignorata", () => {
+    const archivio = az("conferma-archivio:x:s1", { crm_tipo: "documento", da_verificare: "Da abbinare", risultato: { documento_id: "d1" } });
+    expect(riepilogo(mail(), [archivio], nomi).stato).toBe("da_abbinare");
+    const r = riepilogo(mail({ correzioni: { ignorata: true } }), [archivio], nomi);
+    expect(r.stato).toBe("ignorata");
+    expect(r.azione).toBeNull();
+  });
+});

@@ -10,10 +10,11 @@ import { config, formaPasswordApp } from "./config.ts";
 import { Crm, ErroreCrm, abbina, eTitolare, leggiComeUtente, utenteDaJwt } from "./crm.ts";
 import { impostazioni, leggiFile, sql } from "./db.ts";
 import { ambiente, analizzaGrezzo, elaboraSubito, giro, guasti, registra } from "./motore.ts";
-import { abbinaMail, allegatoMail, dettaglioMail, elencoMail, idDaRif, vistoMail } from "./mail.ts";
+import { abbinaMail, allegatoMail, dettaglioMail, elencoMail, idDaRif, ignoraMail, vistoMail } from "./mail.ts";
 import { cercaMail, intestazioniMail, riepilogoMail, segnaRisposta, testoAllegato } from "./assistente.ts";
 import { descriviErroreImap, ultimi } from "./sorgenti/imap.ts";
 import type { Analisi } from "./analisi/piano.ts";
+import { NON_PRODOTTO } from "./analisi/catalogo.ts";
 import { statoAi } from "./ai.ts";
 
 class Errore extends Error {
@@ -248,14 +249,15 @@ async function instrada(req: http.IncomingMessage, res: http.ServerResponse, h: 
         const scelti: Record<string, string> = {};
         for (const [testo, prodotto] of Object.entries(b.prodotti as Record<string, unknown>)) {
           if (typeof prodotto !== "string" || !testo || testo.length > 300) continue;
-          if (!amb.ctx.prodotti.some((x) => x.id === prodotto && x.azienda_id === m.mandante)) throw new Errore(400, "Prodotto non presente nel catalogo della mandante");
+          // "Non è un prodotto" (bancale, contrassegno…): la riga si salta, anche nelle prossime mail.
+          if (prodotto !== NON_PRODOTTO && !amb.ctx.prodotti.some((x) => x.id === prodotto && x.azienda_id === m.mandante)) throw new Errore(400, "Prodotto non presente nel catalogo della mandante");
           scelti[testo] = prodotto;
         }
         const originali = (Array.isArray(b.originali) ? b.originali : []) as { testo?: string; originale?: string }[];
         for (const [testo, prodotto] of Object.entries(scelti)) {
           const originale = originali.find((o) => o.testo === testo)?.originale?.slice(0, 200) ?? null;
           // Memoria del bot: la stessa scritta della stessa mandante sarà abbinata da sola le prossime volte.
-          await sql`insert into agente.abbinamenti (azienda_id, testo, prodotto_id, originale) values (${m.mandante}, ${testo}, ${prodotto}, ${originale})
+          await sql`insert into agente.abbinamenti (azienda_id, testo, prodotto_id, originale) values (${m.mandante}, ${testo}, ${prodotto === NON_PRODOTTO ? null : prodotto}, ${originale})
             on conflict (azienda_id, testo) do update set prodotto_id = excluded.prodotto_id, originale = coalesce(excluded.originale, agente.abbinamenti.originale), creato_at = now()`;
         }
         cor.prodotti = { ...(m.correzioni.prodotti ?? {}), ...scelti };
@@ -289,7 +291,7 @@ async function instrada(req: http.IncomingMessage, res: http.ServerResponse, h: 
     return invia(res, h, 200, { id });
   }
 
-  const mm = /^\/mail\/(\d+)(?:\/(abbina|visto|allegati\/(\d+)))?$/.exec(p);
+  const mm = /^\/mail\/(\d+)(?:\/(abbina|visto|ignora|allegati\/(\d+)))?$/.exec(p);
   if (mm) {
     const id = BigInt(mm[1]);
     if (!mm[2] && metodo === "GET") return invia(res, h, 200, await dettaglioMail(id, await ambiente()));
@@ -313,6 +315,11 @@ async function instrada(req: http.IncomingMessage, res: http.ServerResponse, h: 
       const amb = await ambiente();
       if (!amb) throw new Errore(409, "Agente non collegato al CRM");
       return invia(res, h, 200, await abbinaMail(id, await corpo(req), amb));
+    }
+    if (mm[2] === "ignora" && metodo === "POST") {
+      const b = await corpo(req);
+      await ignoraMail(id, b.ignora !== false);
+      return invia(res, h, 200, await dettaglioMail(id, await ambiente()));
     }
     if (mm[2] === "visto" && metodo === "POST") {
       await vistoMail(id);

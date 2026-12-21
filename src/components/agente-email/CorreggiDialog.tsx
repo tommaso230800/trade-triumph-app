@@ -8,7 +8,8 @@ import { useAziende } from "@/hooks/useAziende";
 import { useClienti } from "@/hooks/useClienti";
 import { useProdotti } from "@/hooks/useProdotti";
 import { useAzioneAgente } from "@/hooks/useAgenteEmail";
-import { CATEGORIA_EMAIL, quando, type VoceCoda } from "@/lib/agenteEmail";
+import { CATEGORIA_EMAIL, NON_PRODOTTO, quando, type VoceCoda } from "@/lib/agenteEmail";
+import { cn } from "@/lib/utils";
 
 const euro = new Intl.NumberFormat("it-IT", { style: "currency", currency: "EUR" });
 const NESSUNO = "nessuno";
@@ -48,7 +49,10 @@ export function CorreggiDialog({ voce, onClose }: { voce: VoceCoda | null; onClo
   const opzioniProdotto = (r: NonNullable<VoceCoda["abbinare"]>[number]) => {
     const suggeriti = new Set(r.candidati.map((c) => c.id));
     const tutti = (catalogo.data ?? []).map((p) => ({ value: p.id, label: suggeriti.has(p.id) ? `${p.nome} — suggerito` : p.nome, searchTerms: [p.codice ?? ""] }));
-    return [...tutti.filter((o) => suggeriti.has(o.value)), ...tutti.filter((o) => !suggeriti.has(o.value))];
+    // "Non è un prodotto" (bancale, contrassegno, spese): la riga si salta, l'ordine si abbina lo stesso.
+    const voce = { value: NON_PRODOTTO, label: "Non è un prodotto (bancale, spese, contrassegno)", searchTerms: ["bancale", "pallet", "contrassegno", "spese", "trasporto"] };
+    const prodotti = [...tutti.filter((o) => suggeriti.has(o.value)), ...tutti.filter((o) => !suggeriti.has(o.value))];
+    return r.non_prodotto_suggerito ? [voce, ...prodotti] : [...prodotti, voce];
   };
 
   return (
@@ -69,22 +73,40 @@ export function CorreggiDialog({ voce, onClose }: { voce: VoceCoda | null; onClo
                 <p className="text-sm text-muted-foreground">Scegli prima la mandante: i prodotti si cercano nel suo catalogo.</p>
               ) : (
                 <>
-                  {abbinare.map((r) => (
-                    <div key={r.testo} className="space-y-2 rounded-lg border p-3">
-                      <div className="flex items-start justify-between gap-3">
-                        <p className="min-w-0 break-words text-sm font-medium">{r.originale}</p>
-                        {r.quantita && <span className="shrink-0 text-sm tabular-nums">{r.quantita}</span>}
+                  {abbinare.map((r) => {
+                    const nonProdotto = prodotti[r.testo] === NON_PRODOTTO;
+                    return (
+                      <div key={r.testo} className="space-y-2 rounded-lg border p-3">
+                        <div className="flex items-start justify-between gap-3">
+                          <p className="min-w-0 break-words text-sm font-medium">{r.originale}</p>
+                          {(r.quantita || r.importo) && <span className="shrink-0 text-right text-sm tabular-nums">{[r.quantita, r.importo].filter(Boolean).join(" · ")}</span>}
+                        </div>
+                        <p className="break-words text-xs text-muted-foreground">{r.motivo}</p>
+                        <SearchableSelect
+                          value={prodotti[r.testo] ?? ""}
+                          onValueChange={(id) => setProdotti((x) => ({ ...x, [r.testo]: id }))}
+                          placeholder={catalogo.isLoading ? "Carico il catalogo…" : "Scegli il prodotto"}
+                          options={opzioniProdotto(r)}
+                        />
+                        <Button
+                          type="button"
+                          variant="outline"
+                          size="sm"
+                          aria-pressed={nonProdotto}
+                          className={cn("h-11 w-full arioso:rounded-full", nonProdotto && "border-primary bg-primary/5")}
+                          onClick={() => setProdotti((x) => {
+                            const y = { ...x };
+                            if (nonProdotto) delete y[r.testo];
+                            else y[r.testo] = NON_PRODOTTO;
+                            return y;
+                          })}
+                        >
+                          {nonProdotto ? "Segnata: non è un prodotto" : "Non è un prodotto"}
+                        </Button>
                       </div>
-                      <p className="break-words text-xs text-muted-foreground">{r.motivo}</p>
-                      <SearchableSelect
-                        value={prodotti[r.testo] ?? ""}
-                        onValueChange={(id) => setProdotti((x) => ({ ...x, [r.testo]: id }))}
-                        placeholder={catalogo.isLoading ? "Carico il catalogo…" : "Scegli il prodotto"}
-                        options={opzioniProdotto(r)}
-                      />
-                    </div>
-                  ))}
-                  <p className="text-xs text-muted-foreground">Il bot ricorda la scelta: le prossime mail di questa mandante con la stessa scritta si abbinano da sole.</p>
+                    );
+                  })}
+                  <p className="text-xs text-muted-foreground">Il bot ricorda la scelta: le prossime mail di questa mandante con la stessa scritta si abbinano da sole. Le voci «non è un prodotto» si saltano e l'ordine si abbina lo stesso.</p>
                 </>
               )}
             </div>

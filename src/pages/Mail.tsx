@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useState } from "react";
 import { Link, useSearchParams } from "react-router-dom";
-import { ChevronDown, Inbox, MailOpen, Paperclip, RefreshCw, Search, SlidersHorizontal } from "lucide-react";
+import { ChevronDown, EyeOff, Inbox, MailOpen, Paperclip, RefreshCw, Search, SlidersHorizontal } from "lucide-react";
+import { toast } from "sonner";
 import { MainLayout } from "@/components/layout/MainLayout";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -11,16 +12,18 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@
 import { StatusBadge } from "@/components/ui/status-badge";
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from "@/components/ui/collapsible";
 import { MailDettaglioVista } from "@/components/mail/MailDettaglioVista";
+import { MailOggi } from "@/components/mail/MailOggi";
 import { useAgenteEmailAbilitato } from "@/hooks/useAgenteEmail";
 import { useAziende } from "@/hooks/useAziende";
 import { useClienti } from "@/hooks/useClienti";
-import { idMailDaRif, useElencoMail, type FiltriMail } from "@/hooks/useMail";
+import { idMailDaRif, useElencoMail, useIgnoraMail, type FiltriMail } from "@/hooks/useMail";
 import { oneOf, usePersistentState } from "@/hooks/usePersistentState";
 import { quando } from "@/lib/agenteEmail";
-import { CATEGORIE_FILTRO, ETICHETTA_CATEGORIA, STATO_MAIL, type MailRiepilogo, type VistaMail } from "@/lib/mail";
+import { CATEGORIE_FILTRO, chiNelCrm, ETICHETTA_CATEGORIA, STATO_MAIL, type MailRiepilogo, type VistaMail } from "@/lib/mail";
 import { cn } from "@/lib/utils";
 
 const VISTE: { k: VistaMail; t: string }[] = [
+  { k: "oggi", t: "Oggi" },
   { k: "tutte", t: "Tutte" },
   { k: "da_verificare", t: "Da verificare" },
   { k: "da_abbinare", t: "Da abbinare" },
@@ -51,7 +54,7 @@ function RigaMail({ m, attiva, onApri }: { m: MailRiepilogo; attiva: boolean; on
         </span>
         <span className="flex items-center justify-between gap-3">
           <span className="min-w-0 truncate text-xs text-muted-foreground">
-            {[m.mandante?.nome ?? "Mandante N/D", m.cliente?.nome ?? "Cliente N/D", m.categorie.map((c) => ETICHETTA_CATEGORIA[c]).join(" + ")].join(" · ")}
+            {[...chiNelCrm(m).map((c) => c.etichetta), m.categorie.map((c) => ETICHETTA_CATEGORIA[c]).join(" + ")].join(" · ")}
           </span>
           <StatusBadge tone={s.tone} label={s.label} />
         </span>
@@ -65,7 +68,7 @@ export default function Mail() {
   const [params, setParams] = useSearchParams();
   const id = params.get("id");
   const rif = params.get("rif");
-  const [vista, setVista] = usePersistentState<VistaMail>("mail:vista", "tutte", oneOf("tutte", "da_verificare", "da_abbinare", "collegate"));
+  const [vista, setVista] = usePersistentState<VistaMail>("mail:vista", "oggi", oneOf("oggi", "tutte", "da_verificare", "da_abbinare", "collegate", "ignorate"));
   const [filtri, setFiltri] = usePersistentState<Filtri>("mail:filtri", VUOTI, filtriValidi);
   const [q, setQ] = useState("");
   const [qRitardata, setQRitardata] = useState("");
@@ -88,13 +91,27 @@ export default function Mail() {
 
   const f: FiltriMail = { vista, q: qRitardata, ...filtri };
   const elenco = useElencoMail(f, abilitato);
+  const ignoraMail = useIgnoraMail();
+  // "Ignora": la mail esce dalle code senza abbinarla a niente; si può annullare dal toast.
+  const ignora = (m: MailRiepilogo, si = true) =>
+    ignoraMail.mutate({ id: m.id, ignora: si }, {
+      onSuccess: () => {
+        if (si) toast.success("Mail ignorata", { description: m.oggetto, action: { label: "Annulla", onClick: () => ignora(m, false) } });
+        else toast.success("Mail ripristinata");
+      },
+    });
   const attivi = Object.values(filtri).filter(Boolean).length;
   const apri = (nuovo: string | null) => {
     setParams(nuovo ? { id: nuovo } : {});
     if (nuovo && window.matchMedia("(max-width: 1023px)").matches) window.scrollTo({ top: 0 });
   };
   const c = elenco.data?.conteggi;
-  const contatore = (k: VistaMail) => (!c ? null : k === "tutte" ? c.tutte : k === "da_verificare" ? c.da_verificare : k === "da_abbinare" ? c.da_abbinare : c.collegate);
+  const contatore = (k: VistaMail) => (!c ? null : k === "oggi" ? c.intervento : k === "tutte" ? c.tutte : k === "da_verificare" ? c.da_verificare : k === "da_abbinare" ? c.da_abbinare : k === "collegate" ? c.collegate : (c.ignorate ?? null));
+  const cerca = (v: string) => {
+    setQ(v);
+    // La ricerca vale su tutte le mail: dal riepilogo si passa all'elenco.
+    if (v && vista === "oggi") setVista("tutte");
+  };
   const opzAziende = useMemo(() => [{ value: TUTTE, label: "Tutte le mandanti" }, ...(aziende.data ?? []).map((a) => ({ value: a.id, label: a.nome }))], [aziende.data]);
   const opzClienti = useMemo(() => [{ value: TUTTE, label: "Tutti i clienti" }, ...(clienti.data ?? []).map((x) => ({ value: x.id, label: x.nome, searchTerms: [x.azienda ?? ""] }))], [clienti.data]);
   const imposta = (k: keyof Filtri, v: string) => setFiltri({ ...filtri, [k]: v === TUTTE ? "" : v });
@@ -121,7 +138,7 @@ export default function Mail() {
 
   const lista = (
     <div className={cn("min-w-0 space-y-4", id && "hidden lg:block")}>
-      <div role="tablist" aria-label="Viste" className="grid grid-cols-2 gap-1 rounded-lg bg-muted p-1 sm:grid-cols-4 lg:grid-cols-2 2xl:grid-cols-4">
+      <div role="tablist" aria-label="Viste" className="grid grid-cols-3 gap-1 rounded-lg bg-muted p-1 sm:grid-cols-5 lg:grid-cols-3 2xl:grid-cols-5">
         {VISTE.map((v) => {
           const n = contatore(v.k);
           return (
@@ -143,9 +160,9 @@ export default function Mail() {
       <div className="space-y-2">
         <div className="relative">
           <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" aria-hidden />
-          <Input value={q} onChange={(e) => setQ(e.target.value)} placeholder="Cerca oggetto, mittente, cliente, mandante" className="h-11 pl-9" inputMode="search" aria-label="Cerca nelle mail" />
+          <Input value={q} onChange={(e) => cerca(e.target.value)} placeholder="Cerca oggetto, mittente, cliente, mandante" className="h-11 pl-9" inputMode="search" aria-label="Cerca nelle mail" />
         </div>
-        <Collapsible>
+        <Collapsible className={cn(vista === "oggi" && "hidden")}>
           <CollapsibleTrigger asChild>
             <Button variant="ghost" className="group h-11 gap-2 px-2">
               <SlidersHorizontal className="h-4 w-4" />Filtri{attivi ? ` (${attivi})` : ""}
@@ -180,10 +197,12 @@ export default function Mail() {
           <p className="text-sm">{(elenco.error as Error).message}</p>
           <Button variant="outline" className="h-11 gap-2" onClick={() => elenco.refetch()}><RefreshCw className="h-4 w-4" />Riprova</Button>
         </div>
+      ) : vista === "oggi" ? (
+        <MailOggi mail={elenco.data?.mail ?? []} attiva={id} onApri={apri} onIgnora={(m) => ignora(m)} onVista={setVista} />
       ) : !elenco.data?.mail.length ? (
         <div className="flex flex-col items-start gap-2 rounded-xl border bg-card p-4 sm:p-6">
           <Inbox className="h-5 w-5 text-muted-foreground" aria-hidden />
-          <p className="text-base font-semibold">{vista === "da_abbinare" || vista === "da_verificare" ? "Niente da sistemare qui" : "Nessuna mail"}</p>
+          <p className="text-base font-semibold">{vista === "da_abbinare" || vista === "da_verificare" ? "Niente da sistemare qui" : vista === "ignorate" ? "Nessuna mail ignorata" : "Nessuna mail"}</p>
           <p className="text-sm text-muted-foreground">
             {q || attivi ? "Nessuna mail con questa ricerca o questi filtri." : "Le mail di lavoro lette dall'agente compaiono qui con mandante, cliente e cosa è stato fatto nel CRM."}
           </p>
@@ -195,6 +214,13 @@ export default function Mail() {
           {elenco.data.mail.map((m) => <RigaMail key={m.id} m={m} attiva={m.id === id} onApri={() => apri(m.id)} />)}
         </ul>
       )}
+      {vista === "ignorate" ? (
+        <Button variant="ghost" size="sm" className="h-11 px-2" onClick={() => setVista("tutte")}>Torna a tutte le mail</Button>
+      ) : !!c?.ignorate && (
+        <Button variant="ghost" size="sm" className="h-11 gap-2 px-2 text-muted-foreground" onClick={() => setVista("ignorate")}>
+          <EyeOff className="h-4 w-4" />Mail ignorate <span className="tabular-nums">{c.ignorate}</span>
+        </Button>
+      )}
     </div>
   );
 
@@ -203,7 +229,7 @@ export default function Mail() {
       <div className="min-w-0 space-y-6 animate-fade-in">
         <div className={cn("space-y-1", id && "hidden lg:block")}>
           <h1 className="font-display text-2xl font-bold tracking-tight">Mail</h1>
-          {c && (
+          {c && vista !== "oggi" && (
             <p className="text-sm text-muted-foreground">
               {c.intervento === 0 ? (
                 "Nessuna mail richiede il tuo intervento."

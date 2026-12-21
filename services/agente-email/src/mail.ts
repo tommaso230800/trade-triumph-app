@@ -24,7 +24,7 @@ export class ErroreMail extends Error {
 }
 
 export type CategoriaMail = "conferma" | "ordine" | "sollecito" | "documento" | "promemoria" | "altro";
-export type StatoMail = "in_elaborazione" | "errore" | "da_abbinare" | "da_verificare" | "collegata" | "simulata" | "nessuna_azione";
+export type StatoMail = "in_elaborazione" | "errore" | "da_abbinare" | "da_verificare" | "collegata" | "simulata" | "nessuna_azione" | "ignorata";
 export type CodiceAzione = "riprova" | "abbina_ordine" | "seleziona_cliente" | "seleziona_mandante" | "abbina_prodotti" | "completa_bozza" | "controlla" | "verifica";
 
 export const ETICHETTA_CATEGORIA: Record<CategoriaMail, string> = {
@@ -165,7 +165,8 @@ export function riepilogo(m: RigaMail, tutte: RigaAzione[], nomi: Nomi): MailRie
     : null;
 
   let stato: StatoMail;
-  if (inElab && !azioni.length) stato = "in_elaborazione";
+  if (cor.ignorata && !inElab) stato = "ignorata";
+  else if (inElab && !azioni.length) stato = "in_elaborazione";
   else if (errore) stato = "errore";
   else if (archivi.length) stato = "da_abbinare";
   else if (pendenti.length || conflitto || manca) stato = "da_verificare";
@@ -175,7 +176,9 @@ export function riepilogo(m: RigaMail, tutte: RigaAzione[], nomi: Nomi): MailRie
 
   // Azione richiesta: un pulsante preciso.
   let azione: MailRiepilogo["azione"] = null;
-  if (stato === "errore") {
+  if (stato === "ignorata") {
+    azione = null;
+  } else if (stato === "errore") {
     azione = { codice: "riprova", etichetta: "Riprova", motivo: m.errore ?? azioni.find((a) => a.errore)?.errore ?? "Elaborazione non riuscita" };
   } else if (stato === "da_abbinare") {
     azione = { codice: "abbina_ordine", etichetta: "Abbina a un ordine", motivo: archivi[0].da_verificare ?? "Abbinamento tolto: scegli l'ordine giusto o lascia da abbinare" };
@@ -296,7 +299,10 @@ export async function elencoMail(f: Filtri, amb: Ambiente | null) {
   const perMsg = new Map<string, RigaAzione[]>();
   for (const a of azioni) (perMsg.get(a.messaggio_id) ?? perMsg.set(a.messaggio_id, []).get(a.messaggio_id)!).push(a);
   const nomi = nomiDa(amb);
-  const tutte = righe.map((m) => riepilogo(m, perMsg.get(m.id) ?? [], nomi));
+  const tutteConIgnorate = righe.map((m) => riepilogo(m, perMsg.get(m.id) ?? [], nomi));
+  // Le mail ignorate escono da ogni vista e contatore, tranne la vista "Ignorate".
+  const ignorate = tutteConIgnorate.filter((x) => x.stato === "ignorata");
+  const tutte = tutteConIgnorate.filter((x) => x.stato !== "ignorata");
   const intervento = tutte.filter((x) => ["errore", "da_abbinare", "da_verificare"].includes(x.stato));
   const motivi = new Map<string, { codice: string; etichetta: string; n: number }>();
   for (const x of intervento) {
@@ -312,10 +318,11 @@ export async function elencoMail(f: Filtri, amb: Ambiente | null) {
     da_verificare: tutte.filter((x) => x.stato === "da_verificare" || x.stato === "errore").length,
     da_abbinare: tutte.filter((x) => x.stato === "da_abbinare").length,
     collegate: tutte.filter((x) => x.stato === "collegata").length,
+    ignorate: ignorate.length,
     motivi: [...motivi.values()].sort((a, b) => b.n - a.n),
   };
   const q = (f.q ?? "").trim().toLowerCase();
-  const filtrate = tutte.filter((x) => {
+  const filtrate = (f.vista === "ignorate" ? ignorate : tutte).filter((x) => {
     if (f.vista === "da_verificare" && !(x.stato === "da_verificare" || x.stato === "errore")) return false;
     if (f.vista === "da_abbinare" && x.stato !== "da_abbinare") return false;
     if (f.vista === "collegate" && x.stato !== "collegata") return false;
@@ -454,6 +461,14 @@ export async function abbinaMail(id: bigint, b: { ordine_id?: unknown; mandante_
   }
   await elaboraSubito(id, amb);
   return dettaglioMail(id, amb);
+}
+
+/** "Ignora" (o "Ripristina"): la mail esce dalle code senza abbinarla a niente. Nulla si cancella. */
+export async function ignoraMail(id: bigint, ignora: boolean) {
+  const r = ignora
+    ? await sql`update agente.messaggi set correzioni = coalesce(correzioni, '{}'::jsonb) || '{"ignorata": true}'::jsonb where id = ${id} and stato <> 'duplicato'`
+    : await sql`update agente.messaggi set correzioni = coalesce(correzioni, '{}'::jsonb) - 'ignorata' where id = ${id}`;
+  if (!r.count) throw new ErroreMail(404, "Mail non trovata");
 }
 
 /** Differenze o avvisi visti: la mail esce da "Da verificare" (l'archivio da abbinare no). */

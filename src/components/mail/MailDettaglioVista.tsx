@@ -1,12 +1,13 @@
 import { useState } from "react";
 import { Link } from "react-router-dom";
-import { AlertTriangle, ArrowLeft, ArrowUpRight, Link2, Paperclip, RefreshCw } from "lucide-react";
+import { AlertTriangle, ArrowLeft, ArrowUpRight, EyeOff, Link2, Paperclip, RefreshCw } from "lucide-react";
+import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { Skeleton } from "@/components/ui/skeleton";
 import { StatusBadge } from "@/components/ui/status-badge";
 import { CorreggiDialog } from "@/components/agente-email/CorreggiDialog";
-import { useCorreggiMail, useDettaglioMail, useRiprovaMail, useVistoMail } from "@/hooks/useMail";
+import { useCorreggiMail, useDettaglioMail, useIgnoraMail, useRiprovaMail, useVistoMail } from "@/hooks/useMail";
 import { quando, type VoceCoda } from "@/lib/agenteEmail";
 import { ETICHETTA_CATEGORIA, STATO_MAIL, type MailDettaglio, type PropostaAi } from "@/lib/mail";
 import { AbbinaOrdineDialog } from "./AbbinaOrdineDialog";
@@ -75,6 +76,7 @@ export function MailDettaglioVista({ id, onIndietro }: { id: string; onIndietro:
   const riprova = useRiprovaMail();
   const visto = useVistoMail();
   const correggiMail = useCorreggiMail();
+  const ignoraMail = useIgnoraMail();
   const [abbina, setAbbina] = useState(false);
   const [correggi, setCorreggi] = useState(false);
   const [allegato, setAllegato] = useState<number | null>(null);
@@ -109,7 +111,12 @@ export function MailDettaglioVista({ id, onIndietro }: { id: string; onIndietro:
 
   const m = q.data;
   const s = STATO_MAIL[m.stato];
-  const occupato = riprova.isPending || visto.isPending || correggiMail.isPending;
+  const occupato = riprova.isPending || visto.isPending || correggiMail.isPending || ignoraMail.isPending;
+  const ignorata = m.stato === "ignorata";
+  const ignora = (si: boolean) =>
+    ignoraMail.mutate({ id: m.id, ignora: si }, {
+      onSuccess: () => (si ? toast.success("Mail ignorata", { action: { label: "Annulla", onClick: () => ignora(false) } }) : toast.success("Mail ripristinata")),
+    });
   const ai = m.analisi?.ai ?? null;
   const propostaMandante = !m.mandante && m.correzioni.mandante_id === undefined ? (ai?.mandante ?? null) : null;
   const propostaCliente = !m.cliente && m.correzioni.cliente_id === undefined ? (ai?.cliente ?? null) : null;
@@ -155,6 +162,13 @@ export function MailDettaglioVista({ id, onIndietro }: { id: string; onIndietro:
         <p className="break-words text-xs text-muted-foreground tabular-nums">{quando(m.ricevuta)} · {m.casella}</p>
       </div>
 
+      {ignorata && (
+        <section className="flex flex-col items-start gap-3 rounded-xl border bg-card p-4 sm:flex-row sm:items-center sm:justify-between sm:p-6" aria-label="Mail ignorata">
+          <p className="text-sm text-muted-foreground">Ignorata: non compare nelle code e non va abbinata a niente.</p>
+          <Button variant="outline" className="h-11 shrink-0" disabled={occupato} onClick={() => ignora(false)}>Ripristina</Button>
+        </section>
+      )}
+
       {m.azione && (
         <section className="space-y-3 rounded-xl border bg-card p-4 sm:p-6" aria-label="Cosa serve">
           <div className="flex items-start gap-2">
@@ -196,9 +210,16 @@ export function MailDettaglioVista({ id, onIndietro }: { id: string; onIndietro:
             {dubbi.map((d) => <li key={d} className="break-words text-xs text-warning">{d}</li>)}
           </ul>
         )}
-        {m.stato !== "errore" && (
-          <Button variant="ghost" size="sm" className="h-11 px-2" onClick={() => setCorreggi(true)}>Correggi mandante o cliente</Button>
-        )}
+        <div className="flex flex-wrap gap-2">
+          {m.stato !== "errore" && (
+            <Button variant="ghost" size="sm" className="h-11 px-2" onClick={() => setCorreggi(true)}>Correggi mandante o cliente</Button>
+          )}
+          {!ignorata && (
+            <Button variant="ghost" size="sm" className="h-11 gap-2 px-2 text-muted-foreground" disabled={occupato} onClick={() => ignora(true)}>
+              <EyeOff className="h-4 w-4" />Ignora: non riguarda il lavoro
+            </Button>
+          )}
+        </div>
       </section>
 
       {(m.collegamenti.length > 0 || eConferma) && (
