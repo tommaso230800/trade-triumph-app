@@ -290,15 +290,19 @@ const Clienti = () => {
       email: formData.email || null,
       telefono: formData.telefono || null,
       partita_iva: formData.partita_iva || null,
-      fatturato_2025: null,
-      obiezione_principale: null,
     };
 
     if (editingCliente) {
-      await updateCliente.mutateAsync({ id: editingCliente.id, ...submitData });
+      // In modifica si scrivono solo i campi del modulo: fatturato 2025 e
+      // obiezione principale (non presenti qui) restano quelli salvati.
+      try {
+        await updateCliente.mutateAsync({ id: editingCliente.id, ...submitData });
+      } catch {
+        return; // il modulo resta aperto con i dati inseriti
+      }
     } else {
       try {
-        const cliente = await createCliente.mutateAsync(submitData);
+        const cliente = await createCliente.mutateAsync({ ...submitData, fatturato_2025: null, obiezione_principale: null });
         if (!cliente?.id) {
           toast.error("Salvataggio da verificare. Controlla l’elenco clienti prima di riprovare.");
           return;
@@ -591,11 +595,12 @@ const Clienti = () => {
                   {doppioniVisti && <p className="text-xs text-muted-foreground">Se è davvero un cliente diverso, tocca di nuovo «Crea comunque».</p>}
                 </div>
               )}
-              <DialogFooter>
-                <Button variant="outline" onClick={handleCloseDialog}>
+              {/* Sempre in vista in fondo, sopra la barra di casa dell'iPhone. */}
+              <DialogFooter className="sticky bottom-0 -mx-6 -mb-6 flex-row gap-2 space-x-0 border-t bg-card px-6 py-3 pb-[max(0.75rem,env(safe-area-inset-bottom))]">
+                <Button variant="outline" className="h-11 flex-1 sm:flex-none" onClick={handleCloseDialog}>
                   Annulla
                 </Button>
-                <Button onClick={handleSubmit} disabled={(createCliente.isPending || updateCliente.isPending) || !formData.nome}>
+                <Button className="h-11 flex-1 sm:flex-none" onClick={handleSubmit} disabled={(createCliente.isPending || updateCliente.isPending) || !formData.nome}>
                   {(createCliente.isPending || updateCliente.isPending) && <Loader2 className="mr-2 h-4 w-4 animate-spin" />}
                   {editingCliente ? "Salva" : doppioni.length > 0 && doppioniVisti ? "Crea comunque" : "Crea"}
                 </Button>
