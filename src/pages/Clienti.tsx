@@ -1,3 +1,4 @@
+import { ConfermaCreazione } from "@/components/ui/ConfermaCreazione";
 import { useEffect, useMemo, useState } from "react";
 import { Link, useNavigate, useSearchParams } from "react-router-dom";
 import { MainLayout } from "@/components/layout/MainLayout";
@@ -167,6 +168,7 @@ const Clienti = () => {
   const situazione = useSituazioneClienti();
   const filtersActive = searchTerm.trim() !== "" || statusFilter !== "tutti";
   const createCliente = useCreateCliente();
+  const [creato, setCreato] = useState<{ id: string; nome: string } | null>(null);
   const [doppioniVisti, setDoppioniVisti] = useState(false);
   const doppioni = useMemo(
     () => (isDialogOpen && !editingCliente ? possibiliDoppioni(formData, tuttiClienti ?? []) : []),
@@ -293,7 +295,17 @@ const Clienti = () => {
     if (editingCliente) {
       await updateCliente.mutateAsync({ id: editingCliente.id, ...submitData });
     } else {
-      await createCliente.mutateAsync(submitData);
+      try {
+        const cliente = await createCliente.mutateAsync(submitData);
+        if (!cliente?.id) {
+          toast.error("Salvataggio da verificare. Controlla l’elenco clienti prima di riprovare.");
+          return;
+        }
+        setCreato({ id: cliente.id, nome: cliente.nome?.trim() || "N/D" });
+      } catch {
+        // Il gestore degli errori mostra già il motivo. Mantieni aperto il modulo con i dati inseriti.
+        return;
+      }
     }
     
     setIsDialogOpen(false);
@@ -319,6 +331,17 @@ const Clienti = () => {
 
   return (
     <MainLayout>
+      {creato && (
+        <ConfermaCreazione
+          titolo="Cliente creato"
+          descrizione={creato.nome}
+          chiudi={() => setCreato(null)}
+          azioni={<button type="button" onClick={() => {
+            setCreato(null);
+            navigate(`/clienti/${encodeURIComponent(creato.id)}`);
+          }}>Vedi cliente</button>}
+        />
+      )}
       <div className="space-y-6">
         {/* Header */}
         <div className="flex flex-col justify-between gap-4 sm:flex-row sm:items-center">

@@ -20,6 +20,7 @@ import {
 } from "@/hooks/useReorderIntelligence";
 import { PortfolioChart } from "./PortfolioChart";
 import { PairDetailDialog } from "./PairDetailDialog";
+import { useConfermaOrdine } from "@/components/ordini/ConfermaOrdine";
 import { NuovoOrdineDialog, type OrdinePrefill } from "@/components/ordini/NuovoOrdineDialog";
 import { usePersistentState, oneOf } from "@/hooks/usePersistentState";
 
@@ -56,6 +57,7 @@ export function IntelligenceDashboard() {
   const sharedTolerance = useReorderTolerance();
   useEffect(() => { if (sharedTolerance.data) setTolleranzaState(sharedTolerance.data); }, [sharedTolerance.data]);
   const [dettaglio, setDettaglio] = useState<EnrichedPair | null>(null);
+  const { confermaOrdine, mostraConferma } = useConfermaOrdine();
   const [ordinaPrefill, setOrdinaPrefill] = useState<OrdinePrefill | null>(null);
   const queryClient = useQueryClient();
 
@@ -280,15 +282,16 @@ export function IntelligenceDashboard() {
         onOrdina={(p) => { setDettaglio(null); setOrdinaPrefill({ cliente_id: p.cliente_id, azienda_id: p.azienda_id, righe: [] }); }}
         prodottiNomi={new Map(Object.entries(data?.prodottiNomi || {}))}
       />
+      {confermaOrdine}
       <NuovoOrdineDialog
         open={!!ordinaPrefill}
         onOpenChange={(v) => { if (!v) setOrdinaPrefill(null); }}
         prefill={ordinaPrefill}
-        onOrderCreated={() => {
+        onOrderCreated={(ordine) => {
           setOrdinaPrefill(null);
           queryClient.invalidateQueries({ queryKey: ["reorder_intelligence_v1"] });
           queryClient.invalidateQueries({ queryKey: ["reorder_forecast_v1"] });
-          toast.success("Ordine creato: statistiche e grafici aggiornati.");
+          mostraConferma(ordine);
         }}
       />
     </div>

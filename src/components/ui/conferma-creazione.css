@@ -1,0 +1,86 @@
+.creazione-sfondo, .creazione {
+  position: fixed;
+  inset: 0;
+  z-index: 80;
+  background: #15171b;
+}
+.creazione {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  height: 100vh;
+  height: 100dvh;
+  padding: env(safe-area-inset-top) max(16px, env(safe-area-inset-right)) max(20px, env(safe-area-inset-bottom)) max(16px, env(safe-area-inset-left));
+  text-align: center;
+  color: #fff;
+  background: radial-gradient(ellipse at 50% 27%, #263c35, #1a2021 40%, #15171b 74%);
+  font-family: Archivo, -apple-system, system-ui, sans-serif;
+  color-scheme: dark;
+}
+.creazione-corpo {
+  flex: 1;
+  width: min(100%, 48rem);
+  min-height: 0;
+  overflow: auto;
+  overscroll-behavior: contain;
+  align-content: center;
+  overflow-wrap: anywhere;
+  padding-block: 4px 12px;
+}
+.creazione-sigillo {
+  position: relative;
+  display: grid;
+  place-items: center;
+  color: #20d68e;
+  width: min(100%, 42dvh, 26rem);
+  aspect-ratio: 1;
+  margin-inline: auto;
+  pointer-events: none;
+}
+.creazione-sigillo canvas { width: 100%; height: 100%; display: block; }
+.creazione .creazione-corpo h2 {
+  font: 800 clamp(1.875rem, 10.1vw, 3.5rem)/1.08 Archivo, system-ui, sans-serif;
+  color: white;
+  font-stretch: 108%;
+  letter-spacing: -.035em;
+  outline: none;
+  text-wrap: balance;
+}
+.creazione-corpo p { margin-top: 12px; color: #cdd1d5; font-size: 1rem; line-height: 1.45; }
+.creazione-corpo .creazione-totale {
+  color: white;
+  font-size: clamp(1.6rem, 7vw, 2.25rem);
+  font-weight: 800;
+  font-variant-numeric: tabular-nums;
+}
+.creazione-azioni {
+  display: grid;
+  gap: 10px;
+  width: min(100%, 28rem);
+  padding-top: 8px;
+  flex: none;
+}
+.creazione-azioni button {
+  min-height: 52px;
+  padding: 10px 16px;
+  border-radius: 16px;
+  background: #323439;
+  font-weight: 700;
+  font-size: 1rem;
+  color: white;
+}
+.creazione-azioni button:first-child { background: #098559; }
+.creazione-azioni button:focus-visible { outline: 3px solid white; outline-offset: 2px; }
+.creazione-azioni button:active { filter: brightness(.86); }
+@media (max-height: 560px) and (orientation: landscape) {
+  .creazione { flex-direction: row; gap: 20px; }
+  .creazione-azioni { width: 40%; }
+  .creazione .creazione-corpo h2 { font-size: 1.75rem; }
+  .creazione-sigillo { width: min(36dvh, 12rem); }
+}
+@media (max-height: 320px) {
+  .creazione { overflow-y: auto; }
+  .creazione-corpo { min-height: 160px; }
+  .creazione-azioni { gap: 6px; }
+  .creazione-azioni button { min-height: 44px; }
+}
