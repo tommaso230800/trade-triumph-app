@@ -178,10 +178,11 @@ export function OrdiniList({
               </span>
             </div>
             <div className="grid grid-cols-1 gap-2 md:grid-cols-2 md:gap-3">
-              {group.rows.map(({ ordine, muted, actions, primaryAction, giorniInStandBy }) => (
+              {group.rows.map(({ ordine, esitoEmail, muted, actions, primaryAction, giorniInStandBy }) => (
                 <OrdineCard
                   key={ordine.id}
                   ordine={ordine}
+                  esitoEmail={esitoEmail}
                   muted={muted}
                   actions={actions}
                   primaryAction={primaryAction}

@@ -13,6 +13,7 @@ import { config, type ConfigCasella } from "./config.ts";
 import { interprete } from "./ai.ts";
 import { Crm } from "./crm.ts";
 import { impostazioni, salvaFile, sql, leggiFile, type Impostazioni } from "./db.ts";
+import { rifiutiOrdine } from "./analisi/rifiuto.ts";
 import { leggiMessaggio } from "./analisi/mime.ts";
 import { datiRicerca } from "./assistente-regole.ts";
 import { idDa, ordineDaVerificare, pianifica, type Analisi, type Correzioni, type CrmLettura, type Filo } from "./analisi/piano.ts";
@@ -161,8 +162,17 @@ export function lettura(amb: Ambiente): CrmLettura {
   return { ordini: (f) => amb.crm.ordini(f), scadenze: (n) => amb.crm.scadenze(n), fili: filiLocali };
 }
 
-export async function analizzaGrezzo(raw: Buffer, ricevuta: Date, amb: Ambiente, lotto: string | null, correzioni: Correzioni = {}): Promise<{ msg: Messaggio; analisi: Analisi }> {
+export async function analizzaGrezzo(raw: Buffer, ricevuta: Date, amb: Ambiente, lotto: string | null, correzioni: Correzioni = {}): Promise<{ msg: Messaggio; analisi: Analisi; rifiuti: ReturnType<typeof rifiutiOrdine> }> {
   const msg = await leggiMessaggio(raw, ricevuta);
+  // Non classificare la proforma allegata a un rifiuto come un nuovo ordine.
+  const rifiuti = rifiutiOrdine(msg.da.email, raw);
+  if (rifiuti.length) {
+    return { msg, rifiuti, analisi: {
+      categoria: "informativa", motivi: ["Mancata consegna di un’email ordine"],
+      mittente: msg.da.email, mittenteEffettivo: null, inoltratoDa: null,
+      mandante: null, grossista: null, scadenza: null, segnali: [], documenti: [], azioni: [],
+    } };
+  }
   const analisi = await pianifica(msg, amb.ctx, lettura(amb), {
     caselle: config.caselle.map((c) => c.indirizzo),
     preferenze: { ora: amb.imp.ora_richiamo, anticipoGiorni: amb.imp.anticipo_giorni },
@@ -170,7 +180,7 @@ export async function analizzaGrezzo(raw: Buffer, ricevuta: Date, amb: Ambiente,
     correzioni,
     ai: interprete(),
   });
-  return { msg, analisi };
+  return { msg, analisi, rifiuti };
 }
 
 /** Analisi da conservare: niente payload CRM (stanno nelle azioni). */
@@ -182,8 +192,13 @@ export async function elaboraUno(m: RigaMessaggio, amb: Ambiente): Promise<void>
   try {
     const file = m.raw_sha ? await leggiFile(m.raw_sha) : null;
     if (!file) throw new Error("Messaggio originale non più disponibile");
-    const { msg, analisi } = await analizzaGrezzo(file.contenuto, m.ricevuta, amb, m.lotto, m.correzioni);
+    const { msg, analisi, rifiuti } = await analizzaGrezzo(file.contenuto, m.ricevuta, amb, m.lotto, m.correzioni);
     const simula = amb.imp.modalita_prova && !m.lotto;
+    if (!simula && !m.lotto && !config.demo && config.caselle.some(c => c.indirizzo === m.casella)) {
+      for (const r of rifiuti) {
+        await amb.crm.registraRifiuto(m.casella, r.messageId, r.destinatario);
+      }
+    }
     await sostituzioni(m, msg, analisi, amb);
     const chiavi = analisi.azioni.map((a) => a.chiave);
     await sql.begin(async (tx) => {

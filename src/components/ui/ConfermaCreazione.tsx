@@ -59,35 +59,40 @@ function Sigillo() {
 
 type Props = {
   titolo: string;
-  descrizione: string;
+  descrizione: ReactNode;
+  icona?: ReactNode;
+  extra?: ReactNode;
+  tono?: "invio" | "errore" | "incerto";
+  bloccaChiusura?: boolean;
   codice?: string;
   totale?: string;
   azioni: ReactNode;
   chiudi: () => void;
 };
 
-export function ConfermaCreazione({ titolo, descrizione, codice, totale, azioni, chiudi }: Props) {
+export function ConfermaCreazione({ titolo, descrizione, codice, totale, azioni, chiudi, tono, icona, extra, bloccaChiusura }: Props) {
   const heading = useRef<HTMLHeadingElement>(null);
   return (
-    <Dialog.Root open onOpenChange={open => { if (!open) chiudi(); }}>
+    <Dialog.Root open onOpenChange={open => { if (!open && !bloccaChiusura) chiudi(); }}>
       <Dialog.Portal>
         <Dialog.Overlay className="creazione-sfondo" />
-        <Dialog.Content className="creazione" onOpenAutoFocus={event => {
+        <Dialog.Content className="creazione" data-tono={tono} onOpenAutoFocus={event => {
           event.preventDefault();
           heading.current?.focus({ preventScroll: true });
         }}>
           <div className="creazione-corpo">
-            <Sigillo />
+            {icona ? <div className="creazione-icona" aria-hidden>{icona}</div> : <Sigillo />}
             <Dialog.Title ref={heading} tabIndex={-1}>{titolo}</Dialog.Title>
             <Dialog.Description>
               {descrizione}
               {codice && <span className="block">{codice}</span>}
             </Dialog.Description>
+            {extra}
             {totale && <p className="creazione-totale">{totale}</p>}
           </div>
           <div className="creazione-azioni">
             {azioni}
-            <Dialog.Close>Chiudi</Dialog.Close>
+            {!bloccaChiusura && <Dialog.Close>Chiudi</Dialog.Close>}
           </div>
         </Dialog.Content>
       </Dialog.Portal>

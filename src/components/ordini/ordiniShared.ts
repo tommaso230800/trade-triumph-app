@@ -5,6 +5,7 @@ import type { OrdineCardAction } from "./OrdineCard";
 
 export interface OrdiniTableRow {
   ordine: Ordine;
+  esitoEmail?: import("@/lib/statiEmail").RiepilogoEmail;
   muted?: boolean;
   actions: OrdineCardAction[];
   primaryAction?: {

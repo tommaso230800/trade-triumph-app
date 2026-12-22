@@ -1,3 +1,4 @@
+import { StatoEmailOrdine } from "./StatoEmailOrdine";
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
 import {
@@ -96,7 +97,7 @@ export function OrdiniTable({ rows, groups, onToggleDay, selectionMode, selected
               </td>
             </tr>
           )}
-          {section.rows.map(({ ordine, muted, actions, primaryAction }) => {
+          {section.rows.map(({ ordine, esitoEmail, muted, actions, primaryAction }) => {
             const data = parseLocalDate(ordine.data_ordine) ?? new Date(ordine.created_at);
             const selected = selectedIds?.has(ordine.id);
             return (
@@ -124,6 +125,7 @@ export function OrdiniTable({ rows, groups, onToggleDay, selectionMode, selected
                     {ordine.clienti?.nome || "—"}
                   </p>
                   {ordine.clienti?.azienda && ordine.clienti.azienda !== ordine.clienti.nome && <p className="truncate text-xs text-scatto-muted">{ordine.clienti.azienda}</p>}
+                  <StatoEmailOrdine esito={esitoEmail} />
                   {origini?.has(ordine.id) && <p className="truncate text-xs text-scatto-muted">Da email</p>}
                 </td>
                 <td className="px-4 py-3">

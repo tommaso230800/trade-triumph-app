@@ -1,3 +1,4 @@
+import { leggiAvanzamento, type FaseInvio, type RispostaInvio } from './invioOrdine';
 import { FunctionsHttpError } from '@supabase/supabase-js';
 import { supabase } from '@/integrations/supabase/client';
 import type { ProformaData } from '@/components/ordini/ProformaDialog';
@@ -12,6 +13,16 @@ export async function invokeOrderEmail(body: unknown) {
   }
   return data;
 }
+
+export async function inviaOrdine(body: Record<string, unknown>, avanza: (fase: FaseInvio) => void): Promise<RispostaInvio> {
+  const { data, error } = await supabase.functions.invoke('send-order-email', {
+    body: { ...body, action: 'send', progress: true }, signal: AbortSignal.timeout(90_000),
+  });
+  if (error instanceof FunctionsHttpError) return await error.context.json();
+  if (error) throw error;
+  return data instanceof Response ? leggiAvanzamento(data, avanza) : data;
+}
+
 export type OrderMailbox = { kind: 'agenzia' | 'personale'; email: string; available: boolean };
 export async function loadOrderEmailSnapshot(orderId: string): Promise<{ data: ProformaData; version: string; senderEmail: string; requiredSender: string; senderAuthorised: boolean; mailboxes: OrderMailbox[] }> {
   const result = await invokeOrderEmail({ action: 'snapshot', orderId });

@@ -56,6 +56,9 @@ import { useAziende } from "@/hooks/useAziende";
 import { useProdotti } from "@/hooks/useProdotti";
 import { useBrands } from "@/hooks/useBrands";
 import { supabase } from "@/integrations/supabase/client";
+import { FiltroInvii } from "@/components/ordini/StatoEmailOrdine";
+import { useStatiEmail } from "@/hooks/useOrderEmail";
+import { statoEmail, mancataConsegna, type FiltroEmail } from "@/lib/statiEmail";
 import { OrdiniStatsRow } from "@/components/ordini/OrdiniStatsRow";
 import { OrdiniFilters } from "@/components/ordini/OrdiniFilters";
 import { OrdiniList } from "@/components/ordini/OrdiniList";
@@ -260,7 +263,8 @@ const Ordini = () => {
   // Elenco e riepiloghi derivano sempre da questo stesso insieme filtrato.
   // Il periodo si applica su data_ordine (fallback created_at) confrontando
   // direttamente anno/mese della stringa ISO: nessuno slittamento di fuso.
-  const ordiniFiltrati = useMemo(() => {
+  const [filtroEmail, setFiltroEmail] = useState<FiltroEmail>("tutte");
+  const ordiniPeriodo = useMemo(() => {
     const prefix =
       periodo.kind === "year"
         ? `${periodo.year}-`
@@ -274,6 +278,25 @@ const Ordini = () => {
         (searchParams.get('storico')==='1' || (o.data_ordine || o.created_at || "").startsWith(prefix))
     );
   }, [ordini, clienteFilter, aziendaFilter, statusFilter, periodo, searchParams]);
+
+  const idsEmail = useMemo(() => {
+    const ids = new Set(ordiniPeriodo.map(o => o.id));
+    const dettaglio = searchParams.get("ordine");
+    if (dettaglio) ids.add(dettaglio);
+    return [...ids];
+  }, [ordiniPeriodo, searchParams]);
+  const stati = useStatiEmail(idsEmail);
+  const esiti = stati.isError ? undefined : stati.data;
+  const mancate = ordiniPeriodo.filter(o => mancataConsegna(esiti?.[o.id])).length;
+  const ordiniFiltrati = useMemo(() => {
+    if (filtroEmail === "tutte" || !esiti) return ordiniPeriodo;
+    return ordiniPeriodo.filter(o => {
+      const esito = esiti[o.id];
+      if (filtroEmail === "respinta") return mancataConsegna(esito);
+      if (filtroEmail === "incerta" && esito?.status === "sending" && !mancataConsegna(esito)) return true;
+      return statoEmail(esito) === filtroEmail;
+    });
+  }, [ordiniPeriodo, filtroEmail, esiti]);
 
   // Sezioni per stato
   const ordiniAttivi = useMemo(
@@ -385,11 +408,13 @@ const Ordini = () => {
 
   const attiviRows: OrdiniTableRow[] = ordiniAttivi.map((ordine) => ({
     ordine,
+    esitoEmail: esiti?.[ordine.id],
     actions: buildAttiviActions(ordine),
   }));
 
   const standByRows: OrdiniTableRow[] = ordiniStandBy.map((ordine) => ({
     ordine,
+    esitoEmail: esiti?.[ordine.id],
     actions: buildStandByActions(ordine),
     giorniInStandBy: ordine.stand_by_data_inizio
       ? Math.floor((Date.now() - new Date(ordine.stand_by_data_inizio).getTime()) / 86400000)
@@ -404,17 +429,20 @@ const Ordini = () => {
 
   const annullatiRows: OrdiniTableRow[] = ordiniAnnullati.map((ordine) => ({
     ordine,
+    esitoEmail: esiti?.[ordine.id],
     muted: true,
     actions: buildAnnullatiActions(ordine),
   }));
 
   const hasActiveFilters =
+    filtroEmail !== "tutte" ||
     searchTerm.trim().length > 0 ||
     statusFilter.length > 0 ||
     !isDefaultPeriodo(periodo) ||
     clienteFilter.length > 0 ||
     aziendaFilter.length > 0;
   const resetFilters = () => {
+    setFiltroEmail("tutte");
     const next = new URLSearchParams(searchParams);
     next.delete('storico'); next.delete('ordine'); next.delete('cliente'); next.delete('azienda');
     setSearchParams(next, { replace: true });
@@ -575,6 +603,8 @@ const Ordini = () => {
             </div>
           </div>
 
+          <FiltroInvii valore={filtroEmail} cambia={setFiltroEmail} mancate={mancate}
+            caricamento={stati.isLoading} errore={stati.isError} riprova={() => void stati.refetch()} />
           <OrdiniStatsRow stats={stats} isLoading={isLoading} periodo={searchParams.get("storico") === "1" ? "Storico completo" : periodoLabel(periodo)} />
 
           <OrdiniFilters
@@ -695,6 +725,7 @@ const Ordini = () => {
 
         <OrdineDettaglioNotifica
           ordineId={searchParams.get("ordine")}
+          esitoEmail={esiti?.[searchParams.get("ordine") ?? ""]}
           onClose={() => { const next = new URLSearchParams(searchParams); next.delete("ordine"); setSearchParams(next, { replace: true }); }}
           onShowProforma={handleShowProforma}
           onEdit={openEditDialog}

@@ -1,3 +1,5 @@
+import { memorizzaTentativo, tentativiSospesi } from "@/lib/tentativiEmail";
+import type { RiepilogoEmail } from "@/lib/statiEmail";
 import { useQuery } from '@tanstack/react-query';
 import { supabase } from '@/integrations/supabase/client';
 import { useAuth } from '@/hooks/useAuth';
@@ -26,6 +28,31 @@ export function useOrderEmailHistory(orderId?: string) {
   return useQuery({ queryKey: ['order-email-history', user?.id, orderId], enabled: !!orderId && !!user, queryFn: async () => {
     const { data, error } = await supabase.from('order_email_sends').select('*').eq('ordine_id', orderId ?? '').order('created_at', { ascending: false });
     if (error) throw error;
+    const sospeso = orderId && tentativiSospesi(user?.id)[orderId];
+    if (orderId && sospeso && data.some(row => row.id === sospeso)) memorizzaTentativo(user?.id, orderId, sospeso, true);
     return data;
-  }, refetchInterval: query => query.state.data?.some(row => row.status === 'sending') ? 4000 : false });
+  }, refetchInterval: query => query.state.data?.some(row => row.status === 'sending' && !row.error_message && Date.now() - Date.parse(row.created_at) < 120_000) ? 4000 : false });
+}
+/** RLS del chiamante. Il risultato aggregato non viene troncato a 1000 ordini. */
+export function useStatiEmail(ids: string[]) {
+  const { user } = useAuth();
+  return useQuery({
+    queryKey: ['stati-email-ordini', user?.id, ids],
+    enabled: !!user && ids.length > 0,
+    refetchOnWindowFocus: 'always',
+    refetchInterval: 60_000,
+    retry: 1,
+    queryFn: async () => {
+      const { data, error } = await supabase.rpc('stati_email_ordini', { p_ordini: ids });
+      if (error || !data || typeof data !== 'object' || Array.isArray(data)) throw error ?? new Error('Stati non disponibili');
+      const esiti = data as Record<string, RiepilogoEmail>;
+      for (const [ordine, id] of Object.entries(tentativiSospesi(user?.id))) {
+        const esito = esiti[ordine];
+        if (!esito) continue;
+        if (esito.id === id) memorizzaTentativo(user?.id, ordine, id, true);
+        else esiti[ordine] = { ...esito, status: 'sending' };
+      }
+      return esiti;
+    },
+  });
 }

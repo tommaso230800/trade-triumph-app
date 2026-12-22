@@ -1,5 +1,8 @@
 import { useQuery } from "@tanstack/react-query";
-import { CheckCircle2, AlertTriangle, Loader2, FileText, Pencil, Mail, FileCheck2, ArrowUpRight } from "lucide-react";
+import { useOrderEmailHistory } from "@/hooks/useOrderEmail";
+import { BadgeEmail, StatoEmailOrdine } from "./StatoEmailOrdine";
+import { statoEmail, statoTentativo, type RiepilogoEmail } from "@/lib/statiEmail";
+import { FileText, Pencil, Mail, FileCheck2, ArrowUpRight } from "lucide-react";
 import { Link } from "react-router-dom";
 import { supabase } from "@/integrations/supabase/client";
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@/components/ui/dialog";
@@ -15,24 +18,22 @@ import { DocumentiOrdine } from "@/components/ordini/DocumentiOrdine";
 const euro = (n: number | null | undefined) => formatEuro(Number(n ?? 0));
 const dt = (iso: string | null) => iso ? new Date(iso).toLocaleString("it-IT", { day: "2-digit", month: "2-digit", year: "numeric", hour: "2-digit", minute: "2-digit", timeZone: "Europe/Rome" }) : "—";
 const d = (iso: string | null) => iso ? iso.slice(0, 10).split("-").reverse().join("/") : "—";
-const STATUS: Record<string, string> = { in_attesa: "In attesa", spedito: "Spedito", completato: "Confermato", annullato: "Annullato", stand_by: "Stand-by" };
+const STATUS: Record<string, string> = { in_attesa: "In attesa", spedito: "Spedito", completato: "Completato", annullato: "Annullato", stand_by: "Stand-by" };
 
 /** Order summary opened from a notification: read through the user's own permissions. */
-export function OrdineDettaglioNotifica({ ordineId, onClose, onShowProforma, onEdit }: {
-  ordineId: string | null; onClose: () => void; onShowProforma: (o: Ordine) => void; onEdit: (o: Ordine) => void;
+export function OrdineDettaglioNotifica({ ordineId, esitoEmail, onClose, onShowProforma, onEdit }: {
+  esitoEmail?: RiepilogoEmail; ordineId: string | null; onClose: () => void; onShowProforma: (o: Ordine) => void; onEdit: (o: Ordine) => void;
 }) {
   const q = useQuery({
     queryKey: ["ordine_dettaglio_notifica", ordineId],
     enabled: !!ordineId,
     queryFn: async () => {
-      const [ordine, invii] = await Promise.all([
-        supabase.from("ordini").select("*, clienti(nome), aziende(nome)").eq("id", ordineId!).is("deleted_at", null).maybeSingle(),
-        supabase.from("order_email_sends").select("id,status,created_at,sent_at,to_addresses,error_message,provider_message_id").eq("ordine_id", ordineId!).order("created_at", { ascending: false }),
-      ]);
+      const ordine = await supabase.from("ordini").select("*, clienti(nome), aziende(nome)").eq("id", ordineId!).is("deleted_at", null).maybeSingle();
       if (ordine.error) throw ordine.error;
-      return { ordine: ordine.data, invii: invii.data ?? [] };
+      return { ordine: ordine.data };
     },
   });
+  const storico = useOrderEmailHistory(ordineId ?? undefined);
   const fonti = useFontiEmail("ordine_id", ordineId ? [ordineId] : []);
   const origine = fonti.data?.find((f) => f.tipo === "ordine") ?? fonti.data?.[0] ?? null;
   const { abilitato: mailAbilitata } = useAgenteEmailAbilitato();
@@ -89,26 +90,23 @@ export function OrdineDettaglioNotifica({ ordineId, onClose, onShowProforma, onE
             </section>
             <section className="space-y-2">
               <h3 className="flex items-center gap-2 text-sm font-semibold"><Mail className="h-4 w-4" />Invio all’azienda</h3>
-              {q.data!.invii.length === 0 ? (
-                <p className="text-sm text-muted-foreground">Non ancora inviato.</p>
-              ) : (
+              <StatoEmailOrdine esito={esitoEmail} />
+              {storico.isLoading ? <Skeleton className="h-14" /> : storico.isError ?
+                <Button className="min-h-11" variant="outline" onClick={() => storico.refetch()}>Storico non disponibile · Riprova</Button> :
                 <ul className="space-y-2">
-                  {q.data!.invii.map((s) => (
-                    <li key={s.id} className="space-y-1 rounded-lg border p-3 text-sm">
-                      {s.status === "sent" ? (
-                        <p className="flex items-center gap-2 font-medium text-success"><CheckCircle2 className="h-4 w-4" />Inviato il {dt(s.sent_at)}</p>
-                      ) : s.status === "sending" ? (
-                        <p className="flex items-center gap-2 font-medium text-warning"><Loader2 className="h-4 w-4" />Esito in verifica</p>
-                      ) : (
-                        <p className="flex items-center gap-2 font-medium text-destructive"><AlertTriangle className="h-4 w-4" />Invio non riuscito</p>
-                      )}
-                      <p className="break-words text-xs text-muted-foreground">A: {s.to_addresses.join(", ")}</p>
-                      {s.status === "sent" && <p className="text-xs text-muted-foreground">Accettato dal servizio email; la consegna al destinatario non è verificabile.</p>}
-                      {s.status === "error" && s.error_message && <p className="break-words text-xs text-muted-foreground">{s.error_message}</p>}
+                  {storico.data?.map(s => (
+                    <li key={s.id} className="space-y-1 rounded-xl border p-3 text-sm [overflow-wrap:anywhere]">
+                      {(storico.data.length > 1 || statoEmail(esitoEmail) !== statoTentativo(s)) &&
+                        <BadgeEmail stato={statoTentativo(s)} />}
+                      <p>{dt(s.sent_at ?? s.created_at)}</p>
+                      <p>A · {s.to_addresses.join(", ")}</p>
+                      {!!s.cc_addresses.length && <p>CC · {s.cc_addresses.join(", ")}</p>}
+                      {s.status === "sent" && <p className="text-xs text-muted-foreground">Accettata da Gmail</p>}
+                      {!!s.failed_recipients?.length && <p className="font-semibold text-destructive">Rifiuto per {s.failed_recipients.join(", ")}</p>}
+                      {s.error_message && <p>{s.error_message}</p>}
                     </li>
                   ))}
-                </ul>
-              )}
+                </ul>}
             </section>
             <div className="grid grid-cols-2 gap-2">
               <Button variant="outline" className="h-11" onClick={() => { onShowProforma(o); onClose(); }}><FileText className="mr-2 h-4 w-4" />Proforma</Button>
