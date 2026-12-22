@@ -8,7 +8,7 @@ import { it } from "date-fns/locale";
 import type { Ordine } from "@/hooks/useOrdini";
 import { OrdineCard } from "./OrdineCard";
 import { OrdiniTable } from "./OrdiniTable";
-import type { OrdiniTableRow } from "./ordiniShared";
+import { formatCurrency, type OrdiniTableRow } from "./ordiniShared";
 import { parseLocalDate } from "@/lib/periodRange";
 import { useFontiEmail, type FonteEmail } from "@/hooks/useAgenteEmail";
 
@@ -173,8 +173,12 @@ export function OrdiniList({
               <h3 className="min-w-0 flex-1 truncate text-xs font-semibold text-scatto-ink">
                 {groupLabel(group.date)}
               </h3>
-              <span className="flex-shrink-0 text-xs text-scatto-muted">
+              <span className="flex-shrink-0 text-xs tabular-nums text-scatto-muted">
                 {group.rows.length} {group.rows.length === 1 ? "ordine" : "ordini"}
+                {/* Totale del giorno: solo ordini che contano (no annullati/stand-by, mostrati attenuati). */}
+                {group.rows.some((r) => !r.muted) && (
+                  <> · <span className="font-semibold text-scatto-ink">{formatCurrency(group.rows.filter((r) => !r.muted).reduce((t, r) => t + Number(r.ordine.totale || 0), 0))}</span></>
+                )}
               </span>
             </div>
             <div className="grid grid-cols-1 gap-2 md:grid-cols-2 md:gap-3">

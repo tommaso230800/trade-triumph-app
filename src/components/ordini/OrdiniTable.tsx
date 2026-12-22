@@ -64,8 +64,8 @@ export function OrdiniTable({ rows, groups, onToggleDay, selectionMode, selected
             {selectionMode && <th className="w-[5%] px-4 py-3" />}
             {showDate && <th className="w-[11%] px-4 py-3">Data</th>}
             <th className={`${showDate ? "w-[23%]" : "w-[34%]"} px-4 py-3`}>Cliente</th>
-            <th className="w-[20%] px-4 py-3">Fornitore</th>
-            <th className="w-[12%] px-4 py-3">Riferimento</th>
+            <th className="w-[17%] px-4 py-3">Fornitore</th>
+            <th className="w-[15%] px-4 py-3">Riferimento</th>
             <th className="w-[14%] px-4 py-3 text-right">Totale</th>
             <th className="w-[11%] px-4 py-3">Stato</th>
             <th className="w-[9%] px-2 py-3 text-right"><span className="sr-only">Azioni</span></th>
@@ -136,7 +136,7 @@ export function OrdiniTable({ rows, groups, onToggleDay, selectionMode, selected
                     <span className="truncate text-scatto-ink" title={ordine.aziende?.nome || ""}>{ordine.aziende?.nome || "—"}</span>
                   </div>
                 </td>
-                <td className="truncate px-4 py-3 font-mono text-xs text-scatto-muted">{ordine.codice}</td>
+                <td title={ordine.codice ?? ""} className="truncate px-4 py-3 font-mono text-xs text-scatto-muted">{ordine.codice}</td>
                 <td className={`whitespace-nowrap px-4 py-3 text-right font-semibold tabular-nums text-scatto-ink ${muted ? "line-through" : ""}`}>
                   {formatCurrency(Number(ordine.totale))}
                 </td>
