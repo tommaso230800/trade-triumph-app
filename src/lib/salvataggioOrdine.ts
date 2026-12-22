@@ -34,3 +34,27 @@ export function messaggioErroreSalvataggio(err: unknown): string {
   if (/JWT|session|401|token/i.test(msg)) return "Accesso scaduto: rientra e riprova. I dati inseriti restano qui.";
   return "Ordine non salvato. I dati inseriti restano qui: controlla e riprova.";
 }
+
+/** Quando la testata esiste già, un errore di lettura non equivale a zero righe. */
+export class RigheDaVerificare extends Error {
+  constructor() {
+    super("Ordine da verificare. Non è stato possibile confermare tutte le righe. Controlla l’ordine prima di riprovare.");
+  }
+}
+
+export function righeGiaPresenti(esito: { count: number | null; error: unknown }, attese: number) {
+  if (esito.error || esito.count == null || attese <= 0) throw new RigheDaVerificare();
+  if (esito.count === 0) return false;
+  if (esito.count !== attese) throw new RigheDaVerificare();
+  return true;
+}
+
+/** Controlla la risposta della INSERT già esistente, senza una seconda query. */
+export function verificaRigheCreate(
+  ordineId: string, attese: number,
+  righe: readonly { id: string; ordine_id: string }[] | null,
+) {
+  if (!ordineId || !righe || attese <= 0 || righe.length !== attese ||
+      righe.some(r => !r.id || r.ordine_id !== ordineId) ||
+      new Set(righe.map(r => r.id)).size !== attese) throw new RigheDaVerificare();
+}

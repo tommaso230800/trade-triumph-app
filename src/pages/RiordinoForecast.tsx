@@ -29,8 +29,8 @@ import {
   ShoppingCart,
 } from "lucide-react";
 import { Link } from "react-router-dom";
-import { toast } from "sonner";
 import { useQueryClient } from "@tanstack/react-query";
+import { useConfermaOrdine } from "@/components/ordini/ConfermaOrdine";
 import { NuovoOrdineDialog, type OrdinePrefill } from "@/components/ordini/NuovoOrdineDialog";
 import { formatEuroInt } from "@/lib/format";
 
@@ -51,6 +51,7 @@ export default function RiordinoForecast() {
   const [tab, setTab] = useState<"tutti" | "critica" | "alta" | "media">("critica");
   const [search, setSearch] = useState("");
   const [aziendaFilter, setAziendaFilter] = useState<string>("all");
+  const { confermaOrdine, mostraConferma } = useConfermaOrdine();
   const [ordinaPrefill, setOrdinaPrefill] = useState<OrdinePrefill | null>(null);
   const queryClient = useQueryClient();
 
@@ -396,16 +397,17 @@ export default function RiordinoForecast() {
           </Card>
           </div></details>
         </div>
+      {confermaOrdine}
       <NuovoOrdineDialog
         open={!!ordinaPrefill}
         onOpenChange={(v) => {
           if (!v) setOrdinaPrefill(null);
         }}
         prefill={ordinaPrefill}
-        onOrderCreated={() => {
+        onOrderCreated={(ordine) => {
           setOrdinaPrefill(null);
           queryClient.invalidateQueries({ queryKey: ["reorder_forecast_v1"] });
-          toast.success("Ordine creato: lo trovi nella pagina Ordini.");
+          mostraConferma(ordine);
         }}
       />
     </MainLayout>

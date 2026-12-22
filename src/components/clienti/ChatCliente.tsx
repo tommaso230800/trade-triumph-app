@@ -28,8 +28,8 @@ import { useClientNotes } from "@/hooks/useClientNotes";
 import { useClientVisitsByClient } from "@/hooks/useClientVisits";
 import { useDossierChat } from "@/hooks/useDossierChat";
 import { dossierCliente } from "@/lib/chatDossier";
+import { useConfermaOrdine } from "@/components/ordini/ConfermaOrdine";
 import { NuovoOrdineDialog, type OrdinePrefill } from "@/components/ordini/NuovoOrdineDialog";
-import { ProformaDialog, type ProformaData } from "@/components/ordini/ProformaDialog";
 import {
   descriviAzione,
   ETICHETTA_TIPO,
@@ -109,7 +109,7 @@ export function ChatCliente({ cliente, datiCommerciali, onApri, modo = "pagina" 
   const { scrivi, rispondi, annulla, conferma, ordineSalvato } = useChatAzioni(cliente);
   const { data: datiDossier, refetch: ricaricaDossier } = useDossierChat(cliente.id);
   const [ordineAperto, setOrdineAperto] = useState<{ messaggio: MessaggioChat; indice: number; prefill: OrdinePrefill } | null>(null);
-  const [proforma, setProforma] = useState<ProformaData | null>(null);
+  const { confermaOrdine, mostraConferma } = useConfermaOrdine();
   const elenco = useRef<HTMLDivElement>(null);
   const { data: promemoria = [] } = usePromemoria();
   const { data: eventi = [] } = useEventiCliente(cliente.id);
@@ -482,14 +482,14 @@ export function ChatCliente({ cliente, datiCommerciali, onApri, modo = "pagina" 
           onOrderCreated={(dati) => {
             const { messaggio, indice } = ordineAperto;
             setOrdineAperto(null);
-            setProforma(dati);
-            void ordineSalvato(messaggio, indice, dati.ordine_id).catch(() =>
+            mostraConferma(dati);
+            void ordineSalvato(messaggio, indice, dati.proforma.ordine_id).catch(() =>
               toast.error("Ordine salvato, ma la chat non si è aggiornata: lo trovi in Ordini"),
             );
           }}
         />
       )}
-      <ProformaDialog open={!!proforma} onOpenChange={(v) => !v && setProforma(null)} data={proforma} />
+      {confermaOrdine}
     </section>
   );
 }

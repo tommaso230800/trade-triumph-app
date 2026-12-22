@@ -228,7 +228,6 @@ export function useCreateOrdine() {
       queryClient.invalidateQueries({ queryKey: ["stats"] });
       // The database records the "new order" notification; deliver it now (scheduled run is the backup).
       kickPushDispatch();
-      toast.success("Ordine creato con successo!");
     },
     onError: (error) => {
       toast.error(messaggioErroreSalvataggio(error));

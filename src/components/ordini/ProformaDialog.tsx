@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogFooter } from "@/components/ui/dialog";
 import { Button } from "@/components/ui/button";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
@@ -70,6 +70,7 @@ type ProformaDialogProps = {
   open: boolean;
   onOpenChange: (open: boolean) => void;
   data: ProformaData | null;
+  preparaInvio?: boolean;
 };
 
 const formatCurrency = (value: number) =>
@@ -79,7 +80,7 @@ const prezzoAlPezzo = new Intl.NumberFormat("it-IT", {
   style: "currency", currency: "EUR", minimumFractionDigits: 2, maximumFractionDigits: 8,
 });
 
-export function ProformaDialog({ open, onOpenChange, data: originalData }: ProformaDialogProps) {
+export function ProformaDialog({ open, onOpenChange, data: originalData, preparaInvio = false }: ProformaDialogProps) {
   const [freshData, setFreshData] = useState<ProformaData | null>(null);
   const [prepared, setPrepared] = useState<PreparedOrderEmail | null>(null);
   const [preparing, setPreparing] = useState(false);
@@ -89,16 +90,14 @@ export function ProformaDialog({ open, onOpenChange, data: originalData }: Profo
   const contentRef = useRef<HTMLDivElement>(null);
   const [isExporting, setIsExporting] = useState(false);
 
-  if (!data) return null;
-
-  const dataOrdine = parseLocalDate(data.data_ordine) ?? new Date(data.created_at);
+  const avviato = useRef(false);
 
   const handlePrint = () => {
     window.print();
   };
 
 
-  const generatePDF = async () => {
+  const generatePDF = useCallback(async () => {
     if (!contentRef.current) return;
 
     setIsExporting(true);
@@ -112,14 +111,14 @@ export function ProformaDialog({ open, onOpenChange, data: originalData }: Profo
     } finally {
       setIsExporting(false);
     }
-  };
+  }, []);
 
   const handleExportPDF = async () => {
     try { const pdf = await generatePDF(); pdf?.save(`Proforma_${data.codice}.pdf`); }
     catch { toast.error("Impossibile generare il PDF. Riprova."); }
   };
-  const prepareEmail = async () => {
-    if (!data.ordine_id || preparing) return;
+  const prepareEmail = useCallback(async () => {
+    if (!data?.ordine_id || preparing) return;
     setPreparing(true);
     try {
       const snapshot = await loadOrderEmailSnapshot(data.ordine_id);
@@ -130,7 +129,19 @@ export function ProformaDialog({ open, onOpenChange, data: originalData }: Profo
       setPrepared({ ...snapshot, pdf: pdf.output('blob'), filename: `Proforma_${snapshot.data.codice.replace(/[^A-Za-z0-9_-]/g, '_')}.pdf` });
     } catch (error) { toast.error(error instanceof Error ? error.message : "Preparazione email non riuscita"); }
     finally { setPreparing(false); }
-  };
+  }, [data?.ordine_id, preparing, generatePDF]);
+
+  // L'azione nella conferma prepara la stessa bozza del pulsante in proforma.
+  // Non chiama mai l'invio. Il ref impedisce il doppio avvio in StrictMode.
+  useEffect(() => {
+    if (!open) avviato.current = false;
+    if (!open || !preparaInvio || !data?.ordine_id || avviato.current) return;
+    avviato.current = true;
+    void prepareEmail();
+  }, [open, preparaInvio, data?.ordine_id, prepareEmail]);
+
+  if (!data) return null;
+  const dataOrdine = parseLocalDate(data.data_ordine) ?? new Date(data.created_at);
 
   // Calculate subtotals with cascading discounts - pieces auto-calculated from cartons
   const netti = data.righe.map((riga) => {
