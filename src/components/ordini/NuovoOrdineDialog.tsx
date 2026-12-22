@@ -1260,7 +1260,7 @@ export function NuovoOrdineDialog({ open, onOpenChange, onOrderCreated, prefill,
                   type="button"
                   onClick={() => setPickerOpen(true)}
                   disabled={prodottiAzienda.length === 0}
-                  className="flex h-12 min-w-0 flex-1 items-center gap-3 rounded-xl border border-order-line bg-order-surface px-4 text-left text-base text-order-muted shadow-sm transition-colors duration-150 hover:border-order-blue/50 disabled:opacity-50 sm:text-sm"
+                  className="flex h-12 min-w-0 shrink-0 items-center sm:flex-1 gap-3 rounded-xl border border-order-line bg-order-surface px-4 text-left text-base text-order-muted shadow-sm transition-colors duration-150 hover:border-order-blue/50 disabled:opacity-50 sm:text-sm"
                 >
                   <Search className="h-4 w-4 shrink-0" />
                   <span className="truncate">Cerca e aggiungi prodotti…</span>
