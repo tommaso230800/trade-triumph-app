@@ -1,3 +1,4 @@
+import { StatoEmailOrdine } from "./StatoEmailOrdine";
 import { useState } from "react";
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
@@ -34,6 +35,7 @@ export interface OrdineCardAction {
 
 interface OrdineCardProps {
   ordine: Ordine;
+  esitoEmail?: import("@/lib/statiEmail").RiepilogoEmail;
   muted?: boolean;
   actions: OrdineCardAction[];
   primaryAction?: {
@@ -52,7 +54,7 @@ interface OrdineCardProps {
 }
 
 export function OrdineCard({
-  ordine,
+  ordine, esitoEmail,
   muted,
   actions,
   primaryAction,
@@ -117,6 +119,7 @@ export function OrdineCard({
             className="h-5 w-5 flex-shrink-0 border-scatto-line data-[state=checked]:border-scatto-accent data-[state=checked]:bg-scatto-accent"
           />
           <div className="min-w-0 flex-1">
+            <StatoEmailOrdine esito={esitoEmail} />
             <p className={`truncate text-sm font-semibold ${strike}`}>{ordine.clienti?.nome || "—"}</p>
             <p className="mt-0.5 flex min-w-0 items-baseline gap-1 text-xs text-scatto-muted">
               <span className="min-w-0 truncate">{aziendaNome || "—"}</span>
@@ -147,6 +150,7 @@ export function OrdineCard({
                   </p>
                   {stato}
                 </div>
+                <StatoEmailOrdine esito={esitoEmail} />
               </div>
               <ChevronDown className="h-4 w-4 flex-shrink-0 text-scatto-muted transition-transform duration-200 group-data-[state=open]:rotate-180 motion-reduce:transition-none" />
             </button>

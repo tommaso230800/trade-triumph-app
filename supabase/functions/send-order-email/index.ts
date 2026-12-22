@@ -1,3 +1,4 @@
+import { conAvanzamento, type FaseGmail } from './progress.ts';
 import { createClient } from 'npm:@supabase/supabase-js@2';
 import { corsHeaders } from '../_shared/cors.ts';
 import { z } from 'npm:zod@3';
@@ -13,7 +14,7 @@ const mailbox = z.enum(['agenzia', 'personale']).default('agenzia');
 const schema = z.discriminatedUnion('action', [
   z.object({ action: z.literal('snapshot'), orderId: z.string().uuid() }),
   z.object({ action: z.literal('pdf'), sendId: z.string().uuid() }),
-  z.object({ action: z.literal('send'), mailbox, orderId: z.string().uuid(), attemptId: z.string().uuid(), version: z.string().length(64),
+  z.object({ action: z.literal('send'), progress: z.boolean().optional(), mailbox, orderId: z.string().uuid(), attemptId: z.string().uuid(), version: z.string().length(64),
     to: z.array(email).min(1).max(50), cc: z.array(email).max(50), subject: z.string().trim().min(1).max(998).refine(v => !/[\r\n]/.test(v)),
     body: z.string().min(1).max(100000), senderName: z.string().max(200).refine(v => !/[\r\n<>]/.test(v)), replyTo: z.union([email, z.literal('')]),
     pdf: z.string().min(8).max(16000000).regex(/^[A-Za-z0-9+/]+={0,2}$/), filename: z.string().regex(/^Proforma_[A-Za-z0-9_-]+\.pdf$/).max(150)
@@ -25,7 +26,10 @@ const fold = foldBase64;
 
 Deno.serve(async req => {
   if (req.method === 'OPTIONS') return new Response('ok', { headers: corsHeaders });
-  const json = (body: unknown, status = 200) => new Response(JSON.stringify(body), { status, headers: { ...corsHeaders, 'Content-Type': 'application/json' } });
+  let primaDiGmail = true;
+  const json = (body: unknown, status = 200) => new Response(JSON.stringify(
+    primaDiGmail && status >= 400 ? { ...body as object, nonInviata: true } : body
+  ), { status, headers: { ...corsHeaders, 'Content-Type': 'application/json' } });
   if (req.method !== 'POST') return json({ error: 'Metodo non consentito' }, 405);
   try {
     const auth = req.headers.get('Authorization');
@@ -152,33 +156,43 @@ Deno.serve(async req => {
       `--${boundary}`, `Content-Type: application/pdf; name="${input.filename}"`, `Content-Disposition: attachment; filename="${input.filename}"`,
       'Content-Transfer-Encoding: base64', '', fold(input.pdf), `--${boundary}--`, ''
     ].join('\r\n');
-    try {
-      const response = await fetch(`${GATEWAY_URL}/users/me/messages/send`, { method: 'POST', headers, body: JSON.stringify({ raw: b64(mime).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '') }) });
-      if (!response.ok) {
-        const details = await response.text();
-        console.error(`Gmail send [${response.status}]: ${details}`);
-        // 5xx responses may occur after acceptance: do not offer a blind retry.
-        const uncertain = response.status >= 500;
-        const message = uncertain ? 'Esito non confermato: controlla Posta inviata in Gmail prima di reinviare.' : 'Gmail ha rifiutato l’invio. Controlla il collegamento e riprova.';
-        await admin.from('order_email_sends').update({ status: uncertain ? 'sending' : 'error', error_message: message }).eq('id', send.id);
-        return json({ error: message, status: response.status, details, send: { ...send, status: uncertain ? 'sending' : 'error', error_message: message } }, response.status);
+    const consegna = async (avanza: (fase: FaseGmail) => void) => {
+      try {
+        primaDiGmail = false;
+        avanza('gmail');
+        const response = await fetch(`${GATEWAY_URL}/users/me/messages/send`, { method: 'POST', headers, body: JSON.stringify({ raw: b64(mime).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '') }) });
+        if (!response.ok) {
+          const details = await response.text();
+          console.error(`Gmail send [${response.status}]: ${details}`);
+          // 5xx responses may occur after acceptance: do not offer a blind retry.
+          const uncertain = response.status >= 500 || response.status === 408;
+          const message = uncertain ? 'Esito non confermato. Controlla la Posta inviata in Gmail prima di reinviare.'
+            : response.status === 429 ? 'Gmail ha raggiunto il limite di invio. Riprova più tardi.'
+            : response.status === 400 ? 'Gmail ha rifiutato il messaggio. Controlla gli indirizzi e l’allegato.'
+            : response.status === 401 || response.status === 403 ? 'Gmail non ha autorizzato l’invio. Verifica la casella collegata.'
+            : `Gmail ha rifiutato l’invio (errore ${response.status}). Controlla il collegamento.`;
+          await admin.from('order_email_sends').update({ status: uncertain ? 'sending' : 'error', error_message: message }).eq('id', send.id);
+          return json({ error: message, status: response.status, details, send: { ...send, status: uncertain ? 'sending' : 'error', error_message: message } }, response.status);
+        }
+        const result = await response.json();
+        if (!result.id) throw new Error('Gmail non ha confermato l’identificativo del messaggio');
+        avanza('registrazione');
+        const sentAt = new Date().toISOString();
+        const { error: saveError } = await admin.from('order_email_sends').update({ status: 'sent', sent_at: sentAt, provider_message_id: result.id }).eq('id', send.id).select('id').single();
+        if (saveError) return json({ error: 'Email accettata da Gmail, ma storico non aggiornato. Non ripetere l’invio.', send: { ...send, status: 'sending', error_message: 'Accettata da Gmail. Aggiornamento storico da verificare.' } }, 202);
+        // The database queues the "order sent" notification on this status change; deliver it without waiting.
+        const pushing = dispatchPending(admin, 50).catch((e) => console.error('push dispatch after send failed:', e));
+        // deno-lint-ignore no-explicit-any
+        (globalThis as any).EdgeRuntime?.waitUntil?.(pushing);
+        return json({ send: { ...send, status: 'sent', sent_at: sentAt, provider_message_id: result.id } });
+      } catch (error) {
+        console.error('Gmail send outcome uncertain:', error);
+        const message = 'Esito non confermato. Controlla la Posta inviata in Gmail prima di reinviare.';
+        await admin.from('order_email_sends').update({ error_message: message }).eq('id', send.id);
+        return json({ error: message, send: { ...send, error_message: message } }, 202);
       }
-      const result = await response.json();
-      if (!result.id) throw new Error('Gmail non ha confermato l’identificativo del messaggio');
-      const sentAt = new Date().toISOString();
-      const { error: saveError } = await admin.from('order_email_sends').update({ status: 'sent', sent_at: sentAt, provider_message_id: result.id }).eq('id', send.id);
-      if (saveError) return json({ error: 'Email accettata da Gmail, ma storico non aggiornato. Non ripetere l’invio.', send: { ...send, status: 'sending', error_message: 'Accettata da Gmail; aggiornamento storico da verificare.' } }, 202);
-      // The database queues the "order sent" notification on this status change; deliver it without waiting.
-      const pushing = dispatchPending(admin, 50).catch((e) => console.error('push dispatch after send failed:', e));
-      // deno-lint-ignore no-explicit-any
-      (globalThis as any).EdgeRuntime?.waitUntil?.(pushing);
-      return json({ send: { ...send, status: 'sent', sent_at: sentAt, provider_message_id: result.id } });
-    } catch (error) {
-      console.error('Gmail send outcome uncertain:', error);
-      const message = 'Esito non confermato: controlla Posta inviata in Gmail prima di reinviare.';
-      await admin.from('order_email_sends').update({ error_message: message }).eq('id', send.id);
-      return json({ error: message, send: { ...send, error_message: message } }, 202);
-    }
+    };
+    return input.progress ? conAvanzamento(consegna, corsHeaders) : await consegna(() => {});
   } catch (error) {
     console.error('Order email error:', error);
     return json({ error: 'Operazione non riuscita. Il contenuto della composizione è conservato.' }, 500);

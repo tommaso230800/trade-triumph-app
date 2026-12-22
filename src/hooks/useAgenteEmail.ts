@@ -52,6 +52,7 @@ export function useAzioneAgente<T = unknown>(percorso: string | ((v: never) => s
     onSuccess: () => {
       qc.invalidateQueries({ queryKey: KEY });
       qc.invalidateQueries({ queryKey: ["ordini"] });
+      qc.invalidateQueries({ queryKey: ["stati-email-ordini"] });
       qc.invalidateQueries({ queryKey: ["fonti-email"] });
       if (successo) toast.success(successo);
     },

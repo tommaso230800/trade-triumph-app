@@ -109,6 +109,7 @@ export function useSaveOrdineConferma() {
       qc.invalidateQueries({ queryKey: ["ordini_conferme", v.ordine_id] });
       qc.invalidateQueries({ queryKey: ["ordine_dettaglio_notifica", v.ordine_id] });
       qc.invalidateQueries({ queryKey: ["ordini"] });
+      qc.invalidateQueries({ queryKey: ["stati-email-ordini"] });
       toast.success("Confronto conferma salvato");
     },
     onError: (e: any) => toast.error("Errore: " + e.message),
@@ -133,6 +134,7 @@ export function useSetOrdineVerificatoConferma() {
     },
     onSuccess: (_d, v) => {
       qc.invalidateQueries({ queryKey: ["ordini"] });
+      qc.invalidateQueries({ queryKey: ["stati-email-ordini"] });
       qc.invalidateQueries({ queryKey: ["ordine_dettaglio_notifica", v.ordine_id] });
       toast.success(v.verificato ? "Ordine segnato come verificato" : "Verifica rimossa");
     },

@@ -79,6 +79,11 @@ export class Crm implements CrmLettura {
   constructor(token: string) {
     this.token = token;
   }
+  async registraRifiuto(casella: string, messageId: string, destinatario: string) {
+    await rpc("agente_email_rifiuto", {
+      p_token: this.token, p_casella: casella, p_message_id: messageId, p_destinatario: destinatario,
+    });
+  }
   async contesto(): Promise<Contesto> {
     return (await rpc("agente_email_contesto", { p_token: this.token })) as Contesto;
   }
