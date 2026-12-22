@@ -6,6 +6,7 @@ import { usePersistentState, oneOf } from "@/hooks/usePersistentState";
 import { PanoramicaAzienda } from "@/components/aziende/PanoramicaAzienda";
 import { ClientiAzienda } from "@/components/aziende/ClientiAzienda";
 import { LogoAzienda } from "@/components/aziende/LogoAzienda";
+import { DuplicatiProdotti } from "@/components/aziende/DuplicatiProdotti";
 import type { DashboardPeriod } from "@/lib/periodRange";
 import { OrderEmailSettings } from "@/components/aziende/OrderEmailSettings";
 import { MandateAssignment } from "@/components/fiscal/MandateAssignment";
@@ -664,7 +665,8 @@ const AziendaDettaglio = () => {
         <AcceptedConditions companyId={azienda.id}/>
           </TabsContent>
 
-          <TabsContent value="prodotti" className="mt-0">
+          <TabsContent value="prodotti" className="mt-0 space-y-4">
+        <DuplicatiProdotti prodotti={prodotti} marchi={new Map((brands ?? []).map((b) => [b.id, b.name]))} onUnifica={openMergeDialog} />
         {/* Products Section */}
         <div className="rounded-xl border bg-card shadow-card overflow-hidden">
           <div className="flex flex-wrap items-center justify-between gap-2 p-4 border-b">
