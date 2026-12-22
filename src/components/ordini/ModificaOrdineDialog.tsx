@@ -63,6 +63,8 @@ import {
 } from "@/lib/modificaOrdine";
 import { messaggioErroreSalvataggio, nuovoIdOrdine } from "@/lib/salvataggioOrdine";
 import { registraErrore } from "@/lib/registroErrori";
+import { useStatiEmail } from "@/hooks/useOrderEmail";
+import { statoEmail } from "@/lib/statiEmail";
 
 type EditRiga = {
   id: string;
@@ -347,6 +349,12 @@ export function ModificaOrdineDialog({ ordine, open, onOpenChange }: ModificaOrd
     for (const r of righeForEdit ?? []) if (r.prodotti?.azienda_id) m.set(r.prodotto_id, r.prodotti.azienda_id);
     return m;
   }, [allProdotti, righeForEdit]);
+  // Ordine già spedito all'azienda: le modifiche restano nel CRM e non partono
+  // da sole; l'agente decide se mandare una rettifica.
+  const statiEmail = useStatiEmail(ordine?.id ? [ordine.id] : []);
+  const statoInvio = ordine?.id && !statiEmail.isError ? statoEmail(statiEmail.data?.[ordine.id]) : null;
+  const giaInviato = statoInvio === "inviata" || statoInvio === "confermata" || statoInvio === "incerta";
+
   const incompatibili = useMemo(
     () => (righePronte ? righeIncompatibili(editRighe, editFormData.azienda_id, (id) => aziendaProdotto.get(id)) : []),
     [righePronte, editRighe, editFormData.azienda_id, aziendaProdotto]
@@ -651,7 +659,7 @@ export function ModificaOrdineDialog({ ordine, open, onOpenChange }: ModificaOrd
       // Schede, elenchi, ricerca, storico prezzi, statistiche, KPI, riordino e
       // anteprima PDF leggono di nuovo i dati.
       void queryClient.invalidateQueries();
-      toast.success(`Ordine ${ordine.codice ?? ""} aggiornato`.replace("  ", " "));
+      toast.success(`Ordine ${ordine.codice ?? ""} aggiornato`.replace("  ", " "), giaInviato ? { description: "Già inviato all'azienda: nessun nuovo invio automatico." } : undefined);
       if (fonti.length > 0) {
         toast.warning(`${fonti.length === 1 ? "Un documento email collegato indica" : `${fonti.length} documenti email collegati indicano`} un altro cliente o un'altra azienda: verificalo in Mail.`);
       }
@@ -697,6 +705,15 @@ export function ModificaOrdineDialog({ ordine, open, onOpenChange }: ModificaOrd
         </DialogHeader>
 
         <div className="flex-1 space-y-6 overflow-y-auto overscroll-contain px-4 py-4 sm:px-6">
+          {giaInviato && (
+            <div className="flex items-start gap-2 rounded-lg border border-info/30 bg-info/10 p-3 text-sm" role="status">
+              <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0 text-info" aria-hidden />
+              <p>
+                {statoInvio === "confermata" ? "L'azienda ha già confermato questo ordine." : statoInvio === "incerta" ? "L'invio di questo ordine è da verificare." : "Questo ordine è già stato inviato all'azienda."}{" "}
+                Le modifiche si salvano nel CRM ma non vengono reinviate: se servono, manda tu una rettifica dall'ordine.
+              </p>
+            </div>
+          )}
           {conflitto && (
             <div className="flex flex-col gap-2 rounded-lg border border-warning/40 bg-warning/10 p-3 text-sm sm:flex-row sm:items-center sm:justify-between" role="alert">
               <p>Un collega ha salvato questo ordine mentre lo modificavi: le tue modifiche non sono state scritte. Ricarica per vedere la versione aggiornata.</p>

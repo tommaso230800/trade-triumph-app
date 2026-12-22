@@ -37,6 +37,9 @@ import { csvCell } from "@/lib/csvSafe";
 import { PromemoriaWidget } from "@/components/dashboard/PromemoriaWidget";
 import { useWidgetIphone } from "@/hooks/useWidgetIphone";
 import { NumeroAnimato, SlidingThumb, useSlidingThumb } from "@/components/ui/moments";
+import { AzioniRapide } from "@/components/dashboard/AzioniRapide";
+import { DaGestireCard } from "@/components/dashboard/DaGestireCard";
+import { OrdineCardCompatta } from "@/components/ordini/OrdineVisuale";
 
 // html2canvas + jsPDF pesano ~590kB: caricati solo al primo "Apri proforma",
 // non nel bundle iniziale della dashboard (pagina più visitata dell'app).
@@ -432,6 +435,9 @@ const Index = () => {
             </div>
           </header>
 
+          {/* Su computer barra laterale e "Nuovo" in alto coprono già queste azioni. */}
+          <AzioniRapide className="xl:hidden" />
+
           <div
             className={`grid grid-cols-1 gap-6 transition-opacity duration-200 xl:grid-cols-12 xl:items-start ${aggiornando ? "opacity-60" : ""}`}
             aria-busy={aggiornando || undefined}
@@ -476,11 +482,11 @@ const Index = () => {
                   {obiettivoMensile && obiettivoMensile.obiettivo > 0 && (
                     <div className="border-t border-scatto-line pt-4">
                       <div className="flex items-baseline gap-2">
-                        <h3 className="text-sm font-semibold text-scatto-ink">
-                          Obiettivo di {format(now, "MMMM", { locale: it })}
+                        <h3 className="shrink-0 text-sm font-semibold text-scatto-ink">
+                          Stima di {format(now, "MMMM", { locale: it })}
                         </h3>
-                        <span className="text-xs text-scatto-muted">media degli ultimi 12 mesi</span>
-                        <span className="ml-auto text-sm font-bold tabular-nums text-scatto-ink">
+                        <span className="min-w-0 truncate text-xs text-scatto-muted" title="Media degli ultimi 12 mesi: è una stima automatica, non un obiettivo impostato">media 12 mesi</span>
+                        <span className="ml-auto shrink-0 whitespace-nowrap text-sm font-bold tabular-nums text-scatto-ink">
                           {Math.round(Math.min((obiettivoMensile.fatturatoMese / obiettivoMensile.obiettivo) * 100, 100))}%
                         </span>
                       </div>
@@ -490,7 +496,7 @@ const Index = () => {
                         aria-valuemin={0}
                         aria-valuemax={100}
                         aria-valuenow={Math.round(Math.min((obiettivoMensile.fatturatoMese / obiettivoMensile.obiettivo) * 100, 100))}
-                        aria-label="Avanzamento obiettivo del mese"
+                        aria-label="Fatturato del mese rispetto alla stima"
                       >
                         <div
                           className="h-full rounded-full bg-primary"
@@ -512,6 +518,8 @@ const Index = () => {
             {/* 3 — DA FARE OGGI: promemoria, clienti da riordinare, ultimi ordini */}
             <div className="order-2 grid grid-cols-1 gap-6 md:grid-cols-2 xl:col-span-4 xl:row-span-3 xl:grid-cols-1">
               <PromemoriaWidget />
+
+              <DaGestireCard ordini={ordini} caricamento={ordiniLoading} />
 
               <DashCard
                 title="Da riordinare"
@@ -577,35 +585,12 @@ const Index = () => {
                     </Link>
                   </div>
                 ) : (
-                  <ul className="divide-y divide-scatto-line">
-                    {attivitaRecente.map((o) => {
-                      const color = aziendaColorValue(o.azienda_id, aziendaColorMap);
-                      const nomeCliente = o.clienti?.nome || "N/D";
-                      const dataO = o.data_ordine ? new Date(`${o.data_ordine}T12:00:00`) : new Date(o.created_at);
-                      return (
-                        <li key={o.id}>
-                          <button
-                            type="button"
-                            onClick={() => setSelectedOrderId(o.id)}
-                            className="flex min-h-14 w-full items-center gap-3 px-4 py-2 text-left transition-colors hover:bg-muted/50 sm:px-6"
-                          >
-                            <span aria-hidden className="h-8 w-1 shrink-0 rounded-full" style={{ backgroundColor: color }} />
-                            <div className="min-w-0 flex-1">
-                              <p className="truncate text-sm font-semibold text-scatto-ink">{nomeCliente}</p>
-                              <p className="truncate text-xs text-scatto-muted">
-                                {format(dataO, "d MMM", { locale: it })} · {o.aziende?.nome || "N/D"}
-                              </p>
-                            </div>
-                            <span className="shrink-0 text-right">
-                              <span className="block font-display text-sm font-bold tabular-nums text-scatto-ink">
-                                {o.totale ? formatCurrencyPrecise(Number(o.totale)) : "N/D"}
-                              </span>
-                              <OrderStatusBadge status={o.status} className="mt-0.5" />
-                            </span>
-                          </button>
-                        </li>
-                      );
-                    })}
+                  <ul className="space-y-2 p-4 sm:p-6">
+                    {attivitaRecente.map((o) => (
+                      <li key={o.id}>
+                        <OrdineCardCompatta ordine={o} onApri={() => setSelectedOrderId(o.id)} />
+                      </li>
+                    ))}
                   </ul>
                 )}
               </DashCard>

@@ -58,7 +58,7 @@ import { useBrands } from "@/hooks/useBrands";
 import { supabase } from "@/integrations/supabase/client";
 import { FiltroInvii } from "@/components/ordini/StatoEmailOrdine";
 import { useStatiEmail } from "@/hooks/useOrderEmail";
-import { statoEmail, mancataConsegna, type FiltroEmail } from "@/lib/statiEmail";
+import { etichetteEmail, statoEmail, mancataConsegna, type FiltroEmail } from "@/lib/statiEmail";
 import { OrdiniStatsRow } from "@/components/ordini/OrdiniStatsRow";
 import { OrdiniFilters } from "@/components/ordini/OrdiniFilters";
 import { OrdiniList } from "@/components/ordini/OrdiniList";
@@ -264,6 +264,15 @@ const Ordini = () => {
   // Il periodo si applica su data_ordine (fallback created_at) confrontando
   // direttamente anno/mese della stringa ISO: nessuno slittamento di fuso.
   const [filtroEmail, setFiltroEmail] = useState<FiltroEmail>("tutte");
+  // Dalla Dashboard ("Da gestire"): /ordini?email=daInviare apre la lista già filtrata.
+  useEffect(() => {
+    const e = searchParams.get("email");
+    if (!e) return;
+    if (e === "tutte" || e in etichetteEmail) setFiltroEmail(e as FiltroEmail);
+    const next = new URLSearchParams(searchParams);
+    next.delete("email");
+    setSearchParams(next, { replace: true });
+  }, [searchParams, setSearchParams]);
   const ordiniPeriodo = useMemo(() => {
     const prefix =
       periodo.kind === "year"

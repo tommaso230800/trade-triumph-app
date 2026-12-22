@@ -1,4 +1,5 @@
 import { StatoEmailOrdine } from "./StatoEmailOrdine";
+import { StatiOrdine, TestataOrdine } from "./OrdineVisuale";
 import { useState } from "react";
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
@@ -11,17 +12,14 @@ import {
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
 import { ChevronDown, MoreHorizontal, Loader2, type LucideIcon } from "lucide-react";
-import { OrderStatusBadge, StatusBadge } from "@/components/ui/status-badge";
 import { format } from "date-fns";
 import { it } from "date-fns/locale";
 import type { Ordine } from "@/hooks/useOrdini";
 import {
   formatCurrency,
   formatNumberIT,
-  getIniziali,
   numeroRigheOrdine,
 } from "./ordiniShared";
-import { aziendaColorValue, readableTextColor, useAziendaColorMap } from "@/lib/aziendaColor";
 import { parseLocalDate } from "@/lib/periodRange";
 import type { FonteEmail } from "@/hooks/useAgenteEmail";
 import { OrigineEmailRighe } from "@/components/agente-email/OrigineEmail";
@@ -70,28 +68,9 @@ export function OrdineCard({
   const righeStralcio = Number(ordine.righe_stralcio) || 0;
   const inStralcio = righeStralcio > 0 && !muted;
   const aziendaNome = ordine.aziende?.nome;
-  const aziendaLogo = ordine.aziende?.logo_url;
-  const aziendaColorMap = useAziendaColorMap();
-  const aziendaColor = aziendaColorValue(ordine.azienda_id, aziendaColorMap);
-  const fasciaTextColor = readableTextColor(aziendaColor);
   const dataOrdine = parseLocalDate(ordine.data_ordine) ?? new Date(ordine.created_at);
   const oraOrdine = format(new Date(ordine.created_at), "HH:mm");
 
-  const identita = (
-    <span
-      aria-hidden
-      className="flex h-9 w-9 flex-shrink-0 items-center justify-center overflow-hidden rounded-lg text-xs font-bold"
-      style={aziendaLogo ? undefined : { backgroundColor: aziendaColor, color: fasciaTextColor }}
-    >
-      {aziendaLogo ? <img src={aziendaLogo} alt="" className="h-full w-full object-cover" /> : getIniziali(aziendaNome)}
-    </span>
-  );
-  const stato = (
-    <span className="flex flex-shrink-0 items-center gap-1">
-      {inStralcio && <StatusBadge tone="warning" label={`Stralcio · ${righeStralcio}`} />}
-      {verificato ? <StatusBadge tone="success" label="Verificato" /> : <OrderStatusBadge status={ordine.status} />}
-    </span>
-  );
   const strike = muted ? "text-scatto-muted line-through" : "text-scatto-ink";
 
   return (
@@ -102,8 +81,8 @@ export function OrdineCard({
         selected ? "ring-2 ring-scatto-accent ring-offset-2 ring-offset-background" : ""
       }`}
     >
-      {/* Striscia col colore dell'azienda (Aziende → colore): si riconosce il fornitore a colpo d'occhio. */}
-      <span aria-hidden className="block h-1 w-full" style={{ backgroundColor: aziendaColor }} />
+      {/* Testata con l'azienda (in AMG fascia col suo colore): si riconosce il fornitore a colpo d'occhio. */}
+      <TestataOrdine ordine={ordine} destra={`${format(dataOrdine, "d MMM yyyy", { locale: it })}${origine ? " · da email" : ""}`} />
       {selectionMode ? (
         <button
           type="button"
@@ -133,24 +112,19 @@ export function OrdineCard({
       ) : (
         <Collapsible open={open} onOpenChange={setOpen}>
           <CollapsibleTrigger asChild>
-            <button type="button" className="group flex w-full items-center gap-3 p-4 text-left touch-target">
-              {identita}
-              <div className="min-w-0 flex-1 space-y-1">
+            <button type="button" className="group flex w-full items-center gap-3 px-4 py-3 text-left touch-target">
+              <div className="min-w-0 flex-1 space-y-2">
                 <div className="flex items-baseline justify-between gap-2">
-                  <p className={`min-w-0 truncate text-sm font-semibold ${strike}`}>{ordine.clienti?.nome || "—"}</p>
-                  <p className={`flex-shrink-0 text-sm font-semibold tabular-nums ${strike}`}>
+                  <p className={`min-w-0 truncate text-sm font-semibold ${strike}`}>{ordine.clienti?.nome || "Cliente N/D"}</p>
+                  <p className={`flex-shrink-0 font-display text-base font-bold tabular-nums ${strike}`}>
                     {formatCurrency(Number(ordine.totale))}
                   </p>
                 </div>
-                <div className="flex items-center justify-between gap-2">
-                  {/* Il fornitore si accorcia, la data resta sempre visibile anche con nomi lunghi. */}
-                  <p className="flex min-w-0 items-baseline gap-1 text-xs text-scatto-muted">
-                    <span className="min-w-0 truncate">{aziendaNome || "—"}</span>
-                    <span className="shrink-0 whitespace-nowrap tabular-nums">· {format(dataOrdine, "d MMM yyyy", { locale: it })}{origine && " · Da email"}</span>
-                  </p>
-                  {stato}
-                </div>
-                <StatoEmailOrdine esito={esitoEmail} />
+                <p className="truncate text-xs tabular-nums text-scatto-muted">
+                  {[ordine.codice, Number(ordine.prodotti) ? `${formatNumberIT(ordine.prodotti)} pz` : null].filter(Boolean).join(" · ")}
+                </p>
+                {/* Stato ordine, verifica, stralcio ed email insieme: nessuno nasconde l'altro. */}
+                <StatiOrdine ordine={ordine} esitoEmail={esitoEmail} muted={muted} />
               </div>
               <ChevronDown className="h-4 w-4 flex-shrink-0 text-scatto-muted transition-transform duration-200 group-data-[state=open]:rotate-180 motion-reduce:transition-none" />
             </button>

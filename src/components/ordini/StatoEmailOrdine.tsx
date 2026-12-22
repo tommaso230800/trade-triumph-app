@@ -1,18 +1,20 @@
 import { BadgeCheck, CircleHelp, Mail, MailCheck, MailWarning, ShieldQuestion } from "lucide-react";
 import { etichetteEmail, mancataConsegna, statoEmail, type FiltroEmail, type RiepilogoEmail, type StatoEmail } from "@/lib/statiEmail";
 
+// Token di stato condivisi (funzionano in tutti i design, anche scuri):
+// inviata = informativo (accettata da Gmail, non ancora confermata), confermata = successo.
 const stili = {
-  daInviare: [Mail, "bg-slate-100 text-slate-700"],
-  inviata: [MailCheck, "bg-emerald-50 text-emerald-800"],
-  respinta: [MailWarning, "bg-red-50 text-red-800"],
-  incerta: [ShieldQuestion, "bg-amber-100 text-amber-950"],
-  confermata: [BadgeCheck, "bg-emerald-100 text-emerald-900"],
+  daInviare: [Mail, "bg-muted text-muted-foreground"],
+  inviata: [MailCheck, "bg-info/10 text-info"],
+  respinta: [MailWarning, "bg-destructive/10 text-destructive"],
+  incerta: [ShieldQuestion, "bg-warning/10 text-warning"],
+  confermata: [BadgeCheck, "bg-success/10 text-success"],
 } as const;
 
 export function BadgeEmail({ stato }: { stato?: StatoEmail }) {
-  const [Icon, stile] = stato ? stili[stato] : [CircleHelp, "bg-slate-100 text-slate-700"] as const;
-  return <span className={`inline-flex max-w-full items-center gap-1.5 rounded-xl px-2.5 py-1.5 text-left text-xs font-semibold leading-4 ${stile}`}>
-    <Icon className="size-4 shrink-0" aria-hidden />{stato ? etichetteEmail[stato] : "Email N/D"}
+  const [Icon, stile] = stato ? stili[stato] : [CircleHelp, "bg-muted text-muted-foreground"] as const;
+  return <span className={`inline-flex max-w-full items-center gap-1.5 rounded-full px-2 py-0.5 text-left text-xs font-semibold leading-4 ${stile}`}>
+    <Icon className="size-3.5 shrink-0" aria-hidden />{stato ? etichetteEmail[stato] : "Email N/D"}
   </span>;
 }
 
@@ -29,11 +31,11 @@ export function FiltroInvii({ valore, cambia, mancate, caricamento, errore, ripr
   caricamento: boolean; errore: boolean; riprova: () => void;
 }) {
   return <div className="space-y-2">
-    {errore ? <div role="alert" className="flex flex-wrap items-center justify-between gap-2 rounded-2xl bg-amber-50 px-4 py-2 text-sm text-amber-950">
+    {errore ? <div role="alert" className="flex flex-wrap items-center justify-between gap-2 rounded-xl bg-warning/10 px-4 py-2 text-sm text-warning">
       <span className="flex items-center gap-2"><ShieldQuestion className="size-5 shrink-0" />Stati email non disponibili</span>
       <button type="button" className="min-h-11 px-2 font-semibold underline" onClick={riprova}>Riprova</button>
     </div> : mancate > 0 && <button type="button" onClick={() => cambia(valore === "respinta" ? "tutte" : "respinta")}
-      className="flex min-h-14 w-full flex-wrap items-center justify-between gap-2 rounded-2xl border border-red-200 bg-red-50 px-4 py-3 text-left text-sm font-bold text-red-900">
+      className="flex min-h-14 w-full flex-wrap items-center justify-between gap-2 rounded-xl border border-destructive/30 bg-destructive/10 px-4 py-3 text-left text-sm font-bold text-destructive">
       <span className="flex items-center gap-2"><MailWarning className="size-5 shrink-0" />{mancate === 1 ? "1 mancata consegna" : `${mancate} mancate consegne`}</span>
       <span className="underline">{valore === "respinta" ? "Mostra tutti" : "Controlla"}</span>
     </button>}

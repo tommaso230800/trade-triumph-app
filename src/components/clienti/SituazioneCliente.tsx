@@ -3,6 +3,7 @@ import { formatNumber } from "@/lib/format";
 import { quandoFa } from "@/lib/situazioneClienti";
 import type { SituazioneCliente } from "@/hooks/useSituazioneClienti";
 import { cn } from "@/lib/utils";
+import { formatCurrency } from "@/components/ordini/ordiniShared";
 
 /** "+8,2%" verde se in crescita, rosso se in calo. Senza fatturato l'anno scorso non mostra nulla. */
 export function VariazioneAnnua({ valore, className }: { valore: number | null; className?: string }) {
@@ -26,4 +27,14 @@ export function RitardoRiordino({ ritardo }: { ritardo: SituazioneCliente["ritar
 export function UltimoOrdine({ data, className }: { data: string | null; className?: string }) {
   const testo = quandoFa(data);
   return <span className={cn("tabular-nums", className)}>{testo ? `Ultimo ordine ${testo}` : "Nessun ordine"}</span>;
+}
+
+/** Fatture scadute del cliente: rosso con icona, importo in chiaro. Nessuna scaduta = niente. */
+export function ScadutoCliente({ scaduto }: { scaduto?: { numero: number; importo: number } | null }) {
+  if (!scaduto || scaduto.numero === 0) return null;
+  return (
+    <span title={`${scaduto.numero} ${scaduto.numero === 1 ? "fattura scaduta" : "fatture scadute"}`}>
+      <StatusBadge tone="danger" label={`Scaduto ${formatCurrency(scaduto.importo)}`} />
+    </span>
+  );
 }
