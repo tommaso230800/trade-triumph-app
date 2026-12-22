@@ -1,4 +1,4 @@
-import { useState, useRef } from "react";
+import { useState, useRef, type ReactNode } from "react";
 import { useNavigate } from "react-router-dom";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -31,6 +31,8 @@ interface AziendaCardProps {
   azienda: Azienda;
   onEdit: (azienda: Azienda) => void;
   onDelete: (id: string) => void;
+  /** Indicatori commerciali del periodo (pagina Aziende). */
+  indicatori?: ReactNode;
 }
 
 type ProductForm = {
@@ -72,7 +74,7 @@ const parseDecimalInput = (value: string): number => {
   return isNaN(parsed) ? 0 : parsed;
 };
 
-export function AziendaCard({ azienda, onEdit, onDelete }: AziendaCardProps) {
+export function AziendaCard({ azienda, onEdit, onDelete, indicatori }: AziendaCardProps) {
   const navigate = useNavigate();
   const [isExpanded, setIsExpanded] = useState(false);
   const [editingId, setEditingId] = useState<string | null>(null);
@@ -245,11 +247,11 @@ export function AziendaCard({ azienda, onEdit, onDelete }: AziendaCardProps) {
             <div className="flex min-w-0 flex-1 items-center gap-3">
               {/* Logo or Initial */}
               <div 
-                className="relative flex h-14 w-14 shrink-0 items-center justify-center rounded-xl bg-muted overflow-hidden cursor-pointer group/logo"
+                className={`relative flex h-14 w-14 shrink-0 items-center justify-center rounded-xl ${azienda.logo_url ? "bg-white ring-1 ring-black/5" : "bg-muted"} overflow-hidden cursor-pointer group/logo`}
                 onClick={() => fileInputRef.current?.click()}
               >
                 {azienda.logo_url ? (
-                  <img src={azienda.logo_url} alt={azienda.nome} className="w-full h-full object-cover" />
+                  <img src={azienda.logo_url} alt={azienda.nome} className="max-h-full max-w-full object-contain p-1.5" />
                 ) : (
                   <span className="flex h-full w-full items-center justify-center bg-muted font-display text-base font-bold text-muted-foreground">
                     {azienda.nome.charAt(0)}
@@ -307,6 +309,8 @@ export function AziendaCard({ azienda, onEdit, onDelete }: AziendaCardProps) {
               </DropdownMenuContent>
             </DropdownMenu>
           </div>
+
+          {indicatori}
 
           <div className="mt-4 space-y-2 text-sm">
             {azienda.citta && (

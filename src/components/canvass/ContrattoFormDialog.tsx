@@ -250,7 +250,7 @@ export function ContrattoFormDialog({
                     <SelectItem key={a.id} value={a.id} className="py-3">
                       <div className="flex items-center gap-2">
                         {a.logo_url && (
-                          <img src={a.logo_url} alt="" className="w-6 h-6 rounded object-cover" />
+                          <img src={a.logo_url} alt="" className="h-6 w-6 rounded bg-white object-contain" />
                         )}
                         <span className="font-medium">{a.nome}</span>
                       </div>

@@ -526,11 +526,11 @@ const AziendaDettaglio = () => {
           <div className="flex flex-col sm:flex-row gap-6">
             {/* Logo */}
             <div 
-              className="relative flex h-24 w-24 items-center justify-center rounded-xl bg-muted overflow-hidden cursor-pointer group shrink-0"
+              className={`relative flex h-24 w-24 items-center justify-center rounded-xl ${azienda.logo_url ? "bg-white ring-1 ring-black/5" : "bg-muted"} overflow-hidden cursor-pointer group shrink-0`}
               onClick={() => logoInputRef.current?.click()}
             >
               {azienda.logo_url ? (
-                <img src={azienda.logo_url} alt={azienda.nome} className="w-full h-full object-cover" />
+                <img src={azienda.logo_url} alt={azienda.nome} className="max-h-full max-w-full bg-white object-contain p-1.5" />
               ) : (
                 <Building2 className="h-10 w-10 text-muted-foreground" />
               )}

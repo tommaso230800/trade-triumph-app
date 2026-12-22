@@ -31,6 +31,20 @@ import { useFiscal } from "@/hooks/useFiscal";
 import { resolveMandate } from "@/lib/fiscal/engine";
 import { Checkbox } from "@/components/ui/checkbox";
 import { Skeleton } from "@/components/ui/skeleton";
+import { useMemo } from "react";
+import { LayoutGrid, Rows3 } from "lucide-react";
+import { usePersistentState, oneOf } from "@/hooks/usePersistentState";
+import { useCruscottoAziende } from "@/hooks/useCruscottoAziende";
+import { ordinaAziende, type OrdinamentoAziende } from "@/lib/cruscottoAziende";
+import { IndicatoriAzienda, TabellaAziende } from "@/components/aziende/CruscottoAzienda";
+import { formatCurrency } from "@/components/ordini/ordiniShared";
+import { VariazioneAnnua } from "@/components/clienti/SituazioneCliente";
+import { variazionePct } from "@/lib/cruscottoAziende";
+import type { DashboardPeriod } from "@/lib/periodRange";
+
+const PERIODI: Record<DashboardPeriod, string> = { mese: "Mese", trimestre: "90 giorni", anno: "Anno a oggi" };
+const ORDINI: Record<OrdinamentoAziende, string> = { fatturato: "Fatturato", crescita: "Crescita", clienti: "Clienti attivi", ordini: "Ordini", provvigioni: "Provvigioni", nome: "Nome" };
+const MOSTRA = { tutte: "Tutte", crescita: "In crescita", calo: "In calo", ferme: "Senza fatturato" } as const;
 
 type FormData = {
   nome: string;
@@ -79,6 +93,14 @@ const Aziende = () => {
   const [selectedCompanies,setSelectedCompanies]=useState<string[]>([]);
 
   const { data: aziende, isLoading } = useAziende(searchTerm);
+  // Cruscotto commerciale: periodo, ordinamento, filtro e vista restano memorizzati.
+  const [periodo, setPeriodo] = usePersistentState<DashboardPeriod>("aziende:periodo", "anno", oneOf<DashboardPeriod>("mese", "trimestre", "anno"));
+  const [ordina, setOrdina] = usePersistentState<OrdinamentoAziende>("aziende:ordina", "fatturato", oneOf<OrdinamentoAziende>("fatturato", "crescita", "clienti", "ordini", "provvigioni", "nome"));
+  const [mostra, setMostra] = usePersistentState<keyof typeof MOSTRA>("aziende:mostra", "tutte", oneOf<keyof typeof MOSTRA>("tutte", "crescita", "calo", "ferme"));
+  const [vista, setVista] = usePersistentState<"card" | "tabella">("aziende:vista", "card", oneOf<"card" | "tabella">("card", "tabella"));
+  const cruscotto = useCruscottoAziende(periodo, aziende);
+  const righePerId = useMemo(() => new Map(cruscotto.righe.map((r) => [r.id, r])), [cruscotto.righe]);
+  const annoPrec = cruscotto.start.getFullYear() - 1;
   const createAzienda = useCreateAzienda();
   const updateAzienda = useUpdateAzienda();
   const deleteAzienda = useDeleteAzienda();
@@ -381,6 +403,46 @@ const Aziende = () => {
 
           <TabsContent value="aziende" className="space-y-6">
             <Select value={subjectFilter} onValueChange={setSubjectFilter}><SelectTrigger className="max-w-md" aria-label="Filtra intestatario"><SelectValue/></SelectTrigger><SelectContent><SelectItem value="all">Tutti gli intestatari</SelectItem><SelectItem value="unassigned">Da assegnare</SelectItem>{fiscal.subjects.data?.map(s=><SelectItem key={s.id} value={s.id}>{s.name}</SelectItem>)}</SelectContent></Select>
+            {/* Riepilogo del periodo: somma delle stesse righe mostrate sotto */}
+            {(() => {
+              const tot = cruscotto.righe.reduce((t, r) => t + (r.fatturato ?? 0), 0);
+              const prec = cruscotto.righe.reduce((t, r) => t + (r.precedente ?? 0), 0);
+              const pronto = cruscotto.righe.some((r) => r.fatturato != null);
+              return (
+                <section className="flex flex-col gap-4 rounded-xl border bg-card p-4 shadow-card sm:p-6 md:flex-row md:items-end md:justify-between" aria-label="Riepilogo aziende">
+                  <div className="min-w-0">
+                    <p className="text-xs text-muted-foreground">Fatturato di tutte le aziende · {PERIODI[periodo].toLowerCase()}</p>
+                    {pronto ? (
+                      <p className="mt-1 font-display text-3xl font-bold tracking-tight tabular-nums">{formatCurrency(tot)}</p>
+                    ) : cruscotto.errore ? (
+                      <p className="mt-1 text-sm text-destructive">Dati non disponibili. <button type="button" className="min-h-11 font-semibold underline" onClick={cruscotto.riprova}>Riprova</button></p>
+                    ) : (
+                      <Skeleton className="mt-2 h-9 w-48" />
+                    )}
+                    {pronto && <p className="mt-1 flex flex-wrap items-center gap-2 text-xs text-muted-foreground"><VariazioneAnnua valore={variazionePct(tot, prec)} /> vs stessi giorni del {annoPrec}: {formatCurrency(prec)}</p>}
+                  </div>
+                  <div role="group" aria-label="Periodo" className="flex gap-1 rounded-lg bg-muted p-1">
+                    {(Object.keys(PERIODI) as DashboardPeriod[]).map((p) => (
+                      <button key={p} type="button" aria-pressed={periodo === p} onClick={() => setPeriodo(p)} className={`min-h-11 flex-1 whitespace-nowrap rounded-md px-3 text-sm font-medium transition-colors ${periodo === p ? "bg-card text-foreground shadow-sm" : "text-muted-foreground"}`}>{PERIODI[p]}</button>
+                    ))}
+                  </div>
+                </section>
+              );
+            })()}
+            <div className="flex flex-wrap items-center gap-2">
+              <Select value={ordina} onValueChange={(v) => setOrdina(v as OrdinamentoAziende)}>
+                <SelectTrigger className="h-11 w-auto min-w-[10rem] gap-2" aria-label="Ordina aziende per"><span className="flex items-center gap-1"><span className="mr-1 text-muted-foreground">Ordina per</span><SelectValue /></span></SelectTrigger>
+                <SelectContent>{(Object.keys(ORDINI) as OrdinamentoAziende[]).map((k) => <SelectItem key={k} value={k}>{ORDINI[k]}</SelectItem>)}</SelectContent>
+              </Select>
+              <Select value={mostra} onValueChange={(v) => setMostra(v as keyof typeof MOSTRA)}>
+                <SelectTrigger className="h-11 w-auto min-w-[9rem]" aria-label="Mostra aziende"><SelectValue /></SelectTrigger>
+                <SelectContent>{(Object.keys(MOSTRA) as (keyof typeof MOSTRA)[]).map((k) => <SelectItem key={k} value={k}>{MOSTRA[k]}</SelectItem>)}</SelectContent>
+              </Select>
+              <div role="group" aria-label="Vista" className="ml-auto hidden gap-1 rounded-lg bg-muted p-1 lg:flex">
+                <button type="button" aria-pressed={vista === "card"} aria-label="Vista a card" onClick={() => setVista("card")} className={`flex h-9 w-9 items-center justify-center rounded-md ${vista === "card" ? "bg-card shadow-sm" : "text-muted-foreground"}`}><LayoutGrid className="h-4 w-4" /></button>
+                <button type="button" aria-pressed={vista === "tabella"} aria-label="Vista a tabella" onClick={() => setVista("tabella")} className={`flex h-9 w-9 items-center justify-center rounded-md ${vista === "tabella" ? "bg-card shadow-sm" : "text-muted-foreground"}`}><Rows3 className="h-4 w-4" /></button>
+              </div>
+            </div>
             {selectedCompanies.length>0&&<MandateAssignment companies={(aziende??[]).filter(a=>selectedCompanies.includes(a.id))}/>}
             {/* Search - Modern */}
             <div className="relative max-w-md">
@@ -408,18 +470,39 @@ const Aziende = () => {
                 </Button>
               </div>
             ) : (
-              <div className="grid min-w-0 grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3">
-                {aziende.filter(a=>{const m=resolveMandate(fiscal.mandates.data??[],a.id,new Date().toLocaleDateString('sv-SE'));return subjectFilter==='all'||(subjectFilter==='unassigned'?!m:m?.subject_id===subjectFilter);}).map((azienda, idx) => (
+              (() => {
+              const filtrate = aziende.filter(a=>{const m=resolveMandate(fiscal.mandates.data??[],a.id,new Date().toLocaleDateString('sv-SE'));return subjectFilter==='all'||(subjectFilter==='unassigned'?!m:m?.subject_id===subjectFilter);}).filter((a) => {
+                const r = righePerId.get(a.id);
+                if (mostra === "tutte") return true;
+                if (!r || r.fatturato == null) return false;
+                if (mostra === "ferme") return r.fatturato === 0;
+                if (mostra === "crescita") return (r.variazione ?? 0) > 0;
+                return (r.variazione ?? 0) < 0;
+              });
+              const ordine = new Map(ordinaAziende(filtrate.map((a) => righePerId.get(a.id) ?? { id: a.id, nome: a.nome, fatturato: null, precedente: null, variazione: null, clientiAttivi: null, ordini: null, provvigioni: null, ultimoOrdine: null }), ordina).map((r, i) => [r.id, i]));
+              const ordinate = [...filtrate].sort((a, b) => (ordine.get(a.id) ?? 0) - (ordine.get(b.id) ?? 0));
+              if (ordinate.length === 0) return <p className="rounded-xl border bg-card p-6 text-center text-sm text-muted-foreground shadow-card">Nessuna azienda corrisponde al filtro «{MOSTRA[mostra]}».</p>;
+              return (<>
+              {vista === "tabella" && (
+                <div className="hidden lg:block">
+                  <TabellaAziende righe={ordinate.map((a) => righePerId.get(a.id)!).filter(Boolean)} loghi={new Map(ordinate.map((a) => [a.id, a.logo_url ?? null]))} annoPrec={annoPrec} />
+                </div>
+              )}
+              <div className={`grid min-w-0 grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3 ${vista === "tabella" ? "lg:hidden" : ""}`}>
+                {ordinate.map((azienda) => (
                   <div key={azienda.id} className="min-w-0">
                     <label className="flex min-h-11 items-center gap-3 text-xs text-muted-foreground"><Checkbox aria-label={`Seleziona azienda ${azienda.nome}`} checked={selectedCompanies.includes(azienda.id)} onCheckedChange={checked=>setSelectedCompanies(prev=>checked===true?[...prev,azienda.id]:prev.filter(id=>id!==azienda.id))}/>Intestatario: {fiscal.subjects.data?.find(s=>s.id===resolveMandate(fiscal.mandates.data??[],azienda.id,new Date().toLocaleDateString('sv-SE'))?.subject_id)?.name??'Da assegnare'}</label>
                     <AziendaCard
                       azienda={azienda}
                       onEdit={openEditDialog}
                       onDelete={(id) => deleteAzienda.mutate(id)}
+                      indicatori={<IndicatoriAzienda riga={righePerId.get(azienda.id)} annoPrec={annoPrec} caricamento={cruscotto.caricamento} />}
                     />
                   </div>
                 ))}
               </div>
+              </>);
+              })()
             )}
           </TabsContent>
 

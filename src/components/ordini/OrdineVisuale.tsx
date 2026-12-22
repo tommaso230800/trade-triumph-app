@@ -131,7 +131,7 @@ export function MonogrammaAzienda({ nome, logo, aziendaId }: { nome?: string | n
       className="flex h-9 w-9 shrink-0 items-center justify-center overflow-hidden rounded-lg text-xs font-bold"
       style={logo ? undefined : { backgroundColor: colore, color: readableTextColor(colore) }}
     >
-      {logo ? <img src={logo} alt="" className="h-full w-full object-cover" /> : getIniziali(nome)}
+      {logo ? <img src={logo} alt="" className="max-h-full max-w-full object-contain" /> : getIniziali(nome)}
     </span>
   );
 }
