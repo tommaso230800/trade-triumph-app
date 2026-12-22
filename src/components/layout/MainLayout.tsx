@@ -1,11 +1,13 @@
 import { chiudiSplash } from "@/lib/splash";
 import { ReactNode, useEffect, useState } from "react";
-import { useNavigate, useLocation } from "react-router-dom";
+import { Link, useNavigate, useLocation } from "react-router-dom";
 import { Sidebar } from "./Sidebar";
 import { BottomNav } from "./BottomNav";
 import { QuickActionsMenu } from "./QuickActions";
 import { supabase } from "@/integrations/supabase/client";
-import { Loader2 } from "lucide-react";
+import { AgencyLogo } from "@/components/brand/AgencyLogo";
+import { useTheme } from "@/hooks/useTheme";
+import { Loader2, Menu } from "lucide-react";
 import { InternalSearch } from "./InternalSearch";
 import { BarraContesto } from "./BarraContesto";
 import { NotificationBell } from "@/components/notifiche/NotificationBell";
@@ -22,6 +24,7 @@ const authRedirect = () => {
 };
 
 export function MainLayout({ children }: MainLayoutProps) {
+  const { design } = useTheme();
   const navigate = useNavigate();
   const location = useLocation();
   const [isAuthenticated, setIsAuthenticated] = useState<boolean | null>(null);
@@ -101,7 +104,27 @@ export function MainLayout({ children }: MainLayoutProps) {
         className="lg:pl-32 xl:pl-72 min-h-screen min-h-[100dvh] overflow-y-auto overflow-x-hidden text-foreground"
         style={{ WebkitOverflowScrolling: 'touch' }}
       >
-        <div className="crm-page min-w-0 p-4 pt-6 pb-24 arioso:pb-28 lg:p-8 lg:pt-4 lg:pb-8 arioso:lg:pb-8 arioso:mx-auto arioso:max-w-screen-2xl panel:mx-auto panel:max-w-screen-2xl panel:md:p-6 panel:md:pb-28 panel:lg:p-8 panel:lg:pt-4"><div className="mb-6 flex items-center gap-2 print:hidden"><BarraContesto /><div className="min-w-0 flex-1 lg:max-w-md arioso:lg:ml-auto arioso:lg:flex-none"><InternalSearch /></div><div className="hidden lg:ml-auto lg:block arioso:lg:ml-0"><QuickActionsMenu /></div><AssistenteButton /><NotificationBell /></div><div id="contenuto" tabIndex={-1} className="outline-none">{children}</div></div>
+        <div className="crm-page min-w-0 p-4 pt-6 pb-24 arioso:pb-28 lg:p-8 lg:pt-4 lg:pb-8 arioso:lg:pb-8 arioso:mx-auto arioso:max-w-screen-2xl panel:mx-auto panel:max-w-screen-2xl panel:md:p-6 panel:md:pb-28 panel:lg:p-8 panel:lg:pt-4">
+          <div className="crm-tools mb-6 flex items-center gap-2 print:hidden">
+            {design === "amg" && (
+              <Link to="/" aria-label="Home AMG" className="flex h-11 min-w-0 flex-1 items-center lg:hidden">
+                <AgencyLogo variant="marchio" title="" className="w-full max-w-28" />
+              </Link>
+            )}
+            <BarraContesto />
+            <div className="crm-search min-w-0 flex-1 lg:max-w-md arioso:lg:ml-auto arioso:lg:flex-none"><InternalSearch /></div>
+            <div className="hidden lg:ml-auto lg:block arioso:lg:ml-0"><QuickActionsMenu /></div>
+            <AssistenteButton />
+            <NotificationBell />
+            {design === "amg" && (
+              <button type="button" className="amg-menu lg:hidden" aria-label="Altre sezioni"
+                aria-expanded={mobileMenuOpen} onClick={() => setMobileMenuOpen(true)}>
+                <Menu className="h-5 w-5" />
+              </button>
+            )}
+          </div>
+          <div id="contenuto" tabIndex={-1} className="outline-none">{children}</div>
+        </div>
       </main>
       <BottomNav
         onOpenMore={() => setMobileMenuOpen(true)}

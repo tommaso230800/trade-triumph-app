@@ -63,6 +63,8 @@ import { OrdiniSection } from "@/components/ordini/OrdiniSection";
 import { OrdiniSelectionBar } from "@/components/ordini/OrdiniSelectionBar";
 import type { OrdiniTableRow } from "@/components/ordini/ordiniShared";
 import type { OrdineCardAction } from "@/components/ordini/OrdineCard";
+import { verificaRigheCreate, RigheDaVerificare } from "@/lib/salvataggioOrdine";
+import { useConfermaOrdine } from "@/components/ordini/ConfermaOrdine";
 import { NuovoOrdineDialog, type OrdinePrefill } from "@/components/ordini/NuovoOrdineDialog";
 import { OrderDraftsPanel } from "@/components/ordini/OrderDraftsPanel";
 import type { OrderDraftRow } from "@/hooks/useOrderDrafts";
@@ -121,6 +123,7 @@ const Ordini = () => {
   const [isEditDialogOpen, setIsEditDialogOpen] = useState(false);
   const [editingOrdine, setEditingOrdine] = useState<Ordine | null>(null);
   const [isProformaOpen, setIsProformaOpen] = useState(false);
+  const { confermaOrdine, mostraConferma } = useConfermaOrdine();
   const [proformaData, setProformaData] = useState<ProformaData | null>(null);
   const [isImportPDFOpen, setIsImportPDFOpen] = useState(false);
   const [isMultiImportOpen, setIsMultiImportOpen] = useState(false);
@@ -563,7 +566,7 @@ const Ordini = () => {
                 </DropdownMenuContent>
               </DropdownMenu>
               <Button
-                className="h-11 min-w-0 flex-1 gap-2 rounded-lg bg-scatto-accent font-semibold text-white hover:bg-scatto-accent/90 sm:flex-none sm:px-6"
+                className="amg-order h-11 min-w-0 flex-1 gap-2 rounded-lg bg-scatto-accent font-semibold text-white hover:bg-scatto-accent/90 sm:flex-none sm:px-6"
                 onClick={() => setIsDialogOpen(true)}
               >
                 <Plus className="h-4 w-4" />
@@ -674,11 +677,9 @@ const Ordini = () => {
           draft={resumeDraft}
           prefill={importPrefill}
           clienteIniziale={nuovoClienteId}
-          onOrderCreated={(data) => {
-            setProformaData(data);
-            setIsProformaOpen(true);
-          }}
+          onOrderCreated={mostraConferma}
         />
+        {confermaOrdine}
 
         <ModificaOrdineDialog
           key={editingOrdine?.id ?? "nessun-ordine"}
@@ -726,7 +727,7 @@ const Ordini = () => {
                 data_ordine: data.data_ordine,
               });
 
-              await createRigheBatch.mutateAsync(
+              const salvate = await createRigheBatch.mutateAsync(
                 data.righe.map((riga) => ({
                   ordine_id: ordine.id,
                   prodotto_id: riga.prodotto_id,
@@ -738,7 +739,10 @@ const Ordini = () => {
                   sc3: 0,
                 }))
               );
+              verificaRigheCreate(ordine.id, data.righe.length, salvate);
+              toast.success("Ordine creato con successo!");
             } catch (error) {
+              if (error instanceof RigheDaVerificare) toast.error(error.message);
               console.error("Error importing order:", error);
             }
           }}
@@ -763,7 +767,7 @@ const Ordini = () => {
               tipo_pagamento: data.tipo_pagamento,
               data_ordine: data.data_ordine,
             });
-            await createRigheBatch.mutateAsync(
+            const salvate = await createRigheBatch.mutateAsync(
               data.righe.map((r) => ({
                 ordine_id: ordine.id,
                 prodotto_id: r.prodotto_id,
@@ -775,6 +779,8 @@ const Ordini = () => {
                 sc3: r.sc3 || 0,
               }))
             );
+            verificaRigheCreate(ordine.id, data.righe.length, salvate);
+            toast.success("Ordine creato con successo!");
           }}
         />
 

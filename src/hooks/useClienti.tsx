@@ -85,7 +85,6 @@ export function useCreateCliente() {
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ["clienti"] });
       queryClient.invalidateQueries({ queryKey: ["stats"] });
-      toast.success("Cliente aggiunto con successo!");
     },
     onError: (error) => {
       toast.error("Errore: " + error.message);

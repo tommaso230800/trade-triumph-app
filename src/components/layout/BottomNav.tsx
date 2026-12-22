@@ -1,5 +1,6 @@
 import { Link, useLocation } from "react-router-dom";
-import { LayoutDashboard, Users, ShoppingCart, Wallet, Menu } from "lucide-react";
+import { useTheme } from "@/hooks/useTheme";
+import { Home, Plus, FileText, ChartColumn, LayoutDashboard, Users, ShoppingCart, Wallet, Menu } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { QuickActions } from "./QuickActions";
 import { Button } from "@/components/ui/button";
@@ -18,6 +19,14 @@ const items: BottomNavItem[] = [
   { name: "Provv.", href: "/provvigioni", icon: Wallet },
 ];
 
+const amgItems = [
+  { href: "/", name: "Home", icon: Home },
+  { href: "/clienti", name: "Clienti", icon: Users },
+  { href: "/ordini?nuovo=1", name: "Ordine", icon: Plus, create: true },
+  { href: "/ordini", name: "Ordini", icon: FileText },
+  { href: "/analytics", name: "KPI", icon: ChartColumn },
+];
+
 interface BottomNavProps {
   onOpenMore: () => void;
   moreActive: boolean;
@@ -32,6 +41,24 @@ export function BottomNav({ onOpenMore, moreActive }: BottomNavProps) {
   const location = useLocation();
   // "Tab Bar": la pillola della sezione attiva scorre fino alla nuova.
   const { listRef, thumbRef } = useSlidingThumb<HTMLElement>('[aria-current="page"] [data-tab-pill]', "bottom-nav");
+
+  const { design } = useTheme();
+  if (design === "amg") {
+    return (
+      <nav aria-label="Navigazione rapida" className="amg-dock fixed z-40 grid grid-cols-5 lg:hidden print:hidden">
+        {amgItems.map(({ name, href, icon: Icon, create }) => {
+          const active = location.pathname === href || (href !== "/" && location.pathname.startsWith(href + "/"));
+          return (
+            <Link key={href} to={href} aria-current={active ? "page" : undefined}
+              aria-label={create ? "Nuovo ordine" : name} className={create ? "amg-order" : undefined}>
+              <Icon aria-hidden className="h-5 w-5" />
+              {name}
+            </Link>
+          );
+        })}
+      </nav>
+    );
+  }
 
   return (
     <nav

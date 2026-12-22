@@ -164,6 +164,7 @@ const Impostazioni = () => {
                   {/* Anteprima schematica: sidebar + due card */}
                   {(() => {
                     const pv = {
+                      amg: { box: "amg-preview", side: "amg-preview-nav", card: "amg-preview-card", dot: "amg-preview-chart" },
                       classico: { box: "rounded-md border bg-[#f2f5fa]", side: "bg-[#e2e8f0]", card: "rounded-sm border bg-white", dot: "rounded-full bg-[#2563eb]" },
                       pannelli: { box: "rounded-xl bg-[#121419]", side: "rounded-lg bg-[#1a1d23]", card: "rounded-lg bg-[#1a1d23]", dot: "rounded-full bg-[#3b82f6]" },
                       unslop: { box: "rounded-md border border-black/10 bg-[#fafafa]", side: "rounded-sm border border-black/10 bg-white", card: "rounded-sm border border-black/10 bg-white", dot: "rounded-full bg-[#1b46c2]" },

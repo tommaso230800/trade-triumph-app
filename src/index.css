@@ -4,7 +4,7 @@
 
 @layer base {
   :root {
-    /* ===== Design Classico (predefinito): chiaro leggibile. Il design
+    /* ===== Design Classico: chiaro leggibile. Il design
        "Pannelli scuri" è in .design-panel più sotto. ===== */
     --background: 210 33% 96%;
     --foreground: 222 36% 14%;
@@ -1129,4 +1129,216 @@ a[href*="lovable.dev"][style*="position:fixed"] {
    basso: intestazione e piede della finestra lasciano spazio all'elenco. */
 [data-ricerca-compatta] [data-nascondi-in-ricerca] {
   display: none !important;
+}
+
+/* AMG · font variabile locale, licenza in public/fonts/archivo-OFL.txt */
+@font-face {
+  font-family: Archivo;
+  font-style: normal;
+  font-display: swap;
+  font-weight: 100 900;
+  font-stretch: 62% 125%;
+  src: url("/fonts/archivo-latin.woff2") format("woff2");
+}
+
+/* La miniatura in Impostazioni è visibile anche con gli altri design. */
+.amg-preview { background: #f3f3f4; border-radius: 14px; }
+.amg-preview-nav { background: #17191e; border-radius: 10px; }
+.amg-preview-card { background: white; border-radius: 9px; }
+.amg-preview-chart {
+  width: 85%;
+  height: 7px;
+  margin: 8px;
+  border-radius: 6px;
+  background: linear-gradient(90deg, #f7ca25 32%, #f47b16 32% 57%, #30b5eb 57% 76%, #788232 76% 88%, #182f67 88%);
+}
+
+@media screen {
+  .design-amg {
+    color-scheme: light;
+    --amg-red: #e42a17;
+    --amg-graphite: 223 13% 10%;
+    --background: 240 4% 95.5%;
+    --foreground: 220 13% 9%;
+    --primary: var(--amg-graphite);
+    --primary-foreground: 0 0% 100%;
+    --card: 0 0% 100%;
+    --card-foreground: var(--foreground);
+    --popover-foreground: var(--foreground);
+    --secondary: 220 8% 93%;
+    --secondary-foreground: var(--foreground);
+    --muted: var(--secondary);
+    --muted-foreground: 220 8% 39%;
+    --accent: 220 9% 92%;
+    --accent-foreground: var(--foreground);
+    --input: 220 7% 84%;
+    --border: 220 7% 90%;
+    --ring: 222 13% 35%;
+    --success: 156 85% 24%;
+    --warning: 32 96% 32%;
+    --warning-foreground: 0 0% 100%;
+    --destructive: 5 83% 42%;
+    --danger: var(--destructive);
+    --radius: 1rem;
+    --radius-xl: 1.375rem;
+    --radius-2xl: 1.75rem;
+    --sidebar-background: var(--amg-graphite);
+    --sidebar-foreground: 0 0% 100%;
+    --sidebar-item-foreground: 220 14% 88%;
+    --sidebar-item-icon: 220 10% 80%;
+    --sidebar-primary: 0 0% 100%;
+    --sidebar-primary-foreground: var(--amg-graphite);
+    --sidebar-accent: 223 8% 21%;
+    --sidebar-accent-foreground: 0 0% 100%;
+    --sidebar-border: 223 8% 23%;
+    --sidebar-ring: 0 0% 100%;
+    --shadow-card: 0 5px 18px -8px rgb(23 25 30 / 16%);
+    --shadow-card-hover: var(--shadow-card);
+    --shadow-glow: var(--shadow-card);
+    --amg-font: Archivo, -apple-system, BlinkMacSystemFont, sans-serif;
+  }
+
+  .design-amg body,
+  .design-amg :is(h1,h2,h3,h4,.font-display,.font-sans):not(.light, .light *) {
+    font-family: var(--amg-font);
+  }
+  /* Lascia invariati tipografia e raggi dei documenti chiari, anche nella cattura PDF. */
+  .design-amg .light {
+    font-family: 'DM Sans', -apple-system, BlinkMacSystemFont, sans-serif;
+    --radius: .5rem;
+    --radius-xl: .75rem;
+    --radius-2xl: 1rem;
+  }
+  .design-amg .crm-page h1:not(.light *) {
+    font-weight: 800;
+    letter-spacing: -.025em;
+    font-stretch: 108%;
+    line-height: 1.1;
+    overflow-wrap: anywhere;
+  }
+  .design-amg .crm-page h1:is(.page-title,.text-2xl) { font-size: clamp(1.75rem, 3vw, 2.5rem); }
+  .design-amg .tabular-nums:not(.light *) { font-variant-numeric: tabular-nums; }
+  .design-amg .ui-card.border-border:not(.light *) { border-color: transparent; }
+  .design-amg :is(.ui-btn,.ui-input,[role=combobox]):not(.light *) {
+    min-height: 44px;
+    min-width: 44px;
+  }
+  .design-amg .ui-btn:not(.light *) { font-weight: 650; }
+  .design-amg [role=progressbar]:not(.light *) > div { background: var(--amg-red); }
+  .design-amg :is([role=alertdialog],[role=dialog].rounded-xl):not(.light *) {
+    border-radius: var(--radius-xl);
+    box-shadow: var(--shadow-card);
+  }
+  .design-amg .superficie-protagonista {
+    --scatto-surface: var(--amg-graphite);
+    --scatto-ink: 0 0% 100%;
+    --scatto-muted: 220 9% 78%;
+    --scatto-line: 220 8% 26%;
+    --scatto-success: 156 78% 63%;
+    --scatto-danger: 6 100% 74%;
+    --muted: var(--scatto-line);
+    color: white;
+    border-color: transparent;
+    border-radius: var(--radius-2xl);
+  }
+  .design-amg .superficie-protagonista .tabular-nums {
+    font-weight: 800;
+    letter-spacing: -.025em;
+    overflow-wrap: anywhere;
+  }
+  .design-amg ol[aria-label="Avanzamento ordine"] { --order-blue: 5.57 81.67% 49.22%; }
+  .design-amg ol[aria-label="Avanzamento ordine"] button,
+  .design-amg [aria-controls="ordini-filtri"] { min-width: 44px; }
+  .design-amg .amg-order {
+    color: white;
+    background: var(--amg-red);
+    font-weight: 700;
+  }
+  .design-amg .amg-order:hover { background: #c72414; }
+
+  .design-amg aside.bg-sidebar { border-color: transparent; }
+  .design-amg aside.bg-sidebar :is(nav a,.rounded-full) { border-radius: var(--radius); }
+  .design-amg aside.bg-sidebar :is(.text-destructive,.text-muted-foreground) {
+    color: hsl(var(--sidebar-item-foreground));
+  }
+  .design-amg aside.bg-sidebar .bg-sidebar-accent { font-weight: 700; }
+  .design-amg aside.bg-sidebar > div:first-child a {
+    display: flex;
+    align-items: center;
+    min-height: 44px;
+    max-width: 8rem;
+  }
+  .design-amg .amg-new, .design-amg .amg-rail {
+    display: flex;
+    align-items: center;
+    flex-shrink: 0;
+    gap: .75rem;
+    border-radius: var(--radius);
+    margin: .5rem .75rem 0;
+    padding: 0 1rem;
+    min-height: 48px;
+    font-size: .9375rem;
+  }
+  .design-amg nav .amg-new { margin: 0 0 .5rem; }
+  .design-amg .amg-rail { flex-direction: column; justify-content: center; gap: .25rem; padding: 0; font-size: .75rem; min-height: 56px; margin: .25rem; }
+  .design-amg .crm-tools :is(.crm-search button,.bg-background,.amg-menu) {
+    background: hsl(var(--card));
+    border: 0;
+    border-radius: var(--radius);
+    box-shadow: var(--shadow-card);
+  }
+  .design-amg .crm-tools :is(button,a):hover { filter: brightness(.96); }
+  .design-amg .crm-tools [aria-label="Crea nuovo"] {
+    background: hsl(var(--primary));
+    color: hsl(var(--primary-foreground));
+  }
+  .design-amg .amg-menu {
+    width: 44px;
+    height: 44px;
+    text-align: center;
+  }
+  .design-amg .amg-menu svg { margin: auto; }
+  .design-amg .amg-dock {
+    left: max(.75rem, env(safe-area-inset-left));
+    right: max(.75rem, env(safe-area-inset-right));
+    bottom: max(.75rem, env(safe-area-inset-bottom));
+    max-width: 32rem;
+    margin-inline: auto;
+    background: hsl(var(--sidebar-background));
+    border-radius: 1.5rem;
+    padding: .375rem;
+    box-shadow: var(--shadow-card);
+  }
+  .design-amg .amg-dock a {
+    min-height: 56px;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    gap: .1875rem;
+    border-radius: var(--radius);
+    font-size: .75rem;
+    font-weight: 600;
+  }
+  .design-amg .amg-dock a:not(.amg-order) { color: hsl(var(--sidebar-item-foreground)); }
+  .design-amg .amg-dock a[aria-current=page] {
+    color: white;
+    background: hsl(var(--sidebar-accent));
+  }
+  .design-amg :is(.amg-dock,aside.bg-sidebar) :focus-visible {
+    outline: 2px solid white;
+    outline-offset: -3px;
+  }
+}
+
+@media screen and (max-width: 1023px) {
+  .design-amg .crm-page { padding-top: 1rem; padding-bottom: calc(6rem + env(safe-area-inset-bottom)); }
+  .design-amg .crm-tools { gap: .375rem; }
+  .design-amg .crm-search { flex: 0 0 44px; }
+  .design-amg .crm-search button { font-size: 0; justify-content: center; gap: 0; padding: 0; }
+  .design-amg .crm-search button svg { width: 20px; height: 20px; }
+}
+@media screen and (max-height: 650px) {
+  .design-amg aside.bg-sidebar { overflow-y: auto; }
+  .design-amg aside.bg-sidebar > nav { flex: none; overflow: visible; }
 }

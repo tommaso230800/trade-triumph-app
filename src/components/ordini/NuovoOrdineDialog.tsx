@@ -67,7 +67,7 @@ import {
   type PriceSource,
   type LastOrderPriceInfo,
 } from "@/lib/priceResolver";
-import type { ProformaData } from "./ProformaDialog";
+import type { OrdineCreato } from "./ConfermaOrdine";
 import { OrdineRigaEditor } from "./OrdineRigaEditor";
 import { Bump } from "@/components/ui/moments";
 import { PromozioniAttiveAlert } from "./PromozioniAttiveAlert";
@@ -79,7 +79,7 @@ import { accisaTotale, accisaValida } from "@/lib/accisa";
 import { supabase } from "@/integrations/supabase/client";
 import { saveOrderDraft, deleteOrderDraft, invalidateOrderDrafts, type OrderDraftRow } from "@/hooks/useOrderDrafts";
 import { useQueryClient } from "@tanstack/react-query";
-import { nuovoIdOrdine, messaggioErroreSalvataggio, type StatoSalvataggio } from "@/lib/salvataggioOrdine";
+import { nuovoIdOrdine, righeGiaPresenti, verificaRigheCreate, RigheDaVerificare, messaggioErroreSalvataggio, type StatoSalvataggio } from "@/lib/salvataggioOrdine";
 
 type RigaOrdine = {
   prodotto_id: string;
@@ -156,7 +156,7 @@ const decimalIt = (n: number) => String(Number(n.toFixed(4))).replace(".", ",");
 interface NuovoOrdineDialogProps {
   open: boolean;
   onOpenChange: (open: boolean) => void;
-  onOrderCreated: (data: ProformaData) => void;
+  onOrderCreated: (data: OrdineCreato) => void;
   prefill?: OrdinePrefill | null;
   /** Bozza da riprendere: ripristina dati, righe e sezione. */
   draft?: OrderDraftRow | null;
@@ -246,6 +246,7 @@ export function NuovoOrdineDialog({ open, onOpenChange, onOrderCreated, prefill,
   // Uscita protetta: con dati inseriti si chiede conferma (la bozza resta salvata).
   const handleOpenChange = (v: boolean) => {
     if (v) { onOpenChange(true); return; }
+    if (submitLock.current) return;
     if (hasContent && dirtyRef.current) { setExitConfirm(true); return; }
     closeNow();
   };
@@ -858,26 +859,31 @@ export function NuovoOrdineDialog({ open, onOpenChange, onOrderCreated, prefill,
 
     // Se l'ordine era già salvato da un tentativo precedente, le righe (salvate
     // tutte insieme o nessuna) potrebbero esserci già: non si duplicano.
-    const righeGiaSalvate = ordine.gia_salvato
-      ? ((await supabase.from("ordini_righe").select("id", { count: "exact", head: true }).eq("ordine_id", ordine.id)).count ?? 0) > 0
-      : false;
-    if (!righeGiaSalvate) await createRigheBatch.mutateAsync(
-      righe.map((riga) => ({
-        ordine_id: ordine.id,
-        prodotto_id: riga.prodotto_id,
-        quantita_pezzi: riga.quantita_pezzi,
-        quantita_cartoni: riga.quantita_cartoni,
-        // Confezione al momento della vendita: le modifiche future al catalogo non riscrivono lo storico.
-        pezzi_per_cartone: riga.pezzi_per_cartone > 0 ? riga.pezzi_per_cartone : null,
-        prezzo_unitario: riga.is_omaggio ? 0 : parseDecimalInput(riga.prezzo_unitario),
-        sc1: riga.is_omaggio ? 0 : parseDecimalInput(riga.sc1),
-        sc2: riga.is_omaggio ? 0 : parseDecimalInput(riga.sc2),
-        sc3: riga.is_omaggio ? 0 : parseDecimalInput(riga.sc3),
-        is_omaggio: !!riga.is_omaggio,
-        // Inviata solo se presente: senza prodotti con accisa il salvataggio resta identico.
-        ...(accisaValida(riga.accisa_pezzo) ? { accisa_pezzo: accisaValida(riga.accisa_pezzo) } : {}),
-      }))
+    if (!ordine.id || ordine.id !== idOrdineRef.current) throw new RigheDaVerificare();
+    const righeGiaSalvate = ordine.gia_salvato && righeGiaPresenti(
+      await supabase.from("ordini_righe").select("id", { count: "exact", head: true }).eq("ordine_id", ordine.id),
+      righe.length,
     );
+    if (!righeGiaSalvate) {
+      const salvate = await createRigheBatch.mutateAsync(
+        righe.map((riga) => ({
+          ordine_id: ordine.id,
+          prodotto_id: riga.prodotto_id,
+          quantita_pezzi: riga.quantita_pezzi,
+          quantita_cartoni: riga.quantita_cartoni,
+          // Confezione al momento della vendita: le modifiche future al catalogo non riscrivono lo storico.
+          pezzi_per_cartone: riga.pezzi_per_cartone > 0 ? riga.pezzi_per_cartone : null,
+          prezzo_unitario: riga.is_omaggio ? 0 : parseDecimalInput(riga.prezzo_unitario),
+          sc1: riga.is_omaggio ? 0 : parseDecimalInput(riga.sc1),
+          sc2: riga.is_omaggio ? 0 : parseDecimalInput(riga.sc2),
+          sc3: riga.is_omaggio ? 0 : parseDecimalInput(riga.sc3),
+          is_omaggio: !!riga.is_omaggio,
+          // Inviata solo se presente: senza prodotti con accisa il salvataggio resta identico.
+          ...(accisaValida(riga.accisa_pezzo) ? { accisa_pezzo: accisaValida(riga.accisa_pezzo) } : {}),
+        }))
+      );
+      verificaRigheCreate(ordine.id, righe.length, salvate);
+    }
 
     const cliente = clienti?.find((c) => c.id === formData.cliente_id);
     const azienda = aziende?.find((a) => a.id === formData.azienda_id);
@@ -889,7 +895,7 @@ export function NuovoOrdineDialog({ open, onOpenChange, onOrderCreated, prefill,
       })
       .filter(Boolean) as { nome: string; tipo: string; valore: number }[];
 
-    onOrderCreated({
+    const proforma: OrdineCreato["proforma"] = {
       ordine_id: ordine.id,
       azienda_id: ordine.azienda_id,
       codice: ordine.codice || `ORD-${ordine.id.slice(0, 8)}`,
@@ -935,7 +941,7 @@ export function NuovoOrdineDialog({ open, onOpenChange, onOrderCreated, prefill,
         };
       }),
       promozioni_applicate: promozioniApplicate.length > 0 ? promozioniApplicate : undefined,
-    });
+    };
 
     // L'ordine è salvato: la bozza non serve più.
     saveSeq.current += 1;
@@ -949,16 +955,23 @@ export function NuovoOrdineDialog({ open, onOpenChange, onOrderCreated, prefill,
     idOrdineRef.current = null;
     setStatoSalvataggio("salvato");
     closeNow();
+    onOrderCreated({
+      proforma,
+      cliente: cliente?.nome,
+      azienda: azienda?.nome,
+      codice: ordine.codice,
+      totale: ordine.totale,
+    });
     } catch (err) {
       // I dati del modulo restano: si può riprovare, con lo stesso ID ordine.
       setStatoSalvataggio("errore");
-      setErroreSalvataggio(messaggioErroreSalvataggio(err));
+      setErroreSalvataggio(err instanceof RigheDaVerificare ? err.message : messaggioErroreSalvataggio(err));
     } finally {
       submitLock.current = false;
     }
   };
 
-  const isSubmitting = createOrdine.isPending || createRigheBatch.isPending;
+  const isSubmitting = statoSalvataggio === "salvataggio" || createOrdine.isPending || createRigheBatch.isPending;
   // Il catalogo dipende dal fornitore: con prodotti già inseriti il cambio
   // chiede conferma, mai una cancellazione silenziosa delle righe.
   const applicaAzienda = (id: string) => {

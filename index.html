@@ -23,7 +23,7 @@
     <meta name="apple-mobile-web-app-title" content="AMG HO.RE.CA" />
     <meta name="format-detection" content="telephone=no" />
     <!-- Theme Color for iOS Safari -->
-    <meta name="theme-color" content="#f2f5fa" />
+    <meta name="theme-color" content="#f3f3f4" />
     
     <!-- Prevent iOS zoom on input focus -->
     <meta name="format-detection" content="telephone=no" />
@@ -71,8 +71,8 @@
         // Stesso sfondo del design scelto sul dispositivo (Impostazioni → Design).
         try {
           var d = localStorage.getItem("app-design"), t = localStorage.getItem("app-theme");
-          var dark = d === "pannelli" || ((!d || d === "classico") && t === "dark");
-          el.style.background = d === "pannelli" ? "#121419" : dark ? "#0f141d" : d === "unslop" ? "#fafafa" : d === "tremor" ? "#f9fafb" : d === "arioso" ? "#eef0f7" : "#f2f5fa";
+          var dark = d === "pannelli" || (d === "classico" && t === "dark");
+          el.style.background = !d || d === "amg" ? "#f3f3f4" : d === "pannelli" ? "#121419" : dark ? "#0f141d" : d === "unslop" ? "#fafafa" : d === "tremor" ? "#f9fafb" : d === "arioso" ? "#eef0f7" : "#f2f5fa";
           if (dark) {
             el.classList.add("sp-dark");
             // Versione chiara del logo: invertire i colori renderebbe azzurro il rosso del marchio.

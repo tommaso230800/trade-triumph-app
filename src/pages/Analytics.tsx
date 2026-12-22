@@ -27,7 +27,7 @@ import { OrdersStatusDonut } from "@/components/kpi/OrdersStatusDonut";
 import { MonthlyComparisonCards } from "@/components/kpi/MonthlyComparisonCards";
 import { ClientRevenueCards } from "@/components/kpi/ClientRevenueCards";
 import { KpiEntityCards } from "@/components/kpi/KpiEntityCards";
-import { buildAziendaColorMap } from "@/lib/aziendaColor";
+import { useColoriMandanti } from "@/lib/aziendaColor";
 import { formatCompact, formatCurrency, formatNumberIT, mesiLabel } from "@/components/kpi/kpiShared";
 import { MultiSelect } from "@/components/ui/multi-select";
 import { Button } from "@/components/ui/button";
@@ -123,10 +123,7 @@ const Analytics = ({ lockedAziendaId, title, description }: AnalyticsProps = {})
     (stats?.allAziende || []).forEach((a: any) => m.set(a.id, a.nome));
     return m;
   }, [stats?.allAziende]);
-  const aziendaColorMap = useMemo(
-    () => buildAziendaColorMap(stats?.allAziende || []),
-    [stats?.allAziende]
-  );
+  const aziendaColorMap = useColoriMandanti(stats?.allAziende);
   const clientiNames = useMemo(() => {
     const m = new Map<string, string>();
     (stats?.allClienti || []).forEach((c: any) => m.set(c.id, c.nome));

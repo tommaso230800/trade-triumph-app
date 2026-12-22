@@ -17,7 +17,10 @@ import {
   BellRing,
   Gauge,
   Activity,
-  FileText,
+  Plus,
+  MapPin,
+  UserPlus,
+  BellPlus,
   PieChart,
   Bell,
   Stethoscope,
@@ -28,7 +31,7 @@ import {
 import { cn } from "@/lib/utils";
 import { Button } from "@/components/ui/button";
 import { useMemo, useState } from "react";
-import { supabase } from "@/integrations/supabase/client";
+import { useTheme } from "@/hooks/useTheme";
 import { useAziende } from "@/hooks/useAziende";
 import { AgencyLogo } from "@/components/brand/AgencyLogo";
 import {
@@ -94,6 +97,7 @@ interface SidebarProps {
 }
 
 export function Sidebar({ mobileOpen, onMobileOpenChange }: SidebarProps) {
+  const amg = useTheme().design === "amg";
   const location = useLocation();
   const navigate = useNavigate();
   const [openMenus, setOpenMenus] = useState<string[]>([]);
@@ -113,8 +117,20 @@ export function Sidebar({ mobileOpen, onMobileOpenChange }: SidebarProps) {
     );
     // Mail: solo per il profilo che usa l'agente email, subito dopo Ordini.
     if (mailAbilitata) items.splice(2, 0, { name: "Mail", href: "/mail", icon: Mail, badge: daSistemare || undefined });
+    if (amg) {
+      const clienti = items.findIndex(item => item.href === "/clienti");
+      if (clienti >= 0) items.splice(1, 0, ...items.splice(clienti, 1));
+      items.push({ name: "Mappa", href: "/mappa", icon: MapPin });
+      return items.map(item => item.href === "/analytics" ? { ...item, name: "KPI" } : item);
+    }
     return items;
-  }, [aziende, mailAbilitata, daSistemare]);
+  }, [aziende, mailAbilitata, daSistemare, amg]);
+
+  const nuovoOrdine = amg && (
+    <Link to="/ordini?nuovo=1" className="amg-order amg-new" onClick={() => onMobileOpenChange(false)}>
+      <Plus size={20} aria-hidden /> Nuovo ordine
+    </Link>
+  );
 
 
   const closeMobile = () => onMobileOpenChange(false);
@@ -298,7 +314,7 @@ export function Sidebar({ mobileOpen, onMobileOpenChange }: SidebarProps) {
       {/* Mobile overlay */}
       {mobileOpen && (
         <div
-          className="fixed inset-0 z-40 bg-foreground/40 panel:bg-black/60 lg:hidden"
+          className="fixed inset-0 z-40 amg:z-50 bg-foreground/40 panel:bg-black/60 lg:hidden"
           onClick={closeMobile}
         />
       )}
@@ -313,6 +329,7 @@ export function Sidebar({ mobileOpen, onMobileOpenChange }: SidebarProps) {
         </div>
         {/* Un solo elenco scorrevole: su iPad orizzontale (768px di altezza) le
             sezioni restano tutte raggiungibili senza un blocco fisso in basso. */}
+        {amg && <Link to="/ordini?nuovo=1" aria-label="Nuovo ordine" className="amg-order amg-rail"><Plus size={20} />Ordine</Link>}
         <nav className="min-h-0 flex-1 space-y-1 overflow-y-auto px-1 py-2 safe-bottom">
           {navigation.map((item) => (
             <NavRailItem key={item.name} item={item} />
@@ -337,9 +354,10 @@ export function Sidebar({ mobileOpen, onMobileOpenChange }: SidebarProps) {
       <aside aria-label="Navigazione principale" className="fixed bottom-4 left-4 top-4 z-50 hidden w-64 flex-col overflow-hidden rounded-xl border border-sidebar-border bg-sidebar arioso:rounded-2xl arioso:border-transparent arioso:shadow-lg xl:flex">
         <div className="px-6 pb-2 pt-6">
           <Link to="/" aria-label="Agenzia Mazzi Group, Home" className="block w-48 rounded-lg text-sidebar-foreground">
-            <AgencyLogo variant="compatto" title="" className="w-full" />
+            <AgencyLogo variant={amg ? "marchio" : "compatto"} title="" className="w-full" />
           </Link>
         </div>
+        {nuovoOrdine}
         <nav className="min-h-0 flex-1 space-y-1 overflow-y-auto px-3 py-4">
           {navigation.map((item) => (
             <NavItemComponent key={item.name} item={item} />
@@ -351,6 +369,8 @@ export function Sidebar({ mobileOpen, onMobileOpenChange }: SidebarProps) {
 
       {/* Mobile sidebar - with safe areas */}
       <aside
+        aria-hidden={!mobileOpen}
+        ref={node => { if (node) node.inert = !mobileOpen; }}
         className={cn(
           "fixed inset-y-0 left-0 z-50 w-72 max-w-full bg-sidebar rounded-r-xl arioso:rounded-r-2xl border-r border-sidebar-border flex flex-col transition-transform duration-200 motion-reduce:transition-none ease-out lg:hidden safe-top safe-bottom",
           mobileOpen ? "translate-x-0 shadow-lg" : "-translate-x-full"
@@ -359,7 +379,7 @@ export function Sidebar({ mobileOpen, onMobileOpenChange }: SidebarProps) {
         {/* Logo */}
         <div className="flex h-16 sm:h-20 items-center gap-3 px-3 sm:px-4 border-b border-sidebar-border">
           <div className="flex-1 min-w-0 text-sidebar-foreground">
-            <AgencyLogo variant="compatto" className="w-36 sm:w-44" />
+            <AgencyLogo variant={amg ? "marchio" : "compatto"} className="w-36 sm:w-44" />
           </div>
           <Button
             variant="ghost"
@@ -374,6 +394,13 @@ export function Sidebar({ mobileOpen, onMobileOpenChange }: SidebarProps) {
 
         {/* Navigation - touch friendly */}
         <nav className="min-h-0 flex-1 space-y-1 px-3 py-4 overflow-y-auto">
+          {nuovoOrdine}
+          {amg && (
+            <>
+              <NavItemComponent item={{ name: "Nuovo cliente", href: "/clienti?nuovo=1", icon: UserPlus }} />
+              <NavItemComponent item={{ name: "Nuovo promemoria", href: "/promemoria?nuovo=1", icon: BellPlus }} />
+            </>
+          )}
           {navigation.map((item) => (
             <NavItemComponent key={item.name} item={item} />
           ))}
