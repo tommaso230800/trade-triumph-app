@@ -8,8 +8,8 @@ import { useStatiEmail } from "@/hooks/useOrderEmail";
 import type { Ordine } from "@/hooks/useOrdini";
 import { conteggiDaGestire, ordiniAttiviAnno } from "@/lib/ordiniDaGestire";
 import { cn } from "@/lib/utils";
+import { formatCurrency, formatNumberIT } from "@/components/ordini/ordiniShared";
 
-const euro = (n: number) => new Intl.NumberFormat("it-IT", { style: "currency", currency: "EUR", maximumFractionDigits: 0 }).format(n);
 
 type Voce = { chiave: string; icona: LucideIcon; etichetta: string; valore: number | null; nota?: string; to: string; tono: "neutro" | "attenzione" | "errore" | "ok" };
 
@@ -46,7 +46,7 @@ export function DaGestireCard({ ordini, caricamento }: { ordini: Ordine[] | unde
       icona: CalendarClock,
       etichetta: "Fatture scadute",
       valore: nScadute,
-      nota: nScadute ? `${nScadute >= 20 ? "almeno " : ""}${euro(importoScadute)}` : undefined,
+      nota: nScadute ? `${nScadute >= 20 ? "almeno " : ""}${formatCurrency(importoScadute)}` : undefined,
       to: "/provvigioni",
       tono: nScadute ? "errore" : "neutro",
     },
@@ -71,7 +71,7 @@ export function DaGestireCard({ ordini, caricamento }: { ordini: Ordine[] | unde
                     <span className="block truncate text-xs text-scatto-muted">{v.chiave === "scadute" ? "Scadenziario non disponibile" : stati.isLoading ? "Carico gli esiti…" : "Stati email non disponibili"}</span>
                   )}
                 </span>
-                <span className="shrink-0 font-display text-lg font-bold tabular-nums text-scatto-ink">{v.valore === null ? "N/D" : v.valore.toLocaleString("it-IT")}</span>
+                <span className="shrink-0 font-display text-lg font-bold tabular-nums text-scatto-ink">{v.valore === null ? "N/D" : formatNumberIT(v.valore)}</span>
                 <ChevronRight className="h-4 w-4 shrink-0 text-scatto-muted" aria-hidden />
               </Link>
             </li>

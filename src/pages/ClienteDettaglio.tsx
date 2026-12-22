@@ -62,6 +62,11 @@ import { ClienteAgendaNote } from "@/components/clienti/ClienteAgendaNote";
 import type { TipoAzione } from "@/lib/chatCliente";
 import { isCounted, orderDate } from "@/lib/metricsEngine";
 import { formatNumber } from "@/lib/format";
+import { useAziende } from "@/hooks/useAziende";
+import { useScadutePerCliente } from "@/hooks/useScadutePerCliente";
+import { ScadutoCliente } from "@/components/clienti/SituazioneCliente";
+import { FatturatoPerAzienda } from "@/components/clienti/FatturatoPerAzienda";
+import { OrdineCardCompatta } from "@/components/ordini/OrdineVisuale";
 
 const statusConfig = {
   completato: { label: "Completato", className: "bg-success/10 text-success hover:bg-success/20" },
@@ -82,6 +87,8 @@ const ClienteDettaglio = () => {
   const { data: promozioniScadute } = useCanvassScadute();
   const { data: clientReports = [] } = useClientReports(id);
   const { data: reorderData = [] } = useClienteReorderTracking(id);
+  const { data: aziendeTutte } = useAziende();
+  const scadutePerCliente = useScadutePerCliente();
   const [expandedPromo, setExpandedPromo] = useState<string | null>(null);
   const navigate = useNavigate();
   const [searchParams, setSearchParams] = useSearchParams();
@@ -287,6 +294,7 @@ const ClienteDettaglio = () => {
                   tone={cliente.status === "premium" ? "info" : cliente.status === "nuovo" ? "success" : "neutral"}
                   label={cliente.status.charAt(0).toUpperCase() + cliente.status.slice(1)}
                 />
+                <ScadutoCliente scaduto={scadutePerCliente.data?.get(cliente.id)} />
               </div>
             </div>
             <div className="flex gap-2">
@@ -298,7 +306,7 @@ const ClienteDettaglio = () => {
               </Button>
             </div>
           </div>
-          <ClienteQuickActions cliente={cliente} />
+          <ClienteQuickActions cliente={cliente} onVisita={() => setTab("visite")} onNota={() => setTab("chat")} />
         </header>
 
         {/* Situazione commerciale in una riga: fatturato, confronto, ultimo ordine, riordino */}
@@ -449,6 +457,15 @@ const ClienteDettaglio = () => {
               </div>
             </div>
 
+            {clienteYoY && (
+              <FatturatoPerAzienda
+                voci={Array.from(clienteYoY.aziendeYoY.values())}
+                nomi={new Map((aziendeTutte ?? []).map((a) => [a.id, a.nome] as [string, string]))}
+                anno={annoCorrente}
+                totale={clienteYoY.curr.fatturato}
+              />
+            )}
+
             <ClienteAgendaNote clienteId={cliente.id} onApriChat={() => setTab("chat")} />
 
             {reorderData.length > 0 && (
@@ -503,7 +520,13 @@ const ClienteDettaglio = () => {
                     <Button asChild className="h-11"><Link className="amg-order" to={`/ordini?nuovo=1&cliente=${cliente.id}`}>Crea il primo ordine</Link></Button>
                   </div>
                 ) : (
-                  <OrdiniElenco items={ordiniOrdinati.slice(0, 5)} />
+                  <ul className="grid gap-2 md:grid-cols-2">
+                    {ordiniOrdinati.slice(0, 4).map((o) => (
+                      <li key={o.id}>
+                        <OrdineCardCompatta ordine={o} titolo={o.codice ?? "Ordine"} to={`/ordini?ordine=${o.id}&storico=1`} />
+                      </li>
+                    ))}
+                  </ul>
                 )}
               </div>
             </div>

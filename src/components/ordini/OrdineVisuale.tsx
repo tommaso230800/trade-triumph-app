@@ -107,7 +107,7 @@ export function OrdineCardCompatta({
           </span>
         </span>
         <span className="flex items-center justify-between gap-2 text-xs text-scatto-muted">
-          <span className="min-w-0 truncate tabular-nums">{[ordine.codice, pezzi ? `${formatNumberIT(pezzi)} pz` : null].filter(Boolean).join(" · ") || "N/D"}</span>
+          <span className="min-w-0 truncate tabular-nums">{[titolo && titolo === ordine.codice ? null : ordine.codice, pezzi ? `${formatNumberIT(pezzi)} pz` : null].filter(Boolean).join(" · ") || "\u00a0"}</span>
         </span>
         <StatiOrdine ordine={ordine} esitoEmail={esitoEmail} />
       </span>

@@ -49,7 +49,8 @@ import { useFatturatoClientiAnno } from "@/hooks/useFatturatoClientiAnno";
 import { Bump } from "@/components/ui/moments";
 import { useSituazioneClienti } from "@/hooks/useSituazioneClienti";
 import { quandoFa } from "@/lib/situazioneClienti";
-import { RitardoRiordino, UltimoOrdine, VariazioneAnnua } from "@/components/clienti/SituazioneCliente";
+import { RitardoRiordino, ScadutoCliente, UltimoOrdine, VariazioneAnnua } from "@/components/clienti/SituazioneCliente";
+import { useScadutePerCliente } from "@/hooks/useScadutePerCliente";
 
 const statusConfig = {
   premium: { label: "Premium", className: "bg-primary/10 text-primary hover:bg-primary/20" },
@@ -166,6 +167,7 @@ const Clienti = () => {
   const ordiniAnno = (id: string) => perClienteAnno?.get(id)?.ordini ?? 0;
   // Ultimo ordine, confronto con l'anno scorso e ritardo sul riordino: stesse regole della scheda cliente.
   const situazione = useSituazioneClienti();
+  const scadute = useScadutePerCliente();
   const filtersActive = searchTerm.trim() !== "" || statusFilter !== "tutti";
   const createCliente = useCreateCliente();
   const [creato, setCreato] = useState<{ id: string; nome: string } | null>(null);
@@ -702,10 +704,11 @@ const Clienti = () => {
                         <span className="text-xs text-muted-foreground">{annoCorrente}</span>
                         <VariazioneAnnua valore={sit.variazione} />
                       </div>
-                      {(situazione.pronto.ultimo || sit.ritardo) && (
+                      {(situazione.pronto.ultimo || sit.ritardo || scadute.data?.has(cliente.id)) && (
                         <div className="mt-1 flex flex-wrap items-center gap-x-2 gap-y-1 text-xs text-muted-foreground">
                           {situazione.pronto.ultimo && <UltimoOrdine data={sit.ultimoOrdine} />}
                           <RitardoRiordino ritardo={sit.ritardo} />
+                          <ScadutoCliente scaduto={scadute.data?.get(cliente.id)} />
                         </div>
                       )}
                     </Link>
@@ -785,6 +788,7 @@ const Clienti = () => {
                       <TableCell>
                         <div className="flex flex-wrap items-center gap-1">
                           <RitardoRiordino ritardo={sit.ritardo} />
+                          <ScadutoCliente scaduto={scadute.data?.get(cliente.id)} />
                           <Badge className={statusConfig[cliente.status].className}>
                             {statusConfig[cliente.status].label}
                           </Badge>
