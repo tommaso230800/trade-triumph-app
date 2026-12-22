@@ -138,7 +138,8 @@ const Provvigioni = () => {
   };
   const [subjectFilter,setSubjectFilter]=useState(params.get("soggetto")??"all");
   const now = new Date();
-  const [aziendaId, setAziendaId] = useState<string | "tutte">("tutte");
+  // Dalla scheda azienda: /provvigioni?azienda=<id> apre già filtrato.
+  const [aziendaId, setAziendaId] = useState<string | "tutte">(params.get("azienda") ?? "tutte");
   const [clienteId, setClienteId] = useState<string | "tutti">("tutti");
   const [periodo, setPeriodo] = useState<PeriodoFilter>(params.get("voce")||params.get("soggetto")?{tipo:"tutti"}:{ tipo: "anno", year: now.getFullYear() });
   const [search, setSearch] = useState("");

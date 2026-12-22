@@ -73,3 +73,40 @@ export function ordinaAziende(righe: RigaAzienda[], per: OrdinamentoAziende): Ri
     return vb - va || a.nome.localeCompare(b.nome, "it");
   });
 }
+
+export type RigaProvvigione = { companyId: string | null; competence: string | null; gross: number | null; fiscal?: { duplicate_of?: string | null } | null };
+
+/**
+ * Provvigioni per azienda con competenza tra `da` e `a` (YYYY-MM-DD inclusi):
+ * stesse righe della pagina Provvigioni, duplicati esclusi. Un'azienda che ha
+ * solo righe senza importo calcolabile (percentuale mancante) vale null = N/D.
+ */
+export function provvigioniPerAzienda(righe: RigaProvvigione[], da: string, a: string): Map<string, number | null> {
+  const somma = new Map<string, number>();
+  const conImporto = new Set<string>();
+  for (const c of righe) {
+    if (c.fiscal?.duplicate_of || !c.companyId || !c.competence) continue;
+    const d = c.competence.slice(0, 10);
+    if (d < da || d > a) continue;
+    if (c.gross != null) conImporto.add(c.companyId);
+    somma.set(c.companyId, (somma.get(c.companyId) ?? 0) + (c.gross ?? 0));
+  }
+  const out = new Map<string, number | null>();
+  for (const [id, v] of somma) out.set(id, conImporto.has(id) ? v : null);
+  return out;
+}
+
+export type SegmentoCliente = "crescita" | "calo" | "nuovo" | "fermo" | "stabile";
+
+/**
+ * Segmento di un cliente per l'azienda, con criteri espliciti (stessi giorni
+ * dell'anno prima). Un cliente fermo NON è "perso": il ritardo sul riordino
+ * arriva dalla sua frequenza storica (stagionali compresi), a parte.
+ */
+export function segmentoCliente(corrente: number, precedente: number): SegmentoCliente {
+  if (corrente > 0.005 && precedente <= 0.005) return "nuovo";
+  if (corrente <= 0.005 && precedente > 0.005) return "fermo";
+  if (corrente > precedente + 0.005) return "crescita";
+  if (corrente < precedente - 0.005) return "calo";
+  return "stabile";
+}

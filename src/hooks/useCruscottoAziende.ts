@@ -5,7 +5,7 @@ import { useFiscalCommissions } from "@/hooks/useFiscalCommissions";
 import { caricaOrdiniContabili } from "@/lib/ordiniContabili";
 import { caricaVociStatistiche } from "@/lib/statisticheLoader";
 import { filtraVoci } from "@/lib/statisticheEsterne";
-import { metricheAziende, variazionePct, type OrdineCruscotto, type RigaAzienda } from "@/lib/cruscottoAziende";
+import { metricheAziende, provvigioniPerAzienda, variazionePct, type OrdineCruscotto, type RigaAzienda } from "@/lib/cruscottoAziende";
 import { periodEnd, periodStart, toLocalISODate, type DashboardPeriod } from "@/lib/periodRange";
 
 /**
@@ -37,16 +37,7 @@ export function useCruscottoAziende(periodo: DashboardPeriod, aziende: { id: str
   });
 
   const righe = useMemo<RigaAzienda[]>(() => {
-    const da = toLocalISODate(start), a = toLocalISODate(end);
-    const provvPerAzienda = new Map<string, number>();
-    const conAliquota = new Set<string>();
-    for (const c of provv.data ?? []) {
-      if (c.fiscal?.duplicate_of || !c.companyId || !c.competence) continue;
-      const d = c.competence.slice(0, 10);
-      if (d < da || d > a) continue;
-      if (c.gross != null) conAliquota.add(c.companyId);
-      provvPerAzienda.set(c.companyId, (provvPerAzienda.get(c.companyId) ?? 0) + (c.gross ?? 0));
-    }
+    const provvPerAzienda = provvigioniPerAzienda(provv.data ?? [], toLocalISODate(start), toLocalISODate(end));
     return (aziende ?? []).map((az) => {
       const dim = yoy.data?.aziendeYoY.get(az.id);
       const m = metriche.data?.get(az.id);
@@ -62,7 +53,7 @@ export function useCruscottoAziende(periodo: DashboardPeriod, aziende: { id: str
         ordini: metriche.data ? m?.ordini ?? 0 : null,
         ultimoOrdine: m?.ultimoOrdine ?? null,
         // Nessuna riga con importo calcolabile (es. percentuale mancante) = N/D, non 0.
-        provvigioni: provv.data ? (conAliquota.has(az.id) ? provvPerAzienda.get(az.id) ?? 0 : provvPerAzienda.has(az.id) ? null : 0) : null,
+        provvigioni: provv.data ? (provvPerAzienda.has(az.id) ? provvPerAzienda.get(az.id)! : 0) : null,
       };
     });
   }, [aziende, yoy.data, metriche.data, provv.data, start, end]);

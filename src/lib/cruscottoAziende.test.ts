@@ -32,3 +32,26 @@ describe("cruscotto aziende", () => {
     expect(ordinaAziende(righe, "crescita").map((x) => x.id)).toEqual(["b", "c", "a"]);
   });
 });
+
+import { provvigioniPerAzienda, segmentoCliente } from "./cruscottoAziende";
+describe("provvigioni e segmenti", () => {
+  it("somma per azienda nel periodo, esclude duplicati; senza importo = N/D", () => {
+    const m = provvigioniPerAzienda([
+      { companyId: "A", competence: "2026-03-01", gross: 10 },
+      { companyId: "A", competence: "2026-04-01", gross: 5.5 },
+      { companyId: "A", competence: "2025-12-31", gross: 99 },
+      { companyId: "A", competence: "2026-05-01", gross: 7, fiscal: { duplicate_of: "x" } },
+      { companyId: "B", competence: "2026-02-01", gross: null },
+    ], "2026-01-01", "2026-12-22");
+    expect(m.get("A")).toBeCloseTo(15.5);
+    expect(m.get("B")).toBeNull();
+    expect(m.has("C")).toBe(false);
+  });
+  it("segmenti con criteri espliciti", () => {
+    expect(segmentoCliente(100, 0)).toBe("nuovo");
+    expect(segmentoCliente(0, 100)).toBe("fermo");
+    expect(segmentoCliente(120, 100)).toBe("crescita");
+    expect(segmentoCliente(80, 100)).toBe("calo");
+    expect(segmentoCliente(100, 100)).toBe("stabile");
+  });
+});
