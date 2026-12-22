@@ -1,6 +1,7 @@
 import { useState, useMemo } from "react";
 import { toast } from "sonner";
 import { Link, useSearchParams } from "react-router-dom";
+import { controlliProvvigioni, TESTI_CONTROLLI } from "@/lib/controlliProvvigioni";
 import { useFiscal } from "@/hooks/useFiscal";
 import { useFiscalCommissions } from "@/hooks/useFiscalCommissions";
 import { CommissionDetail } from "@/components/fiscal/CommissionDetail";
@@ -93,6 +94,7 @@ import {
   Minus,
   ChevronDown,
   SlidersHorizontal,
+  Info,
 } from "lucide-react";
 import { format } from "date-fns";
 import { it } from "date-fns/locale";
@@ -468,6 +470,7 @@ const Provvigioni = () => {
             <KPICard icon={<Clock />} label="Da incassare" value={fmtEur(analytics.kpi.provvigioniDaIncassare)} accent="warning" />
             <ObjectiveCard target={analytics.kpi.obiettivoMensile} current={analytics.kpi.provvMese} pct={analytics.kpi.completamentoObiettivo} />
           </div>
+          <ControlliRiconciliazione righe={fiscalSource.data} periodo={periodo} aziendaId={aziendaId} />
           {/* Indicatori di supporto: a portata di tocco, non tutti in vista. */}
           <details className="group rounded-xl border border-scatto-line bg-scatto-surface shadow-card">
             <summary className="flex min-h-11 cursor-pointer list-none items-center justify-between gap-2 px-4 text-sm font-semibold text-scatto-ink [&::-webkit-details-marker]:hidden">
@@ -1252,7 +1255,59 @@ function KPICard({ icon, label, value, accent }: { icon: React.ReactNode; label:
   );
 }
 
-function GrowthCard({ label, value }: { label: string; value: number }) {
+/** Intervallo YYYY-MM-DD del filtro periodo (tutti = nessun limite). */
+function intervalloPeriodo(p: PeriodoFilter): [string, string] {
+  const pad = (n: number) => String(n).padStart(2, "0");
+  if (p.tipo === "tutti") return ["0000-01-01", "9999-12-31"];
+  if (p.tipo === "anno") return [`${p.year}-01-01`, `${p.year}-12-31`];
+  const [m1, m2] = p.tipo === "mese" ? [p.month + 1, p.month + 1] : [(p.quarter - 1) * 3 + 1, p.quarter * 3];
+  const fine = new Date(p.year, m2, 0).getDate();
+  return [`${p.year}-${pad(m1)}-01`, `${p.year}-${pad(m2)}-${pad(fine)}`];
+}
+
+/** Riconciliazione: cosa controllare prima di fidarsi dei totali. Non modifica importi. */
+function ControlliRiconciliazione({ righe, periodo, aziendaId }: { righe: Commission[] | undefined; periodo: PeriodoFilter; aziendaId: string }) {
+  const controlli = useMemo(() => {
+    if (!righe) return [];
+    const [da, a] = intervalloPeriodo(periodo);
+    return controlliProvvigioni(aziendaId === "tutte" ? righe : righe.filter((c) => c.companyId === aziendaId), da, a);
+  }, [righe, periodo, aziendaId]);
+  if (!righe) return null;
+  const attenzione = controlli.filter((c) => c.tono === "attenzione");
+  return (
+    <details className="group rounded-xl border border-scatto-line bg-scatto-surface shadow-card">
+      <summary className="flex min-h-11 cursor-pointer list-none items-center gap-2 px-4 text-sm font-semibold text-scatto-ink [&::-webkit-details-marker]:hidden">
+        {attenzione.length > 0 ? <AlertTriangle className="h-4 w-4 text-scatto-warning" /> : <CheckCircle2 className="h-4 w-4 text-scatto-success" />}
+        <span className="flex-1">{attenzione.length > 0 ? `Controlli: ${attenzione.length} da verificare` : "Controlli: nessuna anomalia"}</span>
+        <ChevronDown className="h-4 w-4 text-scatto-muted transition-transform duration-200 group-open:rotate-180" />
+      </summary>
+      <ul className="space-y-2 border-t border-scatto-line p-4 text-sm">
+        {controlli.length === 0 && <li className="text-scatto-muted">Tutte le righe del periodo hanno importo, competenza e incassi coerenti.</li>}
+        {controlli.map((c) => (
+          <li key={c.id} className="flex items-start gap-2">
+            {c.tono === "attenzione" ? <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0 text-scatto-warning" /> : <Info className="mt-0.5 h-4 w-4 shrink-0 text-scatto-accent" />}
+            <span className="min-w-0 flex-1"><b className="tabular-nums">{c.righe}</b> {c.righe === 1 ? "riga" : "righe"} {TESTI_CONTROLLI[c.id]}</span>
+            {c.importo != null && <span className="shrink-0 font-semibold tabular-nums">{fmtEur(c.importo)}</span>}
+          </li>
+        ))}
+        <li className="pt-1 text-xs text-scatto-muted">Maturato = provvigioni di competenza del periodo. Liquidato = incassi registrati. I due numeri non coincidono finché gli estratti conto non sono tutti caricati.</li>
+      </ul>
+    </details>
+  );
+}
+
+function GrowthCard({ label, value }: { label: string; value: number | null }) {
+  if (value == null) {
+    return (
+      <div className={provCardCls}>
+        <div className="p-4">
+          <p className="text-xs text-scatto-muted mb-2">{label}</p>
+          <p className="font-display text-2xl font-bold tracking-tight text-scatto-muted">N/D</p>
+          <p className="text-xs text-scatto-muted">nessuna provvigione nel confronto</p>
+        </div>
+      </div>
+    );
+  }
   const isPos = value > 0;
   const isNeg = value < 0;
   const Icon = isPos ? ArrowUpRight : isNeg ? ArrowDownRight : Minus;
@@ -1275,12 +1330,12 @@ function ObjectiveCard({ target, current, pct }: { target: number; current: numb
     <div className={`${provCardCls} col-span-2 md:col-span-1`}>
       <div className="p-4 space-y-2">
         <div className="flex items-center justify-between">
-          <p className="text-xs text-scatto-muted">Obiettivo mensile</p>
+          <p className="text-xs text-scatto-muted">Stima mensile · media 12 mesi</p>
           <Target className="h-4 w-4 text-scatto-accent" />
         </div>
-        <p className="font-display text-2xl font-bold tracking-tight tabular-nums text-scatto-ink">{formatNumber(pct, 0)}%</p>
+        <p className="font-display text-2xl font-bold tracking-tight tabular-nums text-scatto-ink">{target > 0 ? `${formatNumber(pct, 0)}%` : "N/D"}</p>
         <Progress value={Math.min(100, pct)} className="h-1.5" />
-        <p className="text-xs tabular-nums text-scatto-muted">{fmtEur(current)} / {fmtEur(target)}</p>
+        <p className="text-xs tabular-nums text-scatto-muted">{target > 0 ? `${fmtEur(current)} / ${fmtEur(target)}` : "N/D: nessuno storico"}</p>
       </div>
     </div>
   );

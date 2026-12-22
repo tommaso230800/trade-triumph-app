@@ -126,8 +126,9 @@ export function useProvvigioniAnalytics(filters: ProvvigioniFilters) {
     const provvMesePrec = sumProvv(mese === 0 ? anno - 1 : anno, mese === 0 ? 11 : mese - 1);
     const provvMeseAnnoPrec = sumProvv(anno - 1, mese);
 
-    const growthMoM = provvMesePrec > 0 ? ((provvMese - provvMesePrec) / provvMesePrec) * 100 : 0;
-    const growthYoY = provvMeseAnnoPrec > 0 ? ((provvMese - provvMeseAnnoPrec) / provvMeseAnnoPrec) * 100 : 0;
+    // Base zero = variazione non calcolabile (N/D), non 0%.
+    const growthMoM: number | null = provvMesePrec > 0 ? ((provvMese - provvMesePrec) / provvMesePrec) * 100 : null;
+    const growthYoY: number | null = provvMeseAnnoPrec > 0 ? ((provvMese - provvMeseAnnoPrec) / provvMeseAnnoPrec) * 100 : null;
 
     // Obiettivo mensile: media ultimi 12 mesi
     const ultimi12: number[] = [];
