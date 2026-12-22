@@ -51,8 +51,10 @@ export function DashRevenueChart({ data, currentMonthIndex, yearCurr, yearPrev }
           tickLine={false}
           axisLine={false}
           tickMargin={8}
-          interval="preserveStartEnd"
-          minTickGap={8}
+          // Tutti i 12 mesi sempre in asse, anche quelli a zero (prima "Feb" spariva).
+          interval={0}
+          tick={{ fontSize: 10 }}
+          padding={{ left: 10, right: 10 }}
         />
         <YAxis hide domain={[0, (max: number) => max * 1.15]} />
         <Tooltip
