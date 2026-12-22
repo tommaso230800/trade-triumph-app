@@ -7,7 +7,7 @@ CRM per agente di commercio Food & Beverage, usato ogni giorno sul campo: in aut
 Principio guida: il valore è nella chiarezza del dato, non nella decorazione. Quando sei indeciso, TOGLI.
 
 ═══ TIPOGRAFIA ═══
-Font già presenti: Space Grotesk (display/titoli), DM Sans (testo).
+AMG usa Archivo locale e cifre tabulari. Gli altri design conservano i font attuali, inclusi Space Grotesk e DM Sans.
 Scala rigida, nessun valore fuori scala:
 - Numero KPI principale: text-3xl/text-4xl, font-bold, tracking-tight, tabular-nums
 - Titolo pagina: text-2xl font-bold
@@ -25,23 +25,19 @@ Solo multipli di 4px: gap-2 (8), gap-3 (12), gap-4 (16), gap-6 (24), gap-8 (32).
 Mai valori arbitrari tipo p-[13px].
 
 ═══ DESIGN SELEZIONABILE ═══
-Due design, scelti in Impostazioni → Design (salvato per dispositivo):
-- Classico (PREDEFINITO su ogni dispositivo): chiaro, quello storico. Le regole qui sotto valgono per lui.
+Sei design in Impostazioni → Design. Rispetta nell’ordine la scelta del profilo, quella locale del profilo e quella del dispositivo.
+- AMG è predefinito in assenza di una scelta valida. Barra inferiore su iPhone e barra laterale grafite su computer, con il solo marchio AMG in cima. Mantieni ricerca, azioni rapide, notifiche e menu completo.
+- Classico resta sempre disponibile come ritorno sicuro.
+- Chiedi a Tommaso prima di rimuovere Pannelli scuri, Arioso, Unslop o Tremor.
 - Pannelli scuri: grafite scura, accento blu, card da 20px, chip a pillola, campi incassati.
 - Arioso: fondo grigio-lavanda, barra di navigazione blu notte (voce attiva = pillola bianca), card bianche da 24px, pulsanti/campi/filtri a pillola, titoli grandi con l'ultima parola in corsivo (componente TitoloAccento), riquadro del dato protagonista scuro (classe .superficie-protagonista). Classe .design-arioso, variante Tailwind `arioso:`.
 (Ci sono anche Unslop e Tremor: stesse regole, classi .design-unslop e .design-tremor.)
-La sidebar (pannello staccato dai bordi, voci a pillola) è la stessa in entrambi i design: cambiano solo i colori.
-Implementazione: classe .design-panel su <html> (useTheme). Token in index.css (:root = Classico, .design-panel = Pannelli). Le differenze di layout si scrivono con la variante Tailwind `panel:` (es. `rounded-lg panel:rounded-full`). Ogni modifica UI va verificata in ENTRAMBI i design. Mai colori scritti a mano: usare i token, così funzionano tutti e due. Proforma/stampa usano la classe .light (sempre chiari).
+Isola AMG con .design-amg e la variante amg: di Tailwind. Verifica gli altri cinque design. Mantieni invariati proforma e stampa, sempre chiari con .light.
 
 ═══ COLORE ═══
-Un solo accento: il primary blu. Tutto il resto è neutro.
-Colori di stato SOLO per comunicare stato, mai per decorare:
-- verde = pagato/confermato/in crescita
-- ambra = in attesa/da confermare/attenzione
-- rosso = scaduto/annullato/in calo
-- blu = informativo/in corso
-Regola: se un colore non comunica uno stato, non va usato.
-Vietati: gradient decorativi, glow colorati, testo con gradient, sfondi animati.
+In AMG usa fondo grigio chiarissimo, card bianche arrotondate, grafite per navigazione e azioni principali, rosso #E42A17 per Nuovo ordine e avanzamento. Usa i token condivisi.
+Per testate, barre e grafici prevale il colore dell’azienda registrato nel CRM. In sua assenza usa la palette condivisa di aziendaColor.ts con C&C giallo, Polara arancione, Maniva azzurro, Casoni oliva, Zuegg blu scuro, Ricola verde fluorescente, Schenk bordeaux, Quattro Valli rosso acceso, Toser nero e Doumix rosa. Verifica il contrasto del testo.
+Sono ammessi colori distinti per i mesi e riempimenti nei grafici. Accompagna ogni stato con icona e testo, verde per successo, ambra per attenzione, rosso per errore e blu per informazioni. I dati mancanti si indicano con N/D. Conserva gli zeri verificati.
 
 ═══ SUPERFICI ═══
 - Card: bordo 1px sottile + un solo livello di ombra leggera. Mai ombre pesanti o multiple.
@@ -49,9 +45,8 @@ Vietati: gradient decorativi, glow colorati, testo con gradient, sfondi animati.
 - Elevazione: massimo 2 livelli in tutta l'app (superficie base, elemento sollevato).
 
 ═══ MOVIMENTO ═══
-Animazioni SOLO come feedback di un'azione dell'utente: apertura modale, cambio stato, conferma.
-Durata 150-250ms. Zero animazioni infinite, zero effetti al passaggio del mouse che spostano gli elementi.
-Rispetta prefers-reduced-motion.
+Usa transizioni di 150–250 ms per azioni e cambi di stato. Evita animazioni infinite e spostamenti al passaggio del mouse. Rispetta prefers-reduced-motion.
+Le conferme di creazione ordine, creazione cliente e invio email prevedono una singola animazione 3D a tutto schermo. Carica Three.js solo al bisogno. Con movimento ridotto, WebGL assente o errore di caricamento usa SpuntaAnimata compatibile con le preferenze. Mostra subito dati e azioni utilizzabili.
 
 ═══ MOBILE-FIRST (iPhone è il dispositivo principale) ═══
 Verifica ogni pagina a 320px, 375px, 430px.
@@ -75,7 +70,8 @@ Ogni vista deve gestirli tutti:
 - Caricamento: skeleton che ricalca la forma del contenuto reale. Mai spinner a schermo pieno.
 - Vuoto: icona discreta + spiegazione + azione suggerita ("Nessun ordine questo mese — Crea ordine")
 - Errore: cosa è andato storto e cosa fare, con pulsante Riprova. Mai messaggi tecnici grezzi.
-- Successo: toast breve e non invasivo, con possibilità di annullare quando l'azione è distruttiva
+- Mostra “Ordine creato” solo dopo il salvataggio della testata e di tutte le righe. “Cliente creato” vale solo per una nuova anagrafica salvata. “Email inviata” richiede l’accettazione da Gmail. “Confermata dall’azienda” richiede l’abbinamento della conferma. Mostra solo avanzamenti verificati. In caso di esito incerto usa “Da verificare” e impedisci il reinvio automatico.
+- Per gli altri successi mantieni il messaggio breve con possibilità di annullare quando l’azione è distruttiva.
 
 ═══ SPECIFICO PER IL LAVORO DELL'AGENTE ═══
 Cose che rendono l'app davvero utile sul campo:

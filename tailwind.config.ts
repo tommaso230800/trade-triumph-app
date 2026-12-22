@@ -299,6 +299,7 @@ export default {
     // Variante `panel:` = stili attivi solo con il design "Pannelli scuri"
     // (classe .design-panel su <html>, scelta in Impostazioni → Design).
     ({ addVariant }: { addVariant: (name: string, def: string) => void }) => addVariant("panel", ".design-panel &"),
+    ({ addVariant }: { addVariant: (name: string, def: string) => void }) => addVariant("amg", ".design-amg &"),
     // Variante `arioso:` = stili attivi solo con il design "Arioso".
     ({ addVariant }: { addVariant: (name: string, def: string) => void }) => addVariant("arioso", ".design-arioso &"),
   ],

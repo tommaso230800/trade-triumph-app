@@ -16,7 +16,7 @@ import { useBrands } from "@/hooks/useBrands";
 import { useAuth } from "@/hooks/useAuth";
 import { useReorderAlerts } from "@/hooks/useReorderTracking";
 import { OrderStatusBadge } from "@/components/ui/status-badge";
-import { aziendaColorValue, buildAziendaColorMap } from "@/lib/aziendaColor";
+import { aziendaColorValue, useColoriMandanti } from "@/lib/aziendaColor";
 import { periodStart, periodEnd, type DashboardPeriod } from "@/lib/periodRange";
 import { supabase } from "@/integrations/supabase/client";
 
@@ -185,7 +185,7 @@ const Index = () => {
   const [isProformaOpen, setIsProformaOpen] = useState(false);
   const [proformaData, setProformaData] = useState<ProformaData | null>(null);
 
-  const aziendaColorMap = useMemo(() => buildAziendaColorMap(aziendeList || []), [aziendeList]);
+  const aziendaColorMap = useColoriMandanti(aziendeList);
   const aziendaMap = useMemo(
     () => new Map((aziendeList || []).map((a) => [a.id, a])),
     [aziendeList]
@@ -517,7 +517,7 @@ const Index = () => {
                 title="Da riordinare"
                 icon={<Repeat className="h-4 w-4" />}
                 action={
-                  <Link to="/riordino" className="inline-flex min-h-11 items-center gap-0.5 text-xs font-semibold text-primary">
+                  <Link to="/riordino" className="inline-flex min-h-11 min-w-11 items-center gap-0.5 text-xs font-semibold text-primary">
                     Tutti <ChevronRight className="h-3.5 w-3.5" />
                   </Link>
                 }
@@ -556,7 +556,7 @@ const Index = () => {
                 title="Ultimi ordini"
                 icon={<Package className="h-4 w-4" />}
                 action={
-                  <Link to="/ordini" className="inline-flex min-h-11 items-center gap-0.5 text-xs font-semibold text-primary">
+                  <Link to="/ordini" className="inline-flex min-h-11 min-w-11 items-center gap-0.5 text-xs font-semibold text-primary">
                     Tutti <ChevronRight className="h-3.5 w-3.5" />
                   </Link>
                 }
@@ -572,7 +572,7 @@ const Index = () => {
                   <div className="flex flex-col items-center gap-3 py-8 text-center">
                     <Package className="h-6 w-6 text-scatto-muted" aria-hidden="true" />
                     <p className="text-sm text-scatto-muted">Nessun ordine recente</p>
-                    <Link to="/ordini?nuovo=1" className="inline-flex min-h-11 items-center rounded-lg bg-primary px-4 text-sm font-semibold text-primary-foreground">
+                    <Link to="/ordini?nuovo=1" className="amg-order inline-flex min-h-11 items-center rounded-lg bg-primary px-4 text-sm font-semibold text-primary-foreground">
                       Crea ordine
                     </Link>
                   </div>

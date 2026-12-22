@@ -291,7 +291,7 @@ const ClienteDettaglio = () => {
             </div>
             <div className="flex gap-2">
               <Button asChild className="h-11 flex-1 gap-2 lg:flex-none">
-                <Link to={`/ordini?nuovo=1&cliente=${cliente.id}`}>
+                <Link className="amg-order" to={`/ordini?nuovo=1&cliente=${cliente.id}`}>
                   <ShoppingCart className="h-4 w-4" />
                   Nuovo ordine
                 </Link>
@@ -500,7 +500,7 @@ const ClienteDettaglio = () => {
                   <div className="flex flex-col items-center gap-3 py-6 text-center">
                     <ShoppingCart className="h-6 w-6 text-muted-foreground" />
                     <p className="text-sm text-muted-foreground">Nessun ordine per questo cliente</p>
-                    <Button asChild className="h-11"><Link to={`/ordini?nuovo=1&cliente=${cliente.id}`}>Crea il primo ordine</Link></Button>
+                    <Button asChild className="h-11"><Link className="amg-order" to={`/ordini?nuovo=1&cliente=${cliente.id}`}>Crea il primo ordine</Link></Button>
                   </div>
                 ) : (
                   <OrdiniElenco items={ordiniOrdinati.slice(0, 5)} />

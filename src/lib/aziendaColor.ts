@@ -1,3 +1,4 @@
+import { useTheme } from "@/hooks/useTheme";
 import { useMemo } from "react";
 import { useAziende } from "@/hooks/useAziende";
 
@@ -22,15 +23,33 @@ function fallbackColor(aziendaId: string, index?: number): string {
   return `hsl(var(--azienda-${(i % PALETTE_SIZE) + 1}))`;
 }
 
+// Colori di riserva del solo design AMG. Le denominazioni possono includere
+// la forma societaria o il nome esteso della mandante.
+const mandanti: [RegExp, string][] = [
+  [/\bc\s*&\s*c\b/i, "#f7ca25"],
+  [/\bpolara\b/i, "#f47b16"],
+  [/\bmaniva\b/i, "#30b5eb"],
+  [/\bcasoni\b/i, "#788232"],
+  [/\bzuegg\b/i, "#182f67"],
+  [/\bricola\b/i, "#a2f51d"],
+  [/\bschenk\b/i, "#821c39"],
+  [/\b(?:quattro|4)\s*valli\b/i, "#f21e23"],
+  [/\btoser\b/i, "#000000"],
+  [/\bdoumix\b/i, "#fa87ba"],
+];
+
 export type AziendaColorMap = Map<string, string>;
 
 export function buildAziendaColorMap(
-  aziende: { id: string; nome: string; colore?: string | null }[]
+  aziende: { id: string; nome: string; colore?: string | null }[],
+  amg = false,
 ): AziendaColorMap {
   const sorted = [...aziende].sort((a, b) => a.nome.localeCompare(b.nome, "it"));
   const map = new Map<string, string>();
   sorted.forEach((a, i) => {
-    map.set(a.id, a.colore?.trim() || fallbackColor(a.id, i));
+    const saved = a.colore?.trim();
+    const identity = amg ? mandanti.find(([pattern]) => pattern.test(a.nome))?.[1] : undefined;
+    map.set(a.id, saved || identity || fallbackColor(a.id, i));
   });
   return map;
 }
@@ -38,9 +57,14 @@ export function buildAziendaColorMap(
 // Da usare in qualunque componente mostri il colore identità di un'azienda:
 // legge l'elenco aziende dalla cache condivisa di useAziende() (nessuna nuova
 // query se un antenato l'ha già richiesto) e restituisce la mappa id→colore.
+export function useColoriMandanti(aziende?: Parameters<typeof buildAziendaColorMap>[0]): AziendaColorMap {
+  const { design } = useTheme();
+  return useMemo(() => buildAziendaColorMap(aziende || [], design === "amg"), [aziende, design]);
+}
+
 export function useAziendaColorMap(): AziendaColorMap {
   const { data: aziende } = useAziende();
-  return useMemo(() => buildAziendaColorMap(aziende || []), [aziende]);
+  return useColoriMandanti(aziende);
 }
 
 export function aziendaColorValue(aziendaId?: string | null, colorMap?: AziendaColorMap): string {

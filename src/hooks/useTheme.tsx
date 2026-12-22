@@ -6,7 +6,8 @@ export type ThemeStyle = "modern" | "classic" | "minimal" | "vibrant" | "dark";
 
 /**
  * Design dell'interfaccia, indipendente dal tema colore:
- * - "classico": l'aspetto storico dell'app (predefinito su ogni dispositivo)
+ * - "classico": l'aspetto storico dell'app
+ * - "amg": predefinito in assenza di preferenze, con palette propria
  * - "pannelli": grafite scura a pannelli, accento blu, sidebar staccata,
  *   card morbide. Ha una palette propria, quindi il tema colore non si applica.
  * - "unslop": valori dello skill unslop (github.com/heydamir/unslop, di
@@ -17,9 +18,9 @@ export type ThemeStyle = "modern" | "classic" | "minimal" | "vibrant" | "dark";
  *   card bianche molto arrotondate, pulsanti a pillola, titoli con una
  *   parola in corsivo. Palette propria, il tema colore non si applica.
  */
-export type DesignStyle = "classico" | "pannelli" | "unslop" | "tremor" | "arioso";
+export type DesignStyle = "amg" | "classico" | "pannelli" | "unslop" | "tremor" | "arioso";
 
-const DESIGNS: DesignStyle[] = ["classico", "pannelli", "unslop", "tremor", "arioso"];
+const DESIGNS: DesignStyle[] = ["amg", "classico", "pannelli", "unslop", "tremor", "arioso"];
 export const isDesign = (v: unknown): v is DesignStyle => typeof v === "string" && (DESIGNS as string[]).includes(v);
 
 /**
@@ -31,10 +32,11 @@ export const isDesign = (v: unknown): v is DesignStyle => typeof v === "string" 
 export function designIniziale(profilo: unknown, perUtente: string | null, dispositivo: string | null): DesignStyle {
   if (isDesign(profilo)) return profilo;
   if (isDesign(perUtente)) return perUtente;
-  return isDesign(dispositivo) ? dispositivo : "classico";
+  return isDesign(dispositivo) ? dispositivo : "amg";
 }
 
 export const designConfigs: Record<DesignStyle, { name: string; description: string }> = {
+  amg: { name: "AMG", description: "Predefinito · Grafite, rosso AMG e colori delle aziende" },
   classico: { name: "Classico", description: "L'aspetto di sempre, chiaro" },
   pannelli: { name: "Pannelli scuri", description: "Scuro a pannelli, angoli morbidi, accento blu" },
   unslop: { name: "Unslop", description: "Interfaccia quieta, un solo accento, cifre da bolla" },
@@ -146,6 +148,8 @@ export function ThemeProvider({ children }: { children: ReactNode }) {
     // Sidebar colors are paired in global CSS; discard the legacy one-color override.
     root.style.removeProperty("--sidebar-background");
     
+    const amg = design === "amg";
+    root.classList.toggle("design-amg", amg);
     const panel = design === "pannelli";
     const unslop = design === "unslop";
     const tremor = design === "tremor";
@@ -154,7 +158,7 @@ export function ThemeProvider({ children }: { children: ReactNode }) {
     root.classList.toggle("design-unslop", unslop);
     root.classList.toggle("design-tremor", tremor);
     root.classList.toggle("design-arioso", arioso);
-    document.querySelector('meta[name="theme-color"]')?.setAttribute("content", panel ? "#121419" : unslop ? "#fafafa" : tremor ? "#f9fafb" : arioso ? "#eef0f7" : "#f2f5fa");
+    document.querySelector('meta[name="theme-color"]')?.setAttribute("content", amg ? "#f3f3f4" : panel ? "#121419" : unslop ? "#fafafa" : tremor ? "#f9fafb" : arioso ? "#eef0f7" : "#f2f5fa");
 
     // Apply colors (solo con il design Classico: gli altri hanno la loro palette)
     Object.entries(config.colors).forEach(([key, value]) => {
