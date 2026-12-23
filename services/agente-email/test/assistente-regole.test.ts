@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { datiRicerca, estratto, etichetteMail, oraRoma, paroleDa, richiedeRisposta, testoRiepilogo } from "../src/assistente-regole.ts";
+import { datiRicerca, estratto, etichetteMail, oraRoma, paroleDa, richiedeRisposta, testoLavoro, testoRiepilogo } from "../src/assistente-regole.ts";
 
 const base = { categoria: "lavoro", segnali: [] as never[], oggetto: "", testo: "", allegati: [] as string[], scadenza: false };
 
@@ -54,5 +54,21 @@ describe("riepilogo e ora italiana", () => {
   it("Europe/Rome con ora legale e solare", () => {
     expect(oraRoma(new Date("2026-07-01T22:30:00Z"))).toEqual({ data: "2026-07-02", ora: "00:30" });
     expect(oraRoma(new Date("2026-12-20T07:05:00Z"))).toEqual({ data: "2026-12-20", ora: "08:05" });
+  });
+});
+
+describe("automazioni dell'assistente", () => {
+  const zero = { daRispondere: 0, importanti: 0, confermeDaAbbinare: 0, ordiniConDifferenze: 0, confermeAbbinate: 0, daVerificare: 0 };
+  it("senza nulla da segnalare non crea notifiche", () => {
+    for (const t of ["riepilogo", "mail_senza_risposta", "conferme", "clienti_fermi"] as const) expect(testoLavoro(t, zero, {}).titolo).toBeNull();
+  });
+  it("usa solo conteggi reali e rispetta le voci escluse", () => {
+    const q = { appuntamenti_oggi: 1, fatture_scadute: 2, fatture_scadute_importo: 1234.5, clienti_fermi: null };
+    const r = testoLavoro("riepilogo", { ...zero, daRispondere: 3 }, q);
+    expect(r.testo).toBe("1 appuntamento oggi, 3 email a cui rispondere, 2 fatture scadute (1.234,50 €)");
+    expect(testoLavoro("riepilogo", { ...zero, daRispondere: 3 }, q, ["mail", "scadenze"]).testo).toBe("1 appuntamento oggi");
+  });
+  it("arrotonda i centesimi senza sbagliare l'euro", () => {
+    expect(testoLavoro("riepilogo", zero, { fatture_scadute: 1, fatture_scadute_importo: 9.999 }).testo).toContain("(10,00 €)");
   });
 });
