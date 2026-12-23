@@ -198,7 +198,7 @@ BEGIN
   v_mod := coalesce(v_mod, 'operativa');
   IF v_liv IS NULL OR v_liv NOT IN ('no','conferma','automatico') THEN v_liv := 'conferma'; END IF;
   IF v_liv = 'no' THEN RETURN 'no'; END IF;
-  IF p_permesso = 'lettura_email' THEN RETURN v_liv; END IF;
+  IF p_permesso IN ('lettura_email','documenti') THEN RETURN v_liv; END IF;
   IF v_mod = 'consultazione' THEN RETURN 'no'; END IF;
   IF v_liv = 'automatico' AND (v_mod <> 'automatica' OR p_permesso NOT IN ('promemoria','note')) THEN RETURN 'conferma'; END IF;
   RETURN v_liv;
@@ -223,6 +223,15 @@ BEGIN
   END IF;
   IF NEW.automatica AND v_liv <> 'automatico' THEN
     RAISE EXCEPTION 'Questa operazione richiede la tua conferma' USING ERRCODE = '42501';
+  END IF;
+  -- Da sola solo se l'azione è stata proposta in chat e la risposta NON ha letto
+  -- testi scritti da terzi (mail, allegati, documenti): barriera alle istruzioni nascoste.
+  IF NEW.automatica AND NOT EXISTS (
+    SELECT 1 FROM public.assistente_messaggi m
+    WHERE m.conversazione_id = NEW.conversazione_id AND m.user_id = auth.uid() AND m.ruolo = 'assistente'
+      AND m.extra->>'esterno' = 'false' AND m.proposte @> jsonb_build_array(jsonb_build_object('id', NEW.id, 'tipo', NEW.tipo, 'dati', NEW.dati))
+  ) THEN
+    RAISE EXCEPTION 'Questa operazione richiede la tua conferma: la risposta usa testi scritti da altri' USING ERRCODE = '42501';
   END IF;
   RETURN NEW;
 END $$;

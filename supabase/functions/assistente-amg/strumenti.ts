@@ -15,7 +15,7 @@ import type { CandidatoConferma, EsitoConferma } from "../_shared/assistenteTipi
 import { STRUMENTI_ANALISI, caricaFatturato } from "./analisi.ts";
 import { STRUMENTI_ARCHIVIO } from "./archivio.ts";
 import { annoPrima, nelPeriodo, riassumi } from "../_shared/assistenteAnalisi.ts";
-import { bool, contenutoEsterno, type ContestoAssistente, DATA, dataIt, type EsitoStrumento, fn, like, n, num, righe, s, STATI_ESCLUSI, STATO, str, type Strumento, UUID } from "./comuni.ts";
+import { nomiAziende, bool, contenutoEsterno, type ContestoAssistente, DATA, dataIt, type EsitoStrumento, fn, like, n, num, righe, s, STATI_ESCLUSI, STATO, str, type Strumento, UUID } from "./comuni.ts";
 
 /* ───────────────────────────── CRM ───────────────────────────── */
 
@@ -42,7 +42,7 @@ async function schedaCliente(ctx: ContestoAssistente, a: { cliente_id?: string }
   if (!cl) return { testo: "Cliente non trovato o non visibile." };
   const [fatt, ordini, scad, note, promemoria, eventi, stat, visite] = await Promise.all([
     caricaFatturato(ctx, { dal: annoPrima(corrente).dal, al: ctx.oggi }, { cliente: id }),
-    righe<Record<string, unknown>>(ctx.sb.from("ordini_contabili").select("id, codice, data_rif, totale, status, azienda_id, aziende(nome)").eq("cliente_id", id).order("data_rif", { ascending: false }).limit(1)),
+    righe<Record<string, unknown>>(ctx.sb.from("ordini_contabili").select("id, codice, data_rif, totale, status, azienda_id").eq("cliente_id", id).order("data_rif", { ascending: false }).order("created_at", { ascending: false }).limit(1)),
     righe<Record<string, unknown>>(ctx.sb.from("scadenziario_fatture").select("numero_fattura, data_scadenza, importo, stato, azienda_nome").eq("cliente_id", id).neq("stato", "pagata").order("data_scadenza").limit(10)),
     righe<Record<string, unknown>>(ctx.sb.from("client_notes").select("category, note, created_at").eq("client_id", id).order("created_at", { ascending: false }).limit(6)),
     righe<Record<string, unknown>>(ctx.sb.from("ai_promemoria").select("titolo, data_promemoria, stato").eq("user_id", ctx.userId).eq("cliente_id", id).eq("stato", "da_fare").order("data_promemoria").limit(6)),
@@ -52,7 +52,7 @@ async function schedaCliente(ctx: ContestoAssistente, a: { cliente_id?: string }
   ]);
   const ora = riassumi(nelPeriodo(fatt.righe, corrente));
   const prima = riassumi(nelPeriodo(fatt.righe, annoPrima(corrente)));
-  const ultimo = ordini[0];
+  const ultimo: Record<string, unknown> | undefined = ordini[0] ? { ...ordini[0], aziende: { nome: (await nomiAziende(ctx)).get(String(ordini[0].azienda_id))?.nome ?? null } } : undefined;
   const righeTesto = [
     `CLIENTE ${cl.nome}${cl.azienda && cl.azienda !== cl.nome ? ` (${cl.azienda})` : ""} · id ${cl.id}`,
     `Indirizzo: ${[cl.indirizzo, cl.cap, cl.citta, cl.provincia].filter(Boolean).join(" ") || "N/D"} · tel ${cl.telefono ?? "N/D"} · email ${cl.email ?? "N/D"}${(cl.email_aggiuntive as string[] | null)?.length ? ` (+ ${(cl.email_aggiuntive as string[]).join(", ")})` : ""} · P.IVA ${cl.partita_iva ?? "N/D"}`,

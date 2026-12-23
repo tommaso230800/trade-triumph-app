@@ -30,6 +30,14 @@ SELECT pg_temp.atteso(pg_temp.rifiuta($$DELETE FROM public.assistente_azioni$$),
 INSERT INTO public.assistente_impostazioni (user_id, modalita, permessi) VALUES (:'a', 'automatica', '{"note":"automatico","invio_email":"automatico","promemoria":"no"}');
 SELECT pg_temp.atteso(public.assistente_permesso('note') = 'automatico', 'note automatiche se autorizzate');
 SELECT pg_temp.atteso(public.assistente_permesso('invio_email') = 'conferma', 'email mai automatica, anche se richiesto');
+-- Azione automatica: solo se proposta in chat da una risposta che non ha letto testi di terzi.
+INSERT INTO public.assistente_conversazioni (id, user_id, titolo) VALUES ('77777777-0000-4000-8000-000000000001', :'a', 'prova');
+INSERT INTO public.assistente_messaggi (conversazione_id, user_id, ruolo, testo, proposte, extra) VALUES
+ ('77777777-0000-4000-8000-000000000001', :'a', 'assistente', 'x', '[{"id":"77777777-0000-4000-8000-0000000000a1","tipo":"nota","dati":{"testo":"da allegato"}}]', '{"esterno":true}'),
+ ('77777777-0000-4000-8000-000000000001', :'a', 'assistente', 'x', '[{"id":"77777777-0000-4000-8000-0000000000a2","tipo":"nota","dati":{"testo":"chiesta in chat"}}]', '{"esterno":false}');
+SELECT pg_temp.atteso(pg_temp.rifiuta($$SELECT public.assistente_esegui('77777777-0000-4000-8000-0000000000a1','77777777-0000-4000-8000-000000000001','nota','{"testo":"da allegato"}'::jsonb,true)$$), 'automatica dopo testi di terzi: rifiutata');
+SELECT pg_temp.atteso(NOT pg_temp.rifiuta($$SELECT public.assistente_esegui('77777777-0000-4000-8000-0000000000a2','77777777-0000-4000-8000-000000000001','nota','{"testo":"chiesta in chat"}'::jsonb,true)$$), 'automatica chiesta in chat: ammessa');
+SELECT pg_temp.atteso(pg_temp.rifiuta($$SELECT public.assistente_esegui(gen_random_uuid(),'77777777-0000-4000-8000-000000000001','nota','{"testo":"mai proposta"}'::jsonb,true)$$), 'automatica mai proposta: rifiutata');
 SELECT pg_temp.atteso(pg_temp.rifiuta($$INSERT INTO public.assistente_azioni (id, user_id, tipo) VALUES (gen_random_uuid(), auth.uid(), 'promemoria')$$), 'permesso negato: operazione rifiutata dal server');
 UPDATE public.assistente_impostazioni SET modalita = 'consultazione';
 SELECT pg_temp.atteso(pg_temp.rifiuta($$INSERT INTO public.assistente_azioni (id, user_id, tipo) VALUES (gen_random_uuid(), auth.uid(), 'email')$$), 'consultazione: nessun invio');

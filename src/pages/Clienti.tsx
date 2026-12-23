@@ -1,6 +1,7 @@
 import { ConfermaCreazione } from "@/components/ui/ConfermaCreazione";
 import { useEffect, useMemo, useState } from "react";
-import { Link, useNavigate, useSearchParams } from "react-router-dom";
+import { Link, useLocation, useNavigate, useSearchParams } from "react-router-dom";
+import type { DatiCliente } from "../../supabase/functions/_shared/assistenteProposte";
 import { MainLayout } from "@/components/layout/MainLayout";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -140,17 +141,21 @@ const Clienti = () => {
   const [newEmail, setNewEmail] = useState("");
 
   const [searchParams, setSearchParams] = useSearchParams();
+  const location = useLocation();
 
   // Apertura automatica da azione rapida globale (FAB "+" nel layout): arriva
   // come /clienti?nuovo=1, apre la scheda e ripulisce l'URL.
   useEffect(() => {
     if (searchParams.get("nuovo") === "1") {
+      // Dati preparati dall'assistente: la scheda si apre compilata, si salva sempre da qui.
+      const pronto = (location.state as { nuovoCliente?: DatiCliente } | null)?.nuovoCliente;
+      if (pronto) setFormData({ ...defaultFormData, nome: pronto.nome, citta: pronto.citta ?? "", indirizzo: pronto.indirizzo ?? "", telefono: pronto.telefono ?? "", email: pronto.email ?? "" });
       setIsDialogOpen(true);
       const next = new URLSearchParams(searchParams);
       next.delete("nuovo");
       setSearchParams(next, { replace: true });
     }
-  }, [searchParams, setSearchParams]);
+  }, [searchParams, setSearchParams, location.state]);
 
   const { data: clientiDb, isLoading, isError, refetch } = useClienti(searchTerm, statusFilter);
   const clienti = clientiDb;

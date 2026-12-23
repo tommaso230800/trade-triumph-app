@@ -154,6 +154,40 @@ export function testoRiepilogo(c: ConteggiRiepilogo): { titolo: string; testo: s
   return { titolo: "Assistente AMG · riepilogo di oggi", testo: `${parti.join(", ")}. Apri per promemoria, scadenze e clienti da richiamare.`.slice(0, 240) };
 }
 
+/** Conteggi del CRM calcolati dal database (assistente_quadro_dati, 0062). null = N/D. */
+export type Quadro = Partial<Record<"ordini_nuovi" | "ordini_da_inviare" | "ordini_da_verificare" | "appuntamenti_oggi" | "promemoria_oggi" | "promemoria_scaduti" | "fatture_scadute" | "fatture_scadute_importo" | "clienti_fermi" | "riordini_in_ritardo", number | null>>;
+export type TipoLavoro = "riepilogo" | "mail_senza_risposta" | "conferme" | "clienti_fermi";
+export type EsitoLavoro = { titolo: string | null; testo: string; dettaglio: string; link: string };
+
+const euro = (v: number) => `${Math.floor(Math.abs(v)).toString().replace(/\B(?=(\d{3})+(?!\d))/g, ".")},${Math.round((Math.abs(v) % 1) * 100).toString().padStart(2, "0")} €`;
+
+/**
+ * Testo di un'automazione: solo conteggi reali. titolo null = niente da dire,
+ * nessuna notifica. Le voci escluse nelle impostazioni non compaiono.
+ */
+export function testoLavoro(tipo: TipoLavoro, mail: ConteggiRiepilogo, q: Quadro, escludi: string[] = []): EsitoLavoro {
+  const n = (v: number | null | undefined, uno: string, tanti: string) => (v ? `${v} ${v === 1 ? uno : tanti}` : "");
+  const chiudi = (titolo: string, sezioni: [string, string[]][], link: string): EsitoLavoro => {
+    const piene = sezioni.map(([s, v]) => [s, v.filter(Boolean)] as const).filter(([, v]) => v.length);
+    if (!piene.length) return { titolo: null, testo: "", dettaglio: "Niente da segnalare.", link };
+    return { titolo, testo: piene.flatMap(([, v]) => v).join(", ").slice(0, 240), dettaglio: piene.map(([s, v]) => `${s}: ${v.join(", ")}`).join("\n"), link };
+  };
+  const conferme = [n(mail.confermeDaAbbinare, "conferma da abbinare", "conferme da abbinare"), n(mail.ordiniConDifferenze, "ordine con differenze", "ordini con differenze"), n(mail.daVerificare, "mail da verificare", "mail da verificare")];
+  const clienti = [n(q.riordini_in_ritardo, "cliente in ritardo sul riordino", "clienti in ritardo sul riordino"), n(q.clienti_fermi, "cliente fermo da oltre 60 giorni", "clienti fermi da oltre 60 giorni")];
+  if (tipo === "mail_senza_risposta") return chiudi("Mail senza risposta", [["Mail", [n(mail.daRispondere, "email aspetta una risposta", "email aspettano una risposta")]]], "/assistente?vista=attivita");
+  if (tipo === "conferme") return chiudi("Conferme da verificare", [["Conferme", [...conferme, n(q.ordini_da_verificare, "ordine inviato senza conferma", "ordini inviati senza conferma")]]], "/assistente?vista=attivita");
+  if (tipo === "clienti_fermi") return chiudi("Clienti da ricontattare", [["Clienti", clienti]], "/riordino");
+  const voci: [string, string, string[]][] = [
+    ["agenda", "Agenda", [n(q.appuntamenti_oggi, "appuntamento oggi", "appuntamenti oggi"), n(q.promemoria_oggi, "promemoria oggi", "promemoria oggi"), n(q.promemoria_scaduti, "promemoria scaduto", "promemoria scaduti")]],
+    ["mail", "Mail", [n(mail.daRispondere, "email a cui rispondere", "email a cui rispondere"), n(mail.importanti, "email importante", "email importanti")]],
+    ["conferme", "Conferme", [...conferme, n(mail.confermeAbbinate, "conferma abbinata", "conferme abbinate")]],
+    ["ordini", "Ordini", [n(q.ordini_nuovi, "ordine nuovo", "ordini nuovi"), n(q.ordini_da_inviare, "ordine da inviare", "ordini da inviare"), n(q.ordini_da_verificare, "ordine senza conferma", "ordini senza conferma")]],
+    ["scadenze", "Scadenze", [q.fatture_scadute ? `${n(q.fatture_scadute, "fattura scaduta", "fatture scadute")}${q.fatture_scadute_importo != null ? ` (${euro(q.fatture_scadute_importo)})` : ""}` : ""]],
+    ["clienti", "Clienti", clienti],
+  ];
+  return chiudi("Riepilogo di oggi", voci.filter(([id]) => !escludi.includes(id)).map(([, s, v]) => [s, v]), "/assistente?vista=attivita");
+}
+
 /** Campi di ricerca salvati sul messaggio al momento dell'elaborazione (mai per posta personale o pubblicità). */
 export function datiRicerca(
   msg: { oggetto: string; da: { nome: string | null; email: string }; a: string[]; cc: string[]; testo: string; intestazioni: Record<string, string>; allegati: { nome: string; testo: string }[] },
