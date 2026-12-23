@@ -22,12 +22,14 @@ const dataIt = (v: string | null) =>
 type Props = {
   cliente: ClienteMappa;
   inGiro: boolean;
+  /** Posizione nel giro visite, se il cliente è una tappa. */
+  tappa?: { numero: number; totale: number } | null;
   onChiudi: () => void;
   onAggiungiGiro: () => void;
   onRegistraVisita: () => void;
 };
 
-export function CustomerCard({ cliente, inGiro, onChiudi, onAggiungiGiro, onRegistraVisita }: Props) {
+export function CustomerCard({ cliente, inGiro, tappa, onChiudi, onAggiungiGiro, onRegistraVisita }: Props) {
   const colore = STATO_COLORI[cliente.stato];
   const dest = `${cliente.lat},${cliente.lng}`;
 
@@ -40,6 +42,7 @@ export function CustomerCard({ cliente, inGiro, onChiudi, onAggiungiGiro, onRegi
           aria-hidden
         />
         <div className="min-w-0 flex-1">
+          {tappa && <p className="text-xs font-semibold tabular-nums text-primary">Tappa {tappa.numero} di {tappa.totale} del giro</p>}
           <h3 className="truncate text-base font-semibold leading-tight">{cliente.nome}</h3>
           <p className="mt-0.5 flex items-center gap-1 text-xs text-muted-foreground">
             <MapPin className="h-3 w-3" />

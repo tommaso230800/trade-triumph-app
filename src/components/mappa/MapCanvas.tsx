@@ -32,6 +32,8 @@ export type MapCanvasProps = {
   posizioneUtente: { lat: number; lng: number } | null;
   raggioKm: number | null;
   percorso: { polyline: string | null; tappe: ClienteMappa[] } | null;
+  /** Tappe del giro nell'ordine scelto: numerate sulla mappa anche prima di calcolare il percorso. */
+  tappeGiro?: ClienteMappa[];
   onVisibiliChange?: (ids: string[]) => void;
   onReady?: () => void;
   onErrore?: (msg: string) => void;
@@ -64,6 +66,7 @@ export function MapCanvas({
   posizioneUtente,
   raggioKm,
   percorso,
+  tappeGiro,
   onVisibiliChange,
   onReady,
   onErrore,
@@ -78,6 +81,7 @@ export function MapCanvas({
   const meRef = useRef<google.maps.Marker | null>(null);
   const circleRef = useRef<google.maps.Circle | null>(null);
   const selectedRef = useRef<string | null>(null);
+  const prima3D = useRef<{ zoom: number; tipo: string | undefined } | null>(null);
   const [pronta, setPronta] = useState(false);
 
   // Inizializzazione una sola volta.
@@ -134,19 +138,27 @@ export function MapCanvas({
     else if (styleId === "light" || styleId === "standard") map.setOptions({ styles: STYLE_LIGHT });
     else map.setOptions({ styles: [] });
     void satellite;
+    if (prima3D.current) prima3D.current.tipo = map.getMapTypeId();
   }, [styleId, pronta]);
 
   useEffect(() => {
     const map = mapRef.current;
     if (!map || !pronta) return;
     if (tridimensionale) {
-      // Il rilievo 3D degli edifici è disponibile sulla vista aerea a zoom alto.
+      // Il rilievo 3D degli edifici è disponibile sulla vista aerea a zoom alto:
+      // il centro resta lo stesso, zoom e stile di prima tornano uscendo dal 3D.
+      if (!prima3D.current) prima3D.current = { zoom: map.getZoom() ?? 8, tipo: map.getMapTypeId() };
       map.setMapTypeId(window.google.maps.MapTypeId.HYBRID);
       if ((map.getZoom() ?? 0) < 17) map.setZoom(17.5);
       map.setTilt(45);
     } else {
       map.setTilt(0);
       map.setHeading(0);
+      if (prima3D.current) {
+        if (prima3D.current.tipo) map.setMapTypeId(prima3D.current.tipo);
+        map.setZoom(prima3D.current.zoom);
+        prima3D.current = null;
+      }
     }
   }, [tridimensionale, pronta]);
 
@@ -300,8 +312,6 @@ export function MapCanvas({
 
     routeRef.current?.setMap(null);
     routeRef.current = null;
-    routeStopsRef.current.forEach((m) => m.setMap(null));
-    routeStopsRef.current = [];
 
     if (!percorso || !percorso.tappe.length) return;
 
@@ -317,28 +327,42 @@ export function MapCanvas({
       });
     }
 
-    routeStopsRef.current = percorso.tappe.map((t, i) => {
-      const svg = `
-<svg xmlns="http://www.w3.org/2000/svg" width="34" height="34" viewBox="0 0 34 34">
-  <circle cx="17" cy="17" r="15" fill="#0f172a" stroke="#ffffff" stroke-width="2"/>
-  <text x="17" y="23" text-anchor="middle" font-family="DM Sans, sans-serif" font-size="15" font-weight="700" fill="#ffffff">${i + 1}</text>
-</svg>`.trim();
-      return new g.maps.Marker({
-        position: { lat: t.lat, lng: t.lng },
-        map,
-        zIndex: 50_000 + i,
-        icon: {
-          url: `data:image/svg+xml;charset=UTF-8,${encodeURIComponent(svg)}`,
-          scaledSize: new g.maps.Size(34, 34),
-          anchor: new g.maps.Point(17, 17),
-        },
-      });
-    });
-
     const bounds = new g.maps.LatLngBounds();
     percorso.tappe.forEach((t) => bounds.extend({ lat: t.lat, lng: t.lng }));
     map.fitBounds(bounds, 80);
   }, [percorso, pronta]);
+
+  // Tappe numerate del giro: toccarne una apre la scheda del cliente; la selezionata è in rosso.
+  const tappeKey = (tappeGiro ?? []).map((t) => t.id).join(",");
+  useEffect(() => {
+    const map = mapRef.current;
+    if (!map || !pronta) return;
+    const g = window.google;
+    routeStopsRef.current.forEach((m) => m.setMap(null));
+    routeStopsRef.current = (tappeGiro ?? []).map((t, i) => {
+      const scelta = t.id === selectedId;
+      const lato = scelta ? 42 : 34;
+      const svg = `
+<svg xmlns="http://www.w3.org/2000/svg" width="${lato}" height="${lato}" viewBox="0 0 34 34">
+  <circle cx="17" cy="17" r="15" fill="${scelta ? "#E42A17" : "#0f172a"}" stroke="#ffffff" stroke-width="${scelta ? 3 : 2}"/>
+  <text x="17" y="23" text-anchor="middle" font-family="DM Sans, sans-serif" font-size="15" font-weight="700" fill="#ffffff">${i + 1}</text>
+</svg>`.trim();
+      const marker = new g.maps.Marker({
+        position: { lat: t.lat, lng: t.lng },
+        map,
+        title: `Tappa ${i + 1}: ${t.nome}`,
+        zIndex: (scelta ? 200_000 : 100_000) + i,
+        icon: {
+          url: `data:image/svg+xml;charset=UTF-8,${encodeURIComponent(svg)}`,
+          scaledSize: new g.maps.Size(lato, lato),
+          anchor: new g.maps.Point(lato / 2, lato / 2),
+        },
+      });
+      marker.addListener("click", () => onSelect(t.id));
+      return marker;
+    });
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [tappeKey, selectedId, pronta]);
 
   // Posizione utente e raggio "vicino a me".
   useEffect(() => {

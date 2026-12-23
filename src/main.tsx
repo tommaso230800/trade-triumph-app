@@ -3,6 +3,9 @@ import App from "./App.tsx";
 import "./index.css";
 import { ErrorBoundary } from "@/components/ErrorBoundary";
 import { registraErrore } from "@/lib/registroErrori";
+import { applicaRiduciAnimazioni } from "@/lib/movimento";
+
+applicaRiduciAnimazioni();
 
 // Errori non gestiti (fuori dal rendering): registrati in Diagnostica, senza bloccare l'app.
 // Limite: ogni messaggio una sola volta e al massimo 20 per sessione (es. rete assente).

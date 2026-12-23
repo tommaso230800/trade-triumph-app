@@ -19,7 +19,8 @@ import {
   usePrepareVisitAI,
 } from "@/hooks/useVisitPreparations";
 import { VisitPreparationView } from "@/components/visite/VisitPreparationView";
-import { Sparkles, ChevronsUpDown, Check, Loader2, Brain, ClipboardList } from "lucide-react";
+import { Sparkles, ChevronsUpDown, Check, Loader2, Brain, ClipboardList, Presentation } from "lucide-react";
+import { Presentazione } from "@/components/visite/Presentazione";
 import { cn } from "@/lib/utils";
 import { format } from "date-fns";
 import { it } from "date-fns/locale";
@@ -30,6 +31,7 @@ const PreparaVisita = () => {
   const initialClient = searchParams.get("cliente") ?? undefined;
   const [clienteId, setClienteId] = useState<string | undefined>(initialClient);
   const [open, setOpen] = useState(false);
+  const [presentazione, setPresentazione] = useState(false);
 
   const { data: clienti = [] } = useClienti();
   const { data: preparations = [], isLoading: loadingPreps } = useVisitPreparations(clienteId);
@@ -159,6 +161,10 @@ const PreparaVisita = () => {
                 </>
               )}
             </Button>
+            <Button variant="outline" size="lg" className="h-12 w-full gap-2" disabled={!selectedClient} onClick={() => setPresentazione(true)}>
+              <Presentation className="h-4 w-4" />
+              Presentazione prodotti
+            </Button>
             {prepareAI.isPending && (
               <p className="text-xs text-muted-foreground text-center">
                 Analisi storico ordini, concorrenza, note e report passati. Di solito 10–25 secondi.
@@ -217,6 +223,9 @@ const PreparaVisita = () => {
           </div>
         )}
       </div>
+      {presentazione && selectedClient && (
+        <Presentazione cliente={{ id: selectedClient.id, nome: selectedClient.nome }} onClose={() => setPresentazione(false)} />
+      )}
     </MainLayout>
   );
 };

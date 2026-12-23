@@ -12,8 +12,9 @@ import { ScrollArea } from "@/components/ui/scroll-area";
 import { Separator } from "@/components/ui/separator";
 import { 
   Plus, Percent, Tag, Trophy, Building2, Users, Package, Calendar, 
-  Gift, Trash2, Search, Check, X
+  Gift, Trash2, Search, Check, X, Box
 } from "lucide-react";
+import { EsploraProdotto } from "@/components/prodotti/EsploraProdotto";
 
 interface PromoFormDialogProps {
   open: boolean;
@@ -78,6 +79,7 @@ export function PromoFormDialog({
 
   const [clienteSearch, setClienteSearch] = useState("");
   const [prodottoSearch, setProdottoSearch] = useState("");
+  const [esplora, setEsplora] = useState<any | null>(null);
   const [step, setStep] = useState(1);
   const [showCartoniOmaggio, setShowCartoniOmaggio] = useState(false);
 
@@ -189,6 +191,7 @@ export function PromoFormDialog({
   const isStep1Valid = form.azienda_id && form.nome && form.data_inizio && form.data_fine;
 
   return (
+    <>
     <Dialog open={open} onOpenChange={onOpenChange}>
       <DialogContent className="max-w-3xl max-h-[90vh] overflow-hidden flex flex-col">
         <DialogHeader>
@@ -674,11 +677,11 @@ export function PromoFormDialog({
                     </div>
                   ) : (
                     filteredProdotti.map(p => (
+                      <div key={p.id} className="flex items-stretch gap-2">
                       <button
-                        key={p.id}
                         type="button"
                         onClick={() => toggleProdotto(p.id)}
-                        className={`w-full p-3 rounded-lg flex items-center gap-3 transition-all ${
+                        className={`min-w-0 flex-1 p-3 rounded-lg flex items-center gap-3 transition-all ${
                           form.prodotti.some(fp => fp.prodotto_id === p.id)
                             ? "bg-primary/10 border-2 border-primary"
                             : "bg-muted/30 hover:bg-muted/50 border-2 border-transparent"
@@ -704,6 +707,11 @@ export function PromoFormDialog({
                           </p>
                         </div>
                       </button>
+                      <button type="button" aria-label={`Esplora ${p.nome}`} title="Esplora" onClick={() => setEsplora(p)}
+                        className="flex w-11 shrink-0 items-center justify-center rounded-lg border border-border text-muted-foreground transition-colors hover:bg-muted hover:text-foreground">
+                        <Box className="h-4 w-4" />
+                      </button>
+                      </div>
                     ))
                   )}
                 </div>
@@ -736,5 +744,7 @@ export function PromoFormDialog({
         </DialogFooter>
       </DialogContent>
     </Dialog>
+    <EsploraProdotto prodotto={esplora} altri={filteredProdotti} onClose={() => setEsplora(null)} />
+    </>
   );
 }

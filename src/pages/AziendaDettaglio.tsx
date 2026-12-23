@@ -1036,6 +1036,11 @@ const AziendaDettaglio = () => {
             <DialogDescription>
               {editingProduct ? "Modifica i dati del prodotto" : "Inserisci i dati del nuovo prodotto"}
             </DialogDescription>
+            {editingProduct && (
+              <Button type="button" variant="outline" className="mt-2 h-11 w-full gap-2 sm:w-auto" onClick={() => setEsplora(editingProduct)}>
+                <Box className="h-4 w-4" />Esplora
+              </Button>
+            )}
           </DialogHeader>
           <div className="space-y-4 py-4">
             {/* Product Image */}

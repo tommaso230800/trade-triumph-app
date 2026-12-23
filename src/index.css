@@ -1011,6 +1011,14 @@ a[href*="lovable.dev"][style*="position:fixed"] {
   }
 }
 
+/* Impostazioni → "Riduci animazioni": stessa regola, scelta nell'app per questo dispositivo. */
+.riduci-animazioni *, .riduci-animazioni *::before, .riduci-animazioni *::after {
+  animation-duration: 0.01ms !important;
+  animation-iteration-count: 1 !important;
+  transition-duration: 0.01ms !important;
+  scroll-behavior: auto !important;
+}
+
 /* Tremor — tipografia: carattere di sistema (San Francisco su iPhone),
    titoli semibold senza stretta spaziatura, metriche semibold tabellari,
    etichette 12px grigie come "tremor-label". */

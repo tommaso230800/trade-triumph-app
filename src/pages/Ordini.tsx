@@ -1,6 +1,6 @@
 import { isAwaitingVerification } from "@/lib/orderVerification";
 import { useEffect, useMemo, useState } from "react";
-import { useSearchParams } from "react-router-dom";
+import { useLocation, useSearchParams } from "react-router-dom";
 import { useOrderDrafts } from "@/hooks/useOrderDrafts";
 import { OrdineDettaglioNotifica } from "@/components/ordini/OrdineDettaglioNotifica";
 import { toast } from "sonner";
@@ -141,6 +141,7 @@ const Ordini = () => {
   const [confirmAction, setConfirmAction] = useState<null | "verifica" | "annulla">(null);
 
   const [searchParams, setSearchParams] = useSearchParams();
+  const location = useLocation();
 
   // Apertura automatica da azione rapida globale (FAB "+" nel layout): arriva
   // come /ordini?nuovo=1, apre la scheda e ripulisce l'URL.
@@ -164,6 +165,9 @@ const Ordini = () => {
     }
     if (searchParams.get("nuovo") === "1") {
       setNuovoClienteId(searchParams.get("cliente"));
+      // Dalla presentazione in visita: prodotti scelti già nel modulo, a zero cartoni.
+      const daVisita = (location.state as { prefill?: OrdinePrefill } | null)?.prefill;
+      if (daVisita?.cliente_id && daVisita.azienda_id && Array.isArray(daVisita.righe)) setImportPrefill(daVisita);
       setIsDialogOpen(true);
       const next = new URLSearchParams(searchParams);
       next.delete("nuovo");

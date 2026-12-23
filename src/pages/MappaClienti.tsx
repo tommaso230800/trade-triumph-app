@@ -13,6 +13,8 @@ import {
   ChevronUp,
   Loader2,
   GripVertical,
+  ArrowUp,
+  ArrowDown,
   Trash2,
   Sparkles,
   MapPin,
@@ -86,7 +88,22 @@ export default function MappaClienti() {
   const [aziendaFiltro, setAziendaFiltro] = useState<string | null>(null);
   const [posizione, setPosizione] = useState<{ lat: number; lng: number } | null>(null);
   const [raggioKm, setRaggioKm] = useState<number | null>(null);
-  const [giro, setGiro] = useState<string[]>([]);
+  // Il giro resta finché la scheda è aperta: si può aprire un cliente e tornare qui senza perderlo.
+  const [giro, setGiro] = useState<string[]>(() => {
+    try {
+      const v = JSON.parse(sessionStorage.getItem("amg:giro-visite") ?? "[]");
+      return Array.isArray(v) ? v.filter((x) => typeof x === "string") : [];
+    } catch {
+      return [];
+    }
+  });
+  useEffect(() => {
+    try {
+      sessionStorage.setItem("amg:giro-visite", JSON.stringify(giro));
+    } catch {
+      /* archivio non disponibile */
+    }
+  }, [giro]);
   const [percorso, setPercorso] = useState<{
     polyline: string | null;
     tappe: ClienteMappa[];
@@ -173,6 +190,20 @@ export default function MappaClienti() {
     () => giro.map((id) => clienti.find((c) => c.id === id)).filter(Boolean) as ClienteMappa[],
     [giro, clienti],
   );
+
+  // Tappe salvate che non sono più sulla mappa (cliente eliminato o senza posizione) escono dal giro.
+  useEffect(() => {
+    if (!clienti.length) return;
+    const noti = new Set(clienti.map((c) => c.id));
+    setGiro((g) => (g.every((id) => noti.has(id)) ? g : g.filter((id) => noti.has(id))));
+  }, [clienti]);
+
+  // Somma delle distanze in linea d'aria tra le tappe, nell'ordine scelto (non è il percorso su strada).
+  const lineaAriaKm = useMemo(
+    () => tappeGiro.slice(1).reduce((s, t, i) => s + distanzaKm(tappeGiro[i].lat, tappeGiro[i].lng, t.lat, t.lng), 0),
+    [tappeGiro],
+  );
+  const numeroTappa = selectedId ? giro.indexOf(selectedId) + 1 : 0;
 
   const clientiVisibili = useMemo(() => {
     const set = new Set(visibili);
@@ -282,6 +313,7 @@ export default function MappaClienti() {
             posizioneUtente={posizione}
             raggioKm={raggioKm}
             percorso={layers.percorso && percorso ? { polyline: percorso.polyline, tappe: percorso.tappe } : null}
+            tappeGiro={tappeGiro}
             onVisibiliChange={setVisibili}
             onErrore={(m) => toast.error(m)}
           />
@@ -351,7 +383,12 @@ export default function MappaClienti() {
             ))}
           </div>
           <button
-            onClick={() => setTridimensionale((v) => !v)}
+            onClick={() => {
+              if (!tridimensionale) toast.message("Vista 3D", { description: "L’inclinazione è disponibile solo da vicino e in vista aerea: la mappa si avvicina al punto che stavi guardando. Tornando in 2D ritrovi zoom e stile di prima." });
+              setTridimensionale((v) => !v);
+            }}
+            aria-pressed={tridimensionale}
+            aria-label={tridimensionale ? "Torna alla mappa 2D" : "Passa alla vista 3D"}
             className={cn(
               "touch-target rounded-xl border border-border bg-card/95 px-3 py-2 text-xs font-semibold shadow-card backdrop-blur-md",
               tridimensionale && "bg-primary text-primary-foreground",
@@ -390,6 +427,7 @@ export default function MappaClienti() {
             <CustomerCard
               cliente={selezionato}
               inGiro={giro.includes(selezionato.id)}
+              tappa={numeroTappa > 0 ? { numero: numeroTappa, totale: giro.length } : null}
               onChiudi={() => setSelectedId(null)}
               onAggiungiGiro={() => aggiungiAlGiro(selezionato.id)}
               onRegistraVisita={() => navigate(`/clienti/${selezionato.id}`)}
@@ -499,7 +537,7 @@ export default function MappaClienti() {
 
               {/* Vicino a me */}
               <section className="space-y-2">
-                <p className="text-xs text-muted-foreground">Clienti vicino a me</p>
+                <p className="text-xs text-muted-foreground">Clienti vicino a me · raggio in linea d’aria</p>
                 <div className="flex flex-wrap gap-2">
                   {RAGGI.map((r) => (
                     <button
@@ -545,6 +583,7 @@ export default function MappaClienti() {
                       <li
                         key={t.id}
                         draggable
+                        aria-current={selectedId === t.id ? "true" : undefined}
                         onDragStart={() => (dragIndex.current = i)}
                         onDragOver={(e) => e.preventDefault()}
                         onDrop={() => {
@@ -552,29 +591,50 @@ export default function MappaClienti() {
                             spostaTappa(dragIndex.current, i);
                           dragIndex.current = null;
                         }}
-                        className="flex items-center gap-2 rounded-lg border border-border px-2 py-2 text-sm"
-                      >
-                        <GripVertical className="h-3.5 w-3.5 flex-shrink-0 text-muted-foreground" />
-                        <span className="w-4 text-xs tabular-nums text-muted-foreground">{i + 1}</span>
-                        <button
-                          onClick={() => setSelectedId(t.id)}
-                          className="min-w-0 flex-1 truncate text-left"
-                        >
-                          {t.nome}
-                        </button>
-                        {percorso?.tratte?.[i] && (
-                          <span className="text-xs tabular-nums text-muted-foreground">
-                            {(percorso.tratte[i].distanzaMetri / 1000).toFixed(1)} km ·{" "}
-                            {Math.round(percorso.tratte[i].durataSecondi / 60)}′
-                          </span>
+                        className={cn(
+                          "rounded-lg border px-2 py-1 text-sm transition-colors",
+                          selectedId === t.id ? "border-primary bg-primary/5" : "border-border",
                         )}
-                        <button
-                          onClick={() => aggiungiAlGiro(t.id)}
-                          aria-label={`Togli ${t.nome} dal giro`}
-                          className="touch-target rounded p-1 text-muted-foreground hover:text-destructive"
-                        >
-                          <Trash2 className="h-3.5 w-3.5" />
-                        </button>
+                      >
+                        <div className="flex items-center gap-2">
+                          <GripVertical className="hidden h-3.5 w-3.5 flex-shrink-0 text-muted-foreground sm:block" aria-hidden />
+                          <span className="flex h-6 w-6 flex-shrink-0 items-center justify-center rounded-full bg-foreground text-xs font-bold tabular-nums text-background">{i + 1}</span>
+                          <button
+                            onClick={() => setSelectedId(t.id)}
+                            className="min-h-11 min-w-0 flex-1 truncate text-left font-medium"
+                          >
+                            {t.nome}
+                          </button>
+                          <button
+                            onClick={() => spostaTappa(i, i - 1)}
+                            disabled={i === 0}
+                            aria-label={`Sposta ${t.nome} prima`}
+                            className="flex h-11 w-9 items-center justify-center rounded text-muted-foreground hover:text-foreground disabled:opacity-30"
+                          >
+                            <ArrowUp className="h-4 w-4" />
+                          </button>
+                          <button
+                            onClick={() => spostaTappa(i, i + 1)}
+                            disabled={i === tappeGiro.length - 1}
+                            aria-label={`Sposta ${t.nome} dopo`}
+                            className="flex h-11 w-9 items-center justify-center rounded text-muted-foreground hover:text-foreground disabled:opacity-30"
+                          >
+                            <ArrowDown className="h-4 w-4" />
+                          </button>
+                          <button
+                            onClick={() => aggiungiAlGiro(t.id)}
+                            aria-label={`Togli ${t.nome} dal giro`}
+                            className="flex h-11 w-9 items-center justify-center rounded text-muted-foreground hover:text-destructive"
+                          >
+                            <Trash2 className="h-4 w-4" />
+                          </button>
+                        </div>
+                        {percorso?.tratte?.[i] && (
+                          <p className="pb-1 pl-8 text-xs tabular-nums text-muted-foreground">
+                            {(percorso.tratte[i].distanzaMetri / 1000).toLocaleString("it-IT", { maximumFractionDigits: 1 })} km su strada ·{" "}
+                            {Math.round(percorso.tratte[i].durataSecondi / 60)}′
+                          </p>
+                        )}
                       </li>
                     ))}
                   </ul>
@@ -601,10 +661,15 @@ export default function MappaClienti() {
                         <Sparkles className="mr-1 h-3.5 w-3.5" /> Ottimizza
                       </Button>
                     </div>
+                    {!percorso && tappeGiro.length > 1 && (
+                      <p className="text-xs tabular-nums text-muted-foreground" data-testid="giro-linea-aria">
+                        {lineaAriaKm.toLocaleString("it-IT", { maximumFractionDigits: 1 })} km in linea d’aria tra le tappe. Con “Pianifica giro” vedi i chilometri su strada.
+                      </p>
+                    )}
                     {percorso && (
                       <div className="flex items-center gap-3 rounded-lg bg-muted/50 px-3 py-2 text-sm">
                         <span className="font-semibold tabular-nums">
-                          {(percorso.distanzaMetri / 1000).toFixed(1)} km
+                          {(percorso.distanzaMetri / 1000).toLocaleString("it-IT", { maximumFractionDigits: 1 })} km su strada
                         </span>
                         <span className="text-muted-foreground tabular-nums">
                           {ore(percorso.durataSecondi)}
