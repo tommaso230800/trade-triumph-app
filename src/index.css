@@ -569,7 +569,7 @@
 
   body {
     @apply bg-background text-foreground font-sans antialiased;
-    font-family: Archivo, -apple-system, BlinkMacSystemFont, sans-serif;
+    font-family: 'Geist', -apple-system, BlinkMacSystemFont, sans-serif;
     -webkit-overflow-scrolling: touch;
     -webkit-text-size-adjust: 100%;
     overflow-y: auto;
@@ -583,7 +583,7 @@
   #root { min-height: 100%; min-height: 100dvh; overflow-x: hidden; }
 
   h1, h2, h3, h4, h5, h6 {
-    font-family: Archivo, -apple-system, BlinkMacSystemFont, sans-serif;
+    font-family: 'Geist', -apple-system, BlinkMacSystemFont, sans-serif;
     letter-spacing: -0.02em;
     font-weight: 600;
   }
@@ -1203,7 +1203,7 @@ a[href*="lovable.dev"][style*="position:fixed"] {
     --shadow-card: 0 5px 18px -8px rgb(23 25 30 / 16%);
     --shadow-card-hover: var(--shadow-card);
     --shadow-glow: var(--shadow-card);
-    --amg-font: Archivo, -apple-system, BlinkMacSystemFont, sans-serif;
+    --amg-font: 'Geist', -apple-system, BlinkMacSystemFont, sans-serif;
   }
 
   .design-amg body,
@@ -1365,14 +1365,15 @@ a[href*="lovable.dev"][style*="position:fixed"] {
 
 /* Tipografia comune: tutte le pagine, finestre e sottopagine. Documenti invariati. */
 html body { font-variant-numeric: lining-nums tabular-nums; }
+html[class*="design-"] body,
 html[class*="design-"] :is(h1,h2,h3,h4,h5,h6,.font-sans,.font-display):not(.light,.light *) {
-  font-family: Archivo, -apple-system, BlinkMacSystemFont, sans-serif;
+  font-family: 'Geist', -apple-system, BlinkMacSystemFont, sans-serif;
   font-stretch: 100%;
 }
 html[class*="design-"] :is(.tabular-nums,.stat-value):not(.font-mono,.light,.light *) {
-  font-family: Archivo, -apple-system, BlinkMacSystemFont, sans-serif;
+  font-family: 'Geist', -apple-system, BlinkMacSystemFont, sans-serif;
   font-variant-numeric: lining-nums tabular-nums;
-  letter-spacing: -.01em;
+  letter-spacing: -0.015em;
 }
 input, textarea, select, button { font-family: inherit; }
 /* Proforma e stampa conservano i caratteri precedenti. */
