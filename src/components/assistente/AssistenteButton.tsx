@@ -30,11 +30,12 @@ export function AssistenteButton({ className }: { className?: string }) {
       <button
         type="button"
         onClick={() => setAperto(true)}
-        aria-label="Apri l'assistente"
-        title="Assistente"
-        className={cn("relative inline-flex h-11 w-11 shrink-0 items-center justify-center rounded-lg border border-input bg-background text-foreground transition-colors duration-150 hover:bg-accent arioso:rounded-full arioso:border-border arioso:bg-card arioso:shadow-xs print:hidden", className)}
+        aria-label={`Apri l’assistente ${impostazioni.nome}`}
+        title={impostazioni.nome}
+        className={cn("relative inline-flex h-11 w-11 shrink-0 flex-col items-center justify-center rounded-lg border border-input bg-background text-foreground transition-colors duration-150 hover:bg-accent arioso:rounded-full arioso:border-border arioso:bg-card arioso:shadow-xs print:hidden", className)}
       >
-        <Sparkles className="h-5 w-5" />
+        <Sparkles aria-hidden className="h-4 w-4" />
+        <span aria-hidden className="text-xs font-bold leading-4">DOT</span>
       </button>
       <SheetContent side="right" className={cn("flex w-full flex-col gap-0 p-0 safe-top [&>button:last-child]:top-3", largo ? "sm:max-w-3xl" : "sm:max-w-md")}>
         <SheetHeader className="space-y-0 px-4 pb-1 pr-14 pt-1 text-left">

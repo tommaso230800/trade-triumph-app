@@ -61,7 +61,7 @@ Azioni proponibili: email (nuova, risposta, inoltro), promemoria, promemoria fat
 
 ## 5. Conferme d'ordine
 
-- **Corrispondenza verificata**: riferimento presente, un solo ordine compatibile, nessuna differenza; oppure già collegata senza avvisi aperti.
+- **Corrispondenza verificata**: riferimento presente, un solo ordine compatibile, nessuna differenza; oppure già collegata e confrontata con il suo ordine, senza avvisi o differenze. In entrambi i casi servono una conferma identificata, righe leggibili e importi confrontabili.
 - **Corrispondenza probabile da verificare**: più ordini, nessun riferimento, oppure differenze di quantità, prezzo o importo.
 - **Nessuna corrispondenza**.
 
@@ -98,7 +98,7 @@ Worker: nessuna nuova variabile.
 
 1. Unire la PR in `main` e pubblicare da Lovable: applica la migrazione `0062` e aggiorna `assistente-amg` e `assistente-email`.
 2. Portare `services/agente-email` sul ramo che Railway pubblica: attiva le automazioni.
-3. Impostazioni → Assistente: scegliere modalità, permessi, orario del riepilogo.
+3. Dal menu aprire DOT AMG o toccare il pulsante DOT accanto alle notifiche. In Impostazioni → Assistente · DOT AMG, scegliere modalità, permessi, orario del riepilogo.
 
 L'ordine è libero: app, funzioni e worker funzionano anche se la 0062 non c'è ancora (senza le parti nuove).
 

@@ -50,9 +50,34 @@ describe("DOT · memoria selettiva", () => {
 });
 
 describe("DOT · conferme d'ordine", () => {
-  const doc = { numero: "C1", data: null, imponibile: 100, totale: 122, righe: 2 } as never;
+  const doc = { numero: "C1", data: null, riferimento: "ORD-1", imponibile: 100, righe: 2 };
   const c = (o: Partial<CandidatoConferma> = {}): CandidatoConferma => ({ id: "1", codice: "ORD-1", data: null, totale: 100, motivi: ["riferimento n. 1"], differenze: [], ...o });
   const cat = (candidati: CandidatoConferma[], avvisi: string[] = [], collegato: { id: string; etichetta: string } | null = null) => classificaConferma({ documento: doc, candidati, collegato, avvisi }).categoria;
+  const link = { id: "1", etichetta: "ORD-1" };
+  it("non nasconde differenze di importo su un ordine già collegato senza avvisi", () => {
+    const esito = classificaConferma({ documento: doc, candidati: [c({ totale: 140 })], collegato: link, avvisi: [] });
+    expect(esito.categoria).toBe("probabile");
+    expect(esito.criteri.join(" ")).toContain("importo");
+  });
+  it.each(["quantità diversa", "prezzo diverso"])("segnala %s anche con un collegamento preesistente", diff => {
+    expect(cat([c({ differenze: [diff] })], [], link)).toBe("probabile");
+  });
+  it("richiede dati confrontabili anche per gli ordini collegati", () => {
+    expect(cat([], [], link)).toBe("probabile");
+    expect(cat([c({ id: "2" })], [], link)).toBe("probabile");
+    expect(cat([c({ totale: null })], [], link)).toBe("probabile");
+    expect(cat([c({ totale: null })])).toBe("probabile");
+    for (const documento of [{ ...doc, righe: 0 }, { ...doc, imponibile: null }]) {
+      expect(classificaConferma({ documento, candidati: [c()], collegato: link, avvisi: [] }).categoria).toBe("probabile");
+    }
+  });
+  it("non applica le differenze delle alternative all’ordine collegato", () => {
+    expect(cat([c({ id: "2", totale: 140 }), c()], [], link)).toBe("verificata");
+  });
+  it("non verifica un ordine con un cliente diverso o un avviso aperto", () => {
+    expect(cat([c({ motivi: ["riferimento n. 1", "cliente diverso da quello della mail"] })], [], link)).toBe("probabile");
+    expect(cat([c()], ["prezzo diverso"], link)).toBe("probabile");
+  });
   it("verificata solo con riferimento, un unico ordine e nessuna differenza", () => {
     expect(cat([c()])).toBe("verificata");
     expect(cat([c({ motivi: ["stesso cliente"] })])).toBe("probabile");

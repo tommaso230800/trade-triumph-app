@@ -296,8 +296,22 @@ async function confrontaConferma(ctx: ContestoAssistente, a: Record<string, unkn
   const doc = d.allegati.find((x) => ["conferma", "proforma"].includes(x.tipo ?? "")) ?? d.allegati.find((x) => x.numero || x.imponibile != null) ?? null;
   const documento: EsitoConferma["documento"] = { numero: doc?.numero ?? null, data: doc?.data ?? null, riferimento: doc?.riferimentoAmg ?? doc?.riferimentoOrdine ?? null, imponibile: doc?.imponibile ?? null, righe: doc?.righe ?? 0 };
   const candidati = new Map<string, CandidatoConferma>();
-  for (const az of d.azioni) for (const c of az.candidati ?? []) if (!candidati.has(c.id)) candidati.set(c.id, { id: c.id, codice: c.codice ?? null, data: c.data ?? null, totale: c.totale ?? null, motivi: c.motivi ?? [], differenze: c.differenze ?? [], prodotti: c.prodotti ?? null });
-  const col = (d.collegamenti ?? []).find((c) => c.tipo === "ordine") ?? null;
+  for (const az of d.azioni) {
+    for (const c of az.candidati ?? []) {
+      const precedente = candidati.get(c.id);
+      const differenze = new Set([...(precedente?.differenze ?? []), ...(c.differenze ?? [])]);
+      if (precedente?.totale != null && c.totale != null && precedente.totale !== c.totale) {
+        differenze.add("Totali diversi per lo stesso ordine");
+      }
+      candidati.set(c.id, {
+        id: c.id, codice: c.codice ?? precedente?.codice ?? null, data: c.data ?? precedente?.data ?? null,
+        totale: c.totale ?? precedente?.totale ?? null, prodotti: c.prodotti ?? precedente?.prodotti ?? null,
+        motivi: [...new Set([...(precedente?.motivi ?? []), ...(c.motivi ?? [])])], differenze: [...differenze],
+      });
+    }
+  }
+  const ordiniCollegati = (d.collegamenti ?? []).filter(c => c.tipo === "ordine");
+  const col = ordiniCollegati.length === 1 ? ordiniCollegati[0] : null;
   // Il servizio non ha candidati: ordini dello stesso cliente e azienda nei 60 giorni prima del documento.
   if (!candidati.size && !col && d.cliente?.id && d.mandante?.id) {
     const al = documento.data && DATA.test(documento.data) ? documento.data : ctx.oggi;
@@ -307,7 +321,10 @@ async function confrontaConferma(ctx: ContestoAssistente, a: Record<string, unkn
     );
     for (const o of lista) candidati.set(o.id, { id: o.id, codice: o.codice, data: o.data_ordine, totale: n(o.totale), motivi: ["stesso cliente e stessa azienda, ordine nei 60 giorni precedenti"], differenze: [] });
   }
-  const avvisi = d.azioni.filter((x) => x.da_verificare && !x.visto && x.stato === "applicata").map((x) => String(x.da_verificare));
+  const avvisi = d.azioni.filter((x) => x.da_verificare && !x.visto && x.stato === "applicata" && (col || x.da_verificare !== "Scegli l'ordine")).map((x) => String(x.da_verificare));
+  if (ordiniCollegati.length > 1) avvisi.push("Più ordini collegati a questa mail. Controlla ogni documento.");
+  if (d.allegati.filter(x => x.tipo === "conferma").length > 1) avvisi.push("Più conferme allegate. Controlla ogni documento.");
+  if (doc?.tipo !== "conferma") avvisi.push("Nessuna conferma identificata con certezza");
   const esito = classificaConferma({ documento, candidati: [...candidati.values()], collegato: col ? { id: col.id, etichetta: col.etichetta } : null, avvisi });
   const vista: EsitoConferma = { tipo: "conferma", id: ctx.prossimaVista(), mail_id: id, oggetto: s(d.oggetto, 160), categoria: esito.categoria, criteri: esito.criteri, documento, candidati: esito.candidati.slice(0, 6), collegato: col ? { id: col.id, etichetta: col.etichetta } : null };
   const NOME = { verificata: "CORRISPONDENZA VERIFICATA", probabile: "CORRISPONDENZA PROBABILE DA VERIFICARE", nessuna: "NESSUNA CORRISPONDENZA" };

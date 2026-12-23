@@ -118,14 +118,15 @@ export function AssistentePannello({ vistaIniziale = "chat", onApri, className, 
   }, [conv, isError, scegliConv]);
 
   useEffect(() => {
-    elenco.current?.scrollTo({ top: elenco.current.scrollHeight });
-  }, [messaggi.length, inAttesa, vista]);
+    const e = elenco.current;
+    if (e) e.scrollTo({ top: conv || inAttesa ? e.scrollHeight : 0 });
+  }, [conv, messaggi.length, inAttesa, vista]);
 
   // Mentre il testo arriva si resta in fondo, a meno che l'utente stia rileggendo sopra.
   useEffect(() => {
     const e = elenco.current;
-    if (e && e.scrollHeight - e.scrollTop - e.clientHeight < 160) e.scrollTo({ top: e.scrollHeight });
-  }, [corso]);
+    if (e && inAttesa && e.scrollHeight - e.scrollTop - e.clientHeight < 160) e.scrollTo({ top: e.scrollHeight });
+  }, [corso, inAttesa]);
 
   useEffect(() => () => riconoscimento.current?.stop(), []);
 
@@ -269,7 +270,7 @@ export function AssistentePannello({ vistaIniziale = "chat", onApri, className, 
         </aside>
       )}
       <div className="flex min-w-0 flex-1 flex-col">
-      <div className="flex items-center gap-2 border-b border-border px-4 py-2">
+      <div className="flex items-center gap-1 border-b border-border px-2 py-2 sm:gap-2 sm:px-4">
         <div role="tablist" aria-label="Sezioni assistente" className="flex min-w-0 flex-1 gap-1 rounded-lg bg-muted p-1 arioso:rounded-full panel:rounded-full">
           {VISTE.map(([v, nome]) => (
             <button
@@ -278,7 +279,7 @@ export function AssistentePannello({ vistaIniziale = "chat", onApri, className, 
               type="button"
               aria-selected={vista === v}
               onClick={() => setVista(v)}
-              className={cn("min-h-11 min-w-0 flex-1 rounded-md px-2 text-sm font-medium transition-colors duration-150 arioso:rounded-full panel:rounded-full", vista === v ? "bg-card text-foreground shadow-sm ring-1 ring-border" : "text-muted-foreground")}
+              className={cn("min-h-11 min-w-0 flex-1 rounded-md px-0 text-xs sm:px-2 sm:text-sm font-medium transition-colors duration-150 arioso:rounded-full panel:rounded-full", vista === v ? "bg-card text-foreground shadow-sm ring-1 ring-border" : "text-muted-foreground")}
             >
               {nome}
             </button>
@@ -314,8 +315,8 @@ export function AssistentePannello({ vistaIniziale = "chat", onApri, className, 
           <div ref={elenco} className="min-h-0 flex-1 overflow-y-auto px-4 py-4">
             <div className="mx-auto w-full max-w-3xl space-y-4">
             {vuota && (
-              <div className="flex flex-col items-center gap-3 py-8 text-center">
-                <Sparkles className="h-8 w-8 text-muted-foreground" />
+              <div className="flex flex-col items-center gap-3 py-1 text-center sm:py-8">
+                <Sparkles className="hidden h-8 w-8 text-muted-foreground sm:block" />
                 <p className="text-base font-semibold">{aperta && nomeAperta ? nomeAperta : "Cosa ti serve?"}</p>
                 <p className="max-w-xs text-xs text-muted-foreground">{impostazioni.modalita === "consultazione" ? "Modalità consultazione: rispondo e basta, nessuna azione." : "Uso solo dati del CRM e mail di lavoro. Email, ordini e abbinamenti partono solo con la tua conferma."}</p>
                 <div className="flex flex-wrap justify-center gap-2 pt-2">

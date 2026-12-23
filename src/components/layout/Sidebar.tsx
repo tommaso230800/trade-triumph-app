@@ -26,8 +26,10 @@ import {
   Stethoscope,
   Mail,
   MessagesSquare,
+  Sparkles,
 } from "lucide-react";
 
+import { NOME_PREDEFINITO } from "@/lib/dot";
 import { cn } from "@/lib/utils";
 import { Button } from "@/components/ui/button";
 import { useMemo, useState } from "react";
@@ -61,6 +63,7 @@ type NavItem = {
 
 const baseNavigation: NavItem[] = [
   { name: "Home", href: "/", icon: LayoutDashboard },
+  { name: NOME_PREDEFINITO, href: "/assistente", icon: Sparkles },
   { name: "Ordini", href: "/ordini", icon: ShoppingCart },
   { name: "Analytics", href: "/analytics", icon: BarChart3 },
   { name: "Statistiche prodotti", short: "Statistiche", href: "/statistiche", icon: PieChart },
@@ -116,7 +119,7 @@ export function Sidebar({ mobileOpen, onMobileOpenChange }: SidebarProps) {
       item.href === "/analytics" && children.length > 0 ? { ...item, children } : item
     );
     // Mail: solo per il profilo che usa l'agente email, subito dopo Ordini.
-    if (mailAbilitata) items.splice(2, 0, { name: "Mail", href: "/mail", icon: Mail, badge: daSistemare || undefined });
+    if (mailAbilitata) items.splice(items.findIndex(item => item.href === "/ordini") + 1, 0, { name: "Mail", href: "/mail", icon: Mail, badge: daSistemare || undefined });
     if (amg) {
       const clienti = items.findIndex(item => item.href === "/clienti");
       if (clienti >= 0) items.splice(1, 0, ...items.splice(clienti, 1));

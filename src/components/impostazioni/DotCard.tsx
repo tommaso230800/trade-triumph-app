@@ -42,7 +42,7 @@ export function DotCard() {
       <CardHeader className="p-4 sm:p-6">
         <div className="flex items-center gap-3">
           <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-info/10"><Sparkles className="h-5 w-5 text-info" /></div>
-          <div className="min-w-0"><CardTitle>Assistente</CardTitle><CardDescription>Cosa può fare, quando ti avvisa e cosa ricorda</CardDescription></div>
+          <div className="min-w-0"><CardTitle>Assistente · DOT AMG</CardTitle><CardDescription>Cosa può fare, quando ti avvisa e cosa ricorda</CardDescription></div>
         </div>
       </CardHeader>
       <CardContent className="p-4 pt-0 sm:p-6 sm:pt-0">
