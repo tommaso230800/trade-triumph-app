@@ -6,11 +6,13 @@
 - [x] Preferenza "Modelli 3D" in Impostazioni (per dispositivo)
 - [x] A · Dettaglio ordine: righe in sola lettura (cartoni, pezzi, sfusi, omaggio, stralcio) e "Vedi pallet" per prodotto, senza proposte di aggiunta
 - [x] B · "Esplora" in Azienda → Prodotti: pezzo (latta, vetro, PET, busta, secchiello, vaschetta, schema generico), cartone aperto con i pezzi registrati, pallet completo, confronto affiancato con prezzi a pezzo e a cartone; 5 prove sui calcoli, prova nel browser a 390 e 1280 px
-- [ ] B · "Esplora" anche in Canvass, Prepara visita e nella finestra di modifica prodotto; modelli di bottiglia di vino ed espositore (nessun formato del catalogo li indica oggi)
-- [ ] C · Modalità presentazione per le visite
-- [ ] D · Mappa clienti e giro visite: tappe collegate, riordino, 2D/3D
-- [ ] Interruttore "Riduci animazioni" in Impostazioni (oggi vale l'impostazione del dispositivo)
-- [ ] Percorsi di prova 1–5 e modulo ordine reale: servono un profilo di prova o la verifica dell'utente
+- [x] B · "Esplora" anche in Canvass (scelta prodotti della promozione), nella finestra di modifica prodotto e nella presentazione di Prepara visita
+- [x] C · Presentazione prodotti da Prepara visita: vetrina a tutto schermo per mandante, prezzi di listino nascosti finché non accesi (tornano nascosti a ogni apertura), "Interessa", 3D e confronto, "Porta nell’ordine" apre il modulo con cliente, azienda e prodotti a zero cartoni; provata con il profilo Tommaso senza salvare nulla
+- [x] D · Giro visite: tappe numerate sulla mappa anche prima del calcolo, tocco sulla tappa = scheda, tappa selezionata evidenziata in elenco e sulla mappa, pulsanti su/giù oltre al trascinamento, giro conservato tornando dalla scheda cliente, chilometri "su strada" distinti da "in linea d’aria", zoom e stile ripristinati tornando da 3D a 2D
+- [x] Interruttore "Riduci animazioni" in Impostazioni (per dispositivo; l'impostazione del dispositivo resta rispettata)
+- [ ] D · Mappa da provare sul sito pubblicato: qui Google Maps non si carica (chiave valida solo per il dominio dell'app), quindi tappe, 2D/3D e riordino non sono stati visti in funzione
+- [ ] Modelli di bottiglia di vino ed espositore: nessun formato del catalogo li indica oggi
+- [ ] Percorsi di prova 2, 3 e 5 (Mail → conferma, Analytics → ordine, Notifica → DOT) da ripassare dall'inizio alla fine
 
 ## Fatturato con una sola regola + Stralcio (8 dicembre)
 - [x] Regola unica in `src/lib/ordiniContabili.ts` (fuori cestino, annullati e stand-by) e lettura sempre a blocchi da 1.000: Dashboard, Analytics/KPI, confronto anno su anno, Intelligenza, Mappa

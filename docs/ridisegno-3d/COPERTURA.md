@@ -22,11 +22,11 @@ Aggiornata il 23 dicembre 2026. Stati: **Fatto oggi** (modificato e provato in q
 | AI commerciale, Intelligenza commerciale | /ai-commerciale, /intelligenza-commerciale | Fasi 1–9 | |
 | Analytics, dettaglio azienda, Statistiche prodotti, KPI | /analytics, /analytics/azienda/:id, /statistiche, /kpi | Fasi 1–9 | Percorso mandante → cliente → prodotto → righe: Da fare la verifica end-to-end |
 | Provvigioni, Pannello dati, Fiscalità | /provvigioni, /pannello-dati, /fiscalita, /fiscalita-netto, /netto | Fasi 1–9 | |
-| Canvass, Riordino, Promemoria, Prepara visita | /canvass, /riordino, /promemoria, /prepara-visita | Fasi 1–9 | Modalità presentazione: Da fare |
-| Mappa clienti e giro visite | /mappa | Fasi 1–9 | Tappe collegate, riordino del giro, passaggio 2D/3D: Da fare |
+| Canvass, Riordino, Promemoria, Prepara visita | /canvass, /riordino, /promemoria, /prepara-visita | Fasi 1–9 · **Canvass e Prepara visita: fatto oggi** | Canvass: "Esplora" accanto a ogni prodotto nella scelta della promozione. Prepara visita: "Presentazione prodotti" (vetrina a tutto schermo, prezzi nascosti di default, Interessa, 3D/confronto, Porta nell’ordine) |
+| Mappa clienti e giro visite | /mappa | **Fatto oggi, non visto in funzione** | Tappe numerate e toccabili, tappa selezionata evidenziata, pulsanti su/giù, giro conservato al ritorno, km su strada / in linea d’aria, ritorno 3D → 2D con zoom e stile di prima. Google Maps non si carica nell'ambiente di prova: da provare sul sito pubblicato |
 | Documenti, Proposte | /file-documenti, /proposte | Fasi 1–9 | |
 | Notifiche, Problematiche, Diagnostica | /notifiche, /impostazioni/problematiche, /diagnostica | Fasi 1–9 | |
-| Impostazioni | /impostazioni | **Fatto oggi** | Nuova scelta "Modelli 3D" (Automatico / Solo su richiesta / Disattivato). "Riduci animazioni": l'app segue già l'impostazione del dispositivo; l'interruttore interno è Da fare |
+| Impostazioni | /impostazioni | **Fatto oggi** | "Modelli 3D e animazioni": Automatico / Solo su richiesta / Disattivato e interruttore "Riduci animazioni" (per dispositivo) |
 | Pagina non trovata, errori | * | Fasi 1–9 | |
 
 ## Modelli 3D disponibili
@@ -58,15 +58,21 @@ strati e cartoni per strato. I prodotti con cartoni per strato × strati lasciat
 - Browser simulato a 390 e 1280 px con dati di prova non salvati: nel dettaglio 35 venduti + 2 omaggio → "−13 al pallet", 3 strati pieni, 7 di 10, nessun pulsante "Completa"; prodotto 1 × 1 → "Dato da completare". In Esplora: latta, cartone da 12, pallet 50 (10 × 5), confronto con prezzo N/D per listino a zero, formato "1000ml" → schema generico, pezzi per cartone mancanti → avviso. Nessuno scorrimento orizzontale.
 - Solo 1 prodotto del catalogo ha una foto: la foto si vede sotto il modello nella vista Pezzo (non provata con una foto reale).
 
+## Prove del terzo passo (presentazione, Esplora diffuso, animazioni, giro)
+
+- `bunx vitest run src/lib/presentazione.test.ts src/lib/movimento.test.ts`: 5 prove (solo prodotti in catalogo, senza doppioni, a zero cartoni; meno movimento con interruttore o con dispositivo).
+- Con il profilo Tommaso, a 402 e 1280 px, senza salvare nulla: Dettaglio di ORD-2026-2150 con righe e pallet; Prepara visita → Presentazione → Casoni: prezzi assenti finché non accesi, "1 scelto", Esplora di un prodotto reale (schema generico, 36 cartoni per pallet), uscita e rientro con selezione conservata e prezzi di nuovo nascosti; "Porta nell’ordine" apre Nuovo ordine con cliente, azienda e 2 righe a zero cartoni (scritture verso il database bloccate durante la prova); interruttore "Riduci animazioni" acceso e spento.
+- Mappa: la pagina si apre, ma Google Maps risponde "dominio non autorizzato" da questo ambiente.
+
 ## Non verificato
 
-- Il modulo ordine dentro l'app con accesso reale (cliente, azienda e prodotto veri): l'accesso di prova non è disponibile per il tuo profilo in questo ambiente.
+- "Completa strato/pallet" dentro il modulo ordine reale e il salvataggio automatico della bozza dopo "Porta nell’ordine" (per non lasciare bozze di prova).
+- Mappa e giro visite in funzione (vedi sopra).
 - iPhone, iPad e Mac reali: tutte le prove sono simulazioni di schermo.
 - Con 3D disattivato o non disponibile lo schema è stato provato solo come codice, non in un dispositivo senza WebGL.
 
 ## Da dove riprendere
 
-1. "Esplora" in Canvass, Prepara visita e modifica prodotto (`src/components/prodotti/EsploraProdotto.tsx`, già con `mostraPrezzi` per la presentazione).
-3. C · Modalità presentazione da Prepara visita.
-4. D · Mappa e giro visite.
-5. Percorsi di prova 1–5 del documento, con un profilo di prova.
+1. Provare /mappa sul sito pubblicato: aggiungere 3 clienti al giro, riordinare con le frecce, aprire una scheda e tornare, passare a 3D e indietro.
+2. Percorsi 2, 3 e 5 del documento dall'inizio alla fine.
+3. Modelli di bottiglia di vino ed espositore, quando un formato del catalogo li indica.
