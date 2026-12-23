@@ -4053,7 +4053,6 @@ export type Database = {
       }
       order_email_sends: {
         Row: {
-          failed_recipients?: string[]
           body: string
           cc_addresses: string[]
           created_at: string
@@ -7034,7 +7033,6 @@ export type Database = {
       }
     }
     Functions: {
-      stati_email_ordini: { Args: { p_ordini: string[] }; Returns: Json }
       accept_commercial_proposal: {
         Args: {
           p_accepted_on: string
