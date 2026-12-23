@@ -75,7 +75,14 @@ export function ClientiProdotto({ prodottoId, aziendaId, clienteId, range, annoC
                 </div>
               </>
             );
-            return <li key={r.id}>{r.nome === "Senza cliente" ? <div className="py-2">{corpo}</div> : <Link to={`/clienti/${r.id}`} className="block rounded-lg px-1 py-2 transition-colors hover:bg-muted/40">{corpo}</Link>}</li>;
+            if (r.nome === "Senza cliente") return <li key={r.id}><div className="py-2">{corpo}</div></li>;
+            const ordini = `/ordini?cliente=${r.id}${aziendaId ? `&azienda=${aziendaId}` : ""}`;
+            return (
+              <li key={r.id} className="flex items-center gap-1">
+                <Link to={`/clienti/${r.id}`} className="block min-w-0 flex-1 rounded-lg px-1 py-2 transition-colors hover:bg-muted/40">{corpo}</Link>
+                <Button asChild variant="ghost" className="h-11 shrink-0 px-2 text-xs"><Link to={ordini} aria-label={`Ordini di ${r.nome}`}>Ordini</Link></Button>
+              </li>
+            );
           })}
         </ul>
       )}

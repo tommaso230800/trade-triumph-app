@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { disposizioneCartone, prezzoCartone, tipoConfezione } from "./confezione";
+import { confezioneProdotto, disposizioneCartone, prezzoCartone, tipoConfezione } from "./confezione";
 
 describe("tipo di confezione dal formato", () => {
   it("riconosce solo la parola scritta nel formato", () => {
@@ -14,6 +14,23 @@ describe("tipo di confezione dal formato", () => {
 
   it("millilitri e grammi da soli non indicano la forma", () => {
     for (const f of ["1000ml", "200ml", "320g", "3x200ml", "1L", "", null, undefined]) expect(tipoConfezione(f)).toBe("generico");
+  });
+});
+
+describe("confezione letta dal nome quando il formato tace", () => {
+  it("espositore e vino solo se il nome lo dichiara", () => {
+    expect(confezioneProdotto({ formato: null, nome: "ESPOSITORE RICOLA 36 pz - 2026" })).toEqual({ tipo: "espositore", daNome: true });
+    expect(confezioneProdotto({ formato: null, nome: "RICOLA POCKET EXPOx36" })).toEqual({ tipo: "espositore", daNome: true });
+    expect(confezioneProdotto({ formato: null, nome: "FF FISHERMAN DISPLAY SLIM X48" }).tipo).toBe("espositore");
+    expect(confezioneProdotto({ formato: null, nome: "Montepulciano d'Abruzzo DOC" })).toEqual({ tipo: "vino", daNome: true });
+    expect(confezioneProdotto({ formato: "", nome: "Prosecco DOC Brut" }).tipo).toBe("vino");
+  });
+
+  it("il formato scritto vince e i casi dubbi restano generici", () => {
+    expect(confezioneProdotto({ formato: "Latta · 800 g", nome: "Pomodoro DOC" })).toEqual({ tipo: "latta", daNome: false });
+    for (const nome of ["LIMONCELLO IGP SORRENTO 350GR/LT", "Rosso DOC bag in box 10 lt", "Cabernet varietale", "Export quality 500g", ""]) {
+      expect(confezioneProdotto({ formato: null, nome })).toEqual({ tipo: "generico", daNome: false });
+    }
   });
 });
 

@@ -8,7 +8,7 @@ import type { Modello3D } from "./visualizzatore";
 // Modelli illustrativi: geometrie originali senza marchi, etichette o contenuto.
 // Le misure non sono registrate nel CRM, quindi nessun modello è in scala.
 const COLORE: Record<TipoConfezione, number> = {
-  latta: 0xb9bec6, vetro: 0xdcebe4, pet: 0xdce9f2, busta: 0xd8d2c4, secchiello: 0xe9e6df, vaschetta: 0xcfd3d8, generico: 0xb8bcc4,
+  latta: 0xb9bec6, vetro: 0xdcebe4, pet: 0xdce9f2, busta: 0xd8d2c4, secchiello: 0xe9e6df, vaschetta: 0xcfd3d8, vino: 0x2f4a3a, espositore: 0xc9a26b, generico: 0xb8bcc4,
 };
 const SCURO = 0x3b3f46;
 const CARTONE = 0xc9a26b;
@@ -16,7 +16,8 @@ const CARTONE = 0xc9a26b;
 /** Ingombro nominale (larghezza, altezza, profondità) usato per cartone e inquadratura. */
 const INGOMBRO: Record<TipoConfezione, [number, number, number]> = {
   latta: [0.67, 0.9, 0.67], vetro: [0.66, 0.86, 0.66], pet: [0.5, 1.06, 0.5], busta: [0.68, 0.95, 0.24],
-  secchiello: [0.75, 0.82, 0.75], vaschetta: [0.8, 0.25, 0.62], generico: [0.5, 0.8, 0.35],
+  secchiello: [0.75, 0.82, 0.75], vaschetta: [0.8, 0.25, 0.62], vino: [0.38, 1.3, 0.38],
+  espositore: [0.9, 1.05, 0.6], generico: [0.5, 0.8, 0.35],
 };
 
 const tornio = (punti: [number, number][]) => new LatheGeometry(punti.map(([x, y]) => new Vector2(x, y)), 48);
@@ -52,6 +53,26 @@ function pezzo(tipo: TipoConfezione): Group {
     corpo.rotation.y = Math.PI / 4;
     corpo.scale.x = 1.3;
     metti(new BoxGeometry(0.8, 0.015, 0.62), opaco(0xe6e8eb, 0.2, 0.4), 0.23);
+  } else if (tipo === "vino") {
+    // Bottiglia a spalla alta con capsula: forma generica, senza etichetta.
+    metti(tornio([[0, 0.03], [0.14, 0], [0.185, 0.02], [0.19, 0.06], [0.19, 0.74], [0.17, 0.84], [0.09, 0.96], [0.07, 1.02], [0.07, 1.14]]),
+      new MeshStandardMaterial({ color: COLORE.vino, roughness: 0.18, transparent: true, opacity: 0.88, side: DoubleSide }));
+    metti(new CylinderGeometry(0.076, 0.074, 0.16, 32), opaco(SCURO, 0.2, 0.45), 1.22);
+  } else if (tipo === "espositore") {
+    // Espositore da banco in cartone: base, fianchi, schienale con cartello e ripiani vuoti.
+    const c = () => opaco(COLORE.espositore, 0, 0.85);
+    const blocco = (lx: number, ly: number, lz: number, x: number, y: number, z: number) => {
+      const m = metti(new BoxGeometry(lx, ly, lz), c(), y);
+      m.position.x = x;
+      m.position.z = z;
+    };
+    blocco(0.9, 0.03, 0.6, 0, 0.015, 0);
+    blocco(0.02, 0.5, 0.6, -0.44, 0.28, 0);
+    blocco(0.02, 0.5, 0.6, 0.44, 0.28, 0);
+    blocco(0.9, 1.02, 0.02, 0, 0.54, -0.29);
+    blocco(0.86, 0.14, 0.02, 0, 0.1, 0.29);
+    blocco(0.86, 0.02, 0.56, 0, 0.3, 0);
+    blocco(0.86, 0.1, 0.02, 0, 0.36, 0.1);
   } else {
     metti(new BoxGeometry(0.5, 0.8, 0.35), opaco(COLORE.generico), 0.4);
   }
@@ -130,7 +151,7 @@ export function creaCartoneAperto(tipo: TipoConfezione, pezzi: number): Modello3
   lato(W, 0, D / 2 + t, "z", 1);
   lato(W, 0, -D / 2 - t, "z", -1);
 
-  const tondo = tipo === "latta" || tipo === "vetro" || tipo === "pet" || tipo === "secchiello";
+  const tondo = tipo === "latta" || tipo === "vetro" || tipo === "pet" || tipo === "secchiello" || tipo === "vino";
   const geo = tondo ? new CylinderGeometry(uw * 0.47, uw * 0.47, uh * 0.97, 20) : new BoxGeometry(uw * 0.94, uh * 0.96, ud * 0.94);
   const unita = new InstancedMesh(geo, opaco(COLORE[tipo], tipo === "latta" ? 0.2 : 0.05, 0.45), pezzi);
   const m = new Matrix4();

@@ -90,7 +90,7 @@ export function AttivitaAssistente({ onApri, onChiedi }: { onApri?: () => void; 
 
       <Sezione titolo="Promemoria di oggi" icona={<Bell className="h-4 w-4" />} conteggio={promOggi.length}>
         {promOggi.map((p) => (
-          <Riga key={p.id} to="/promemoria" onApri={onApri} titolo={p.titolo} sotto={new Date(p.data_promemoria).toLocaleString("it-IT", { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit", timeZone: "Europe/Rome" })} />
+          <Riga key={p.id} to={`/promemoria?id=${p.id}`} onApri={onApri} titolo={p.titolo} sotto={new Date(p.data_promemoria).toLocaleString("it-IT", { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit", timeZone: "Europe/Rome" })} />
         ))}
       </Sezione>
 

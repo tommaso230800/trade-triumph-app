@@ -78,7 +78,11 @@ const Analytics = ({ lockedAziendaId, title, description }: AnalyticsProps = {})
   const { periodo, setPeriodo, resetPeriodo } = usePeriodoFiltro();
   const { data: primoAnno } = usePrimoAnnoOrdini();
   // Dalla scheda cliente si arriva con ?cliente=<id>: la pagina parte già filtrata.
-  const [searchParams] = useSearchParams();
+  const [searchParams, setSearchParams] = useSearchParams();
+  // La scheda aperta sta nell'indirizzo: tornando da un dettaglio si riapre la stessa.
+  const SCHEDE = ["clienti", "aziende", "brands", "prodotti"];
+  const scheda = SCHEDE.includes(searchParams.get("scheda") ?? "") ? searchParams.get("scheda")! : "clienti";
+  const apriScheda = (v: string) => setSearchParams((prima) => { const n = new URLSearchParams(prima); if (v === "clienti") n.delete("scheda"); else n.set("scheda", v); return n; }, { replace: true });
   const [selectedClienti, setSelectedClienti] = useState<string[]>(() => {
     const c = searchParams.get("cliente");
     return c ? [c] : [];
@@ -302,6 +306,13 @@ const Analytics = ({ lockedAziendaId, title, description }: AnalyticsProps = {})
   };
 
   const getPeriodoLabel = () => periodoLabel(periodo);
+  // Prodotto → clienti che lo comprano, con lo stesso periodo e la stessa azienda di questa pagina.
+  const linkProdotto = (id: string) => {
+    const q = new URLSearchParams({ prodotto: id, anno: String(periodo.year) });
+    if (periodo.kind === "month") q.set("mese", String(periodo.month));
+    if (aziendaIds.length === 1) q.set("azienda", aziendaIds[0]);
+    return `/statistiche?${q.toString()}`;
+  };
 
   const hasActiveFilters =
     selectedClienti.length > 0 ||
@@ -648,7 +659,7 @@ const Analytics = ({ lockedAziendaId, title, description }: AnalyticsProps = {})
           )}
 
           {/* Detailed Tabs */}
-          <Tabs defaultValue="clienti" className="space-y-4">
+          <Tabs value={scheda} onValueChange={apriScheda} className="space-y-4">
             <TabsList className="grid h-auto w-full max-w-lg grid-cols-2 sm:grid-cols-4 [&>button]:min-h-11 rounded-lg border border-scatto-line bg-scatto-surface p-1">
               <TabsTrigger value="clienti" className="data-[state=active]:bg-primary data-[state=active]:text-primary-foreground">Clienti</TabsTrigger>
               <TabsTrigger value="aziende" className="data-[state=active]:bg-primary data-[state=active]:text-primary-foreground">Aziende</TabsTrigger>
@@ -703,6 +714,7 @@ const Analytics = ({ lockedAziendaId, title, description }: AnalyticsProps = {})
                     `${formatNumberIT(azienda.prodotti_venduti)} pz`,
                   ],
                   pct: (azienda.fatturato_totale / maxAziendaFatturato) * 100,
+                  ...(lockedAziendaId ? {} : { to: `/analytics/azienda/${azienda.id}?scheda=prodotti`, azione: "Apri i prodotti dell'azienda" }),
                 }))}
                 emptyLabel="Nessuna azienda trovata"
               />
@@ -770,6 +782,8 @@ const Analytics = ({ lockedAziendaId, title, description }: AnalyticsProps = {})
                     `${prodotto.ordini_count} ordini`,
                   ],
                   pct: (prodotto.fatturato_totale / maxProdottoFatturato) * 100,
+                  to: linkProdotto(prodotto.id),
+                  azione: "Apri clienti e ordini del prodotto",
                 }))}
                 emptyLabel="Nessun prodotto trovato"
               />

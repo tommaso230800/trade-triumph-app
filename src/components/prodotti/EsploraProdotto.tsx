@@ -3,7 +3,7 @@ import { AlertTriangle, Package } from "lucide-react";
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { SearchableSelect } from "@/components/ui/searchable-select";
 import { Visualizzatore3D } from "@/components/tre-d/Visualizzatore3D";
-import { NOME_CONFEZIONE, disposizioneCartone, prezzoCartone, tipoConfezione } from "@/lib/confezione";
+import { NOME_CONFEZIONE, confezioneProdotto, disposizioneCartone, prezzoCartone } from "@/lib/confezione";
 import { configurazioneAttendibile } from "@/lib/pallet";
 import { usePreferenza3D, webglDisponibile } from "@/lib/preferenze3d";
 import { formatEuro } from "@/lib/format";
@@ -81,11 +81,11 @@ export function EsploraProdotto({ prodotto, altri = [], onClose, mostraPrezzi = 
   }, [prodotto?.id]);
 
   if (!prodotto) return null;
-  const tipo = tipoConfezione(prodotto.formato);
+  const { tipo, daNome } = confezioneProdotto(prodotto);
   const pz = pezziCartone(prodotto);
   const palletOk = configurazioneAttendibile({ cartoniPerStrato: prodotto.cartoni_per_strato, strati: prodotto.strati });
   const altro = altri.find((a) => a.id === altroId && a.id !== prodotto.id) ?? null;
-  const tipoAltro = altro ? tipoConfezione(altro.formato) : null;
+  const tipoAltro = altro ? confezioneProdotto(altro).tipo : null;
   const mostra3D = !fallito && preferenza !== "off" && (preferenza === "auto" || richiesto3D);
 
   const mancante = vista === "cartone" && !pz ? "Dato da completare: pezzi per cartone nella scheda del prodotto."
@@ -112,6 +112,7 @@ export function EsploraProdotto({ prodotto, altri = [], onClose, mostraPrezzi = 
     : vista === "cartone" ? `Il numero di pezzi è quello registrato; la disposizione nel cartone è indicativa.`
     : vista === "confronto" ? "Stessa altezza per entrambi: le misure reali non sono registrate, quindi non è una scala comune."
     : tipo === "generico" ? "Schema generico: il formato non indica il tipo di confezione."
+    : daNome ? `Modello illustrativo di ${NOME_CONFEZIONE[tipo]}, scelto dal nome del prodotto perché il formato non è compilato: non riproduce la confezione reale.`
     : `Modello illustrativo di ${NOME_CONFEZIONE[tipo]}: non riproduce la confezione reale.`;
 
   const etichetta = vista === "pallet" ? `Pallet completo di ${prodotto.nome}`

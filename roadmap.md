@@ -11,8 +11,10 @@
 - [x] D · Giro visite: tappe numerate sulla mappa anche prima del calcolo, tocco sulla tappa = scheda, tappa selezionata evidenziata in elenco e sulla mappa, pulsanti su/giù oltre al trascinamento, giro conservato tornando dalla scheda cliente, chilometri "su strada" distinti da "in linea d’aria", zoom e stile ripristinati tornando da 3D a 2D
 - [x] Interruttore "Riduci animazioni" in Impostazioni (per dispositivo; l'impostazione del dispositivo resta rispettata)
 - [ ] D · Mappa da provare sul sito pubblicato: qui Google Maps non si carica (chiave valida solo per il dominio dell'app), quindi tappe, 2D/3D e riordino non sono stati visti in funzione
-- [ ] Modelli di bottiglia di vino ed espositore: nessun formato del catalogo li indica oggi
-- [ ] Percorsi di prova 2, 3 e 5 (Mail → conferma, Analytics → ordine, Notifica → DOT) da ripassare dall'inizio alla fine
+- [x] Modelli di bottiglia di vino ed espositore: il formato di questi prodotti è vuoto, quindi il modello si sceglie dal nome solo se dichiara un espositore (ESPOSITORE, EXPO, DISPLAY) o una denominazione di vino (DOC, DOCG, IGT, spumante, prosecco, frizzante, millesimato); la nota lo dice; liquori, bag-in-box, fusti e casi dubbi restano schema generico; 7 prove
+- [x] Percorso 2 · Home → "Conferme da verificare" (compare solo se ce ne sono) → Mail già filtrata → confronto → scelta ordine → ritorno all'elenco ancora filtrato
+- [x] Percorso 3 · Analytics → scheda Aziende → azienda → prodotto → "Chi lo compra" → Ordini del cliente → ritorno alla stessa scheda e allo stesso periodo (scheda nell'indirizzo)
+- [x] Percorso 5 · Notifica "riepilogo di oggi" → DOT, Attività → il promemoria si apre sulla sua scheda (prima apriva solo l'elenco)
 
 ## Fatturato con una sola regola + Stralcio (8 dicembre)
 - [x] Regola unica in `src/lib/ordiniContabili.ts` (fuori cestino, annullati e stand-by) e lettura sempre a blocchi da 1.000: Dashboard, Analytics/KPI, confronto anno su anno, Intelligenza, Mappa

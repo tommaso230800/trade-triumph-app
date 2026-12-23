@@ -3,7 +3,7 @@
  * Vale solo la parola scritta (latta, vetro, PET, busta…): millilitri e grammi
  * non dicono la forma, quindi "1000ml" resta uno schema generico.
  */
-export type TipoConfezione = "latta" | "vetro" | "pet" | "busta" | "secchiello" | "vaschetta" | "generico";
+export type TipoConfezione = "latta" | "vetro" | "pet" | "busta" | "secchiello" | "vaschetta" | "vino" | "espositore" | "generico";
 
 export const NOME_CONFEZIONE: Record<TipoConfezione, string> = {
   latta: "latta",
@@ -12,6 +12,8 @@ export const NOME_CONFEZIONE: Record<TipoConfezione, string> = {
   busta: "busta",
   secchiello: "secchiello",
   vaschetta: "vaschetta",
+  vino: "bottiglia di vino",
+  espositore: "espositore da banco",
   generico: "confezione",
 };
 
@@ -28,6 +30,24 @@ export function tipoConfezione(formato: string | null | undefined): TipoConfezio
   const f = (formato ?? "").toLowerCase();
   for (const [tipo, re] of REGOLE) if (re.test(f)) return tipo;
   return "generico";
+}
+
+const ESPOSITORE = /\b(espositor[ei]|display|expo)(?=x?\d|\b)/;
+const DENOMINAZIONE_VINO = /\b(docg?|igt|spumante|prosecco|frizzante|millesimato)\b/;
+const NON_BOTTIGLIA = /\b(bag|box|brik|fust[oi]|keg|dama|damigiana|lattina|latta|pet|limoncello|liquore|grappa|amaro)\b/;
+
+/**
+ * Confezione di un prodotto: prima il formato scritto; se il formato tace, il nome
+ * vale solo quando dichiara un espositore o una denominazione di vino (DOC, DOCG,
+ * IGT, spumante…). `daNome` va mostrato all'utente: è una lettura, non un dato registrato.
+ */
+export function confezioneProdotto(p: { formato?: string | null; nome?: string | null }): { tipo: TipoConfezione; daNome: boolean } {
+  const tipo = tipoConfezione(p.formato);
+  if (tipo !== "generico") return { tipo, daNome: false };
+  const n = (p.nome ?? "").toLowerCase();
+  if (ESPOSITORE.test(n)) return { tipo: "espositore", daNome: true };
+  if (DENOMINAZIONE_VINO.test(n) && !NON_BOTTIGLIA.test(n)) return { tipo: "vino", daNome: true };
+  return { tipo: "generico", daNome: false };
 }
 
 /** Griglia per disegnare esattamente `pezzi` unità nel cartone: la disposizione reale non è registrata. */

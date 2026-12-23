@@ -9,7 +9,7 @@ Aggiornata il 23 dicembre 2026. Stati: **Fatto oggi** (modificato e provato in q
 | Vista | Percorso | Stato | Note |
 | --- | --- | --- | --- |
 | Accesso, recupero password | /auth, /reset-password | Fasi 1–9 | |
-| Home | / | Fasi 1–9 | Percorso "Conferme da verificare → Mail → ritorno" da provare con dati reali |
+| Home | / | Fasi 1–9 · **fatto oggi** | "Da gestire" mostra "Conferme da verificare" quando ce ne sono e apre la Mail già filtrata |
 | Ordini (elenco, filtri, bozze, azioni multiple) | /ordini | Fasi 1–9 | Stati email ora attivi (aggiornamento 0061 applicato) |
 | Nuovo ordine | /ordini (finestra) | **Fatto oggi** | "Vedi pallet" su ogni riga |
 | Modifica ordine | /ordini (finestra) | **Fatto oggi** | "Vedi pallet"; strati e cartoni per strato dal catalogo attuale (la riga non li registra) |
@@ -20,7 +20,7 @@ Aggiornata il 23 dicembre 2026. Stati: **Fatto oggi** (modificato e provato in q
 | Mail, Agente Email, conferme | /mail, /posta, /impostazioni/agente-email | Fasi 1–9 | |
 | DOT, Assistente, Conversazioni | /assistente, /conversazioni, /conversazioni/:clienteId | Fasi 1–9 | Tabelle DOT ora presenti (aggiornamento 0062 applicato); chat non provata oggi |
 | AI commerciale, Intelligenza commerciale | /ai-commerciale, /intelligenza-commerciale | Fasi 1–9 | |
-| Analytics, dettaglio azienda, Statistiche prodotti, KPI | /analytics, /analytics/azienda/:id, /statistiche, /kpi | Fasi 1–9 | Percorso mandante → cliente → prodotto → righe: Da fare la verifica end-to-end |
+| Analytics, dettaglio azienda, Statistiche prodotti, KPI | /analytics, /analytics/azienda/:id, /statistiche, /kpi | Fasi 1–9 · **collegamenti: fatto oggi** | Card azienda → Analytics dell'azienda; card prodotto → Statistiche prodotti con stesso periodo; "Chi lo compra" → Ordini del cliente; la scheda aperta resta nell'indirizzo |
 | Provvigioni, Pannello dati, Fiscalità | /provvigioni, /pannello-dati, /fiscalita, /fiscalita-netto, /netto | Fasi 1–9 | |
 | Canvass, Riordino, Promemoria, Prepara visita | /canvass, /riordino, /promemoria, /prepara-visita | Fasi 1–9 · **Canvass e Prepara visita: fatto oggi** | Canvass: "Esplora" accanto a ogni prodotto nella scelta della promozione. Prepara visita: "Presentazione prodotti" (vetrina a tutto schermo, prezzi nascosti di default, Interessa, 3D/confronto, Porta nell’ordine) |
 | Mappa clienti e giro visite | /mappa | **Fatto oggi, non visto in funzione** | Tappe numerate e toccabili, tappa selezionata evidenziata, pulsanti su/giù, giro conservato al ritorno, km su strada / in linea d’aria, ritorno 3D → 2D con zoom e stile di prima. Google Maps non si carica nell'ambiente di prova: da provare sul sito pubblicato |
@@ -40,7 +40,7 @@ Aggiornata il 23 dicembre 2026. Stati: **Fatto oggi** (modificato e provato in q
 | Schema generico (parallelepipedo) | Come sopra, quando il formato non indica la confezione (es. "1000ml" o vuoto: 449 prodotti senza formato) | Schema generico dichiarato |
 | Cartone aperto con i pezzi registrati | Esplora → Cartone | Numero di pezzi reale, disposizione indicativa |
 | Confronto affiancato | Esplora → Confronta | Due pezzi, i pulsanti Ruota li girano insieme; stessa altezza, non scala comune |
-| Bottiglia di vino, espositore | — | Da fare: nessun formato del catalogo li indica |
+| Bottiglia di vino, espositore da banco | Esplora → Pezzo, Cartone, Confronta | Geometrie originali, **modello illustrativo**. Il formato di questi prodotti è vuoto: il modello è scelto dal nome (ESPOSITORE/EXPO/DISPLAY; DOC, DOCG, IGT, spumante, prosecco, frizzante, millesimato) e la nota lo dichiara. Liquori, bag-in-box, fusti e nomi senza denominazione restano schema generico |
 
 Dati mancanti: il CRM non registra le misure dei cartoni né della pedana, e la riga d'ordine non conserva
 strati e cartoni per strato. I prodotti con cartoni per strato × strati lasciati a 1 × 1 mostrano "Dato da completare".
@@ -64,6 +64,16 @@ strati e cartoni per strato. I prodotti con cartoni per strato × strati lasciat
 - Con il profilo Tommaso, a 402 e 1280 px, senza salvare nulla: Dettaglio di ORD-2026-2150 con righe e pallet; Prepara visita → Presentazione → Casoni: prezzi assenti finché non accesi, "1 scelto", Esplora di un prodotto reale (schema generico, 36 cartoni per pallet), uscita e rientro con selezione conservata e prezzi di nuovo nascosti; "Porta nell’ordine" apre Nuovo ordine con cliente, azienda e 2 righe a zero cartoni (scritture verso il database bloccate durante la prova); interruttore "Riduci animazioni" acceso e spento.
 - Mappa: la pagina si apre, ma Google Maps risponde "dominio non autorizzato" da questo ambiente.
 
+## Prove del quarto passo (vino, espositore e percorsi 2, 3, 5)
+
+- `bunx vitest run src/lib/confezione.test.ts`: 7 prove (espositore e vino solo se il nome lo dichiara; il formato scritto vince; "LIMONCELLO IGP", "bag in box", "Cabernet varietale" restano generici).
+- Con il profilo Tommaso, a 402 e 1280 px, ogni scrittura bloccata (nessuna tentata):
+  - Esplora di "EXPO FISHERMANN" (espositore) e di un Prosecco DOC Schenk (bottiglia di vino), con la nota "scelto dal nome del prodotto".
+  - Percorso 2: Home → "Conferme da verificare 1" → Mail con vista "Da verificare" e categoria "Conferme" → mail aperta, confronto con differenze (ordine ORD-2026-2032: 2 prodotti in conferma non nell'ordine, importi diversi) → finestra "Abbina a un ordine" aperta e chiusa senza scegliere → ritorno all'elenco ancora filtrato.
+  - Percorso 3: Analytics → Aziende → prima azienda → Prodotti → primo prodotto → Statistiche prodotti con prodotto, azienda e anno già impostati → "Chi lo compra" → "Ordini" del cliente → indietro fino ad Analytics azienda: stessa scheda (Prodotti) e stesso periodo (Anno 2026).
+  - Percorso 5: Centro notifiche → "Assistente AMG · riepilogo di oggi" → DOT sulla scheda Attività → primo promemoria → si apre la sua scheda.
+- Limiti: "Ordini" dal prodotto mostra gli ordini del cliente con quella azienda nel periodo scelto in Ordini/Analytics, non le sole righe del prodotto. L'abbinamento non è stato confermato e la notifica era già letta, quindi l'aggiornamento dei contatori dopo un'azione non è stato visto.
+
 ## Non verificato
 
 - "Completa strato/pallet" dentro il modulo ordine reale e il salvataggio automatico della bozza dopo "Porta nell’ordine" (per non lasciare bozze di prova).
@@ -74,5 +84,5 @@ strati e cartoni per strato. I prodotti con cartoni per strato × strati lasciat
 ## Da dove riprendere
 
 1. Provare /mappa sul sito pubblicato: aggiungere 3 clienti al giro, riordinare con le frecce, aprire una scheda e tornare, passare a 3D e indietro.
-2. Percorsi 2, 3 e 5 del documento dall'inizio alla fine.
-3. Modelli di bottiglia di vino ed espositore, quando un formato del catalogo li indica.
+2. Compilare il formato dei prodotti (449 senza formato): con il formato scritto il modello non dipende più dal nome.
+3. Dal prodotto arrivare alle sole righe d'ordine che lo contengono (oggi: ordini del cliente con l'azienda).

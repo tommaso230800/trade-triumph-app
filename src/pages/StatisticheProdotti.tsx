@@ -56,6 +56,22 @@ function loadFilters(): Filters {
   }
 }
 
+/** Arrivo da Analytics: prodotto, azienda e periodo dell'indirizzo vincono sui filtri salvati. */
+function filtriDaIndirizzo(base: Filters): Filters {
+  const q = new URLSearchParams(window.location.search);
+  const prodotto = q.get("prodotto");
+  if (!prodotto) return base;
+  const anno = Number(q.get("anno"));
+  const mese = Number(q.get("mese"));
+  const conAnno = Number.isInteger(anno) && anno > 1900;
+  const conMese = conAnno && Number.isInteger(mese) && mese >= 1 && mese <= 12;
+  return {
+    ...base, prodotto, azienda: q.get("azienda") ?? "", cliente: "",
+    ...(conAnno ? { year: anno, mode: conMese ? "month" as const : "year" as const, compareYear: base.compareYear === "none" ? "none" as const : defaultCompareYear(anno) } : {}),
+    ...(conMese ? { month: mese } : {}),
+  };
+}
+
 function VarBadge({ v, money }: { v: Variation; money?: boolean }) {
   if (v.kind === "na") return <span className="text-xs text-muted-foreground">Dati non disponibili</span>;
   if (v.kind === "none") return <span className="text-xs text-muted-foreground">—</span>;
@@ -69,7 +85,7 @@ function VarBadge({ v, money }: { v: Variation; money?: boolean }) {
 }
 
 export default function StatisticheProdotti() {
-  const [f, setF] = useState<Filters>(loadFilters);
+  const [f, setF] = useState<Filters>(() => filtriDaIndirizzo(loadFilters()));
   const [filtersOpen, setFiltersOpen] = useState(false);
   const activeFilterCount = [f.azienda, f.cliente, f.prodotto].filter(Boolean).length + (f.includeUnsold ? 1 : 0);
   const [search, setSearch] = useState("");

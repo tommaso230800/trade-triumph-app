@@ -82,6 +82,23 @@ export default function Mail() {
     return () => clearTimeout(t);
   }, [q]);
 
+  // Arrivo dalla Home ("Conferme da verificare"): vista e categoria dell'indirizzo
+  // diventano i filtri dell'elenco, così tornando da una mail l'elenco resta filtrato.
+  useEffect(() => {
+    const v = params.get("vista");
+    const cat = params.get("categoria");
+    if (!v && !cat) return;
+    if (VISTE.some((x) => x.k === v)) setVista(v as VistaMail);
+    else if (cat && vista === "oggi") setVista("tutte");
+    if (cat && CATEGORIE_FILTRO.some((x) => x.value === cat)) setFiltri({ ...VUOTI, categoria: cat });
+    setQ("");
+    const resto = new URLSearchParams(params);
+    resto.delete("vista");
+    resto.delete("categoria");
+    setParams(resto, { replace: true });
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [params]);
+
   // Arrivo da un ordine o da una notifica: la mail si apre dal suo riferimento.
   useEffect(() => {
     if (!rif || !abilitato) return;

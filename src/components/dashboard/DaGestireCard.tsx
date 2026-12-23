@@ -1,9 +1,11 @@
 import { useMemo } from "react";
 import { Link } from "react-router-dom";
-import { BadgeCheck, CalendarClock, ChevronRight, ClipboardCheck, Clock3, Mail, MailWarning, type LucideIcon } from "lucide-react";
+import { BadgeCheck, CalendarClock, ChevronRight, ClipboardCheck, Clock3, FileCheck2, Mail, MailWarning, type LucideIcon } from "lucide-react";
 import { Skeleton } from "@/components/ui/skeleton";
 import { DashCard } from "@/components/dashboard/modern/DashCard";
 import { useScaduteAssistente } from "@/hooks/useAssistente";
+import { useAgenteEmailAbilitato } from "@/hooks/useAgenteEmail";
+import { useElencoMail } from "@/hooks/useMail";
 import { useStatiEmail } from "@/hooks/useOrderEmail";
 import type { Ordine } from "@/hooks/useOrdini";
 import { conteggiDaGestire, ordiniAttiviAnno } from "@/lib/ordiniDaGestire";
@@ -35,7 +37,14 @@ export function DaGestireCard({ ordini, caricamento }: { ordini: Ordine[] | unde
   const nScadute = scadute.data?.length ?? null;
   const importoScadute = (scadute.data ?? []).reduce((t, f) => t + Number(f.importo || 0), 0);
 
+  // Conferme arrivate per mail e ancora da controllare: stessa lettura della pagina Mail,
+  // quindi il numero si aggiorna quando una conferma viene sistemata lì.
+  const mail = useAgenteEmailAbilitato();
+  const conferme = useElencoMail({ vista: "da_verificare", q: "", mandante: "", cliente: "", categoria: "conferma", dal: "", al: "" }, mail.abilitato);
+  const nConferme = conferme.data?.mail.length ?? 0;
+
   const voci: Voce[] = [
+    ...(nConferme ? [{ chiave: "confermeMail", icona: FileCheck2, etichetta: "Conferme da verificare", valore: nConferme, nota: "Mail arrivate dalle aziende", to: "/mail?vista=da_verificare&categoria=conferma", tono: "attenzione" as const }] : []),
     { chiave: "daInviare", icona: Mail, etichetta: "Email da inviare", valore: c.daInviare, to: "/ordini?email=daInviare", tono: c.daInviare ? "attenzione" : "neutro" },
     ...(c.nonConsegnate ? [{ chiave: "respinta", icona: MailWarning, etichetta: "Email non consegnate", valore: c.nonConsegnate, to: "/ordini?email=respinta", tono: "errore" as const }] : []),
     { chiave: "inAttesa", icona: Clock3, etichetta: "In attesa di conferma", valore: c.inAttesa, to: "/ordini", tono: c.inAttesa ? "attenzione" : "neutro" },
