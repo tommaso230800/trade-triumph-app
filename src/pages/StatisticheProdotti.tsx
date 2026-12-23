@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useState } from "react";
 import { Apertura } from "@/components/ui/moments";
 import { AlertTriangle, FileDown, Info, PackageSearch, RotateCcw, Search } from "lucide-react";
+import { ClientiProdotto } from "@/components/statistiche/ClientiProdotto";
 import { EsportaReportStatistiche } from "@/components/statistiche/EsportaReportStatistiche";
 import { MainLayout } from "@/components/layout/MainLayout";
 import { PageHeader } from "@/components/layout/PageHeader";
@@ -76,6 +77,8 @@ export default function StatisticheProdotti() {
   const [visible, setVisible] = useState(PAGE);
   const set = (patch: Partial<Filters>) => { setF((prev) => ({ ...prev, ...patch })); setVisible(PAGE); };
   useEffect(() => { localStorage.setItem(STORAGE_KEY, JSON.stringify({ ...f, savedYear: Number(todayIso().slice(0, 4)) })); }, [f]);
+
+  const mostraClienti = (id: string) => { set({ prodotto: id }); window.scrollTo({ top: 0 }); };
 
   const years = useOrderYears();
   const { data: aziende } = useAziende();
@@ -314,7 +317,7 @@ export default function StatisticheProdotti() {
                   </tr>
                 </thead>
                 <tbody>
-                  {rows.slice(0, visible).map((r) => <DesktopRow key={r.prodotto_id} r={r} previousAvailable={previousAvailable} />)}
+                  {rows.slice(0, visible).map((r) => <DesktopRow key={r.prodotto_id} r={r} previousAvailable={previousAvailable} onClienti={mostraClienti} />)}
                 </tbody>
                 <tfoot className="border-t border-border bg-muted/30 font-semibold">
                   <tr>
@@ -329,7 +332,7 @@ export default function StatisticheProdotti() {
             </div>
             {/* Mobile */}
             <div className="space-y-2 lg:hidden">
-              {rows.slice(0, visible).map((r) => <MobileRow key={r.prodotto_id} r={r} previousAvailable={previousAvailable} />)}
+              {rows.slice(0, visible).map((r) => <MobileRow key={r.prodotto_id} r={r} previousAvailable={previousAvailable} onClienti={mostraClienti} />)}
               <div className="rounded-xl border border-border bg-muted/30 p-4 text-sm font-semibold">
                 <p>Totale selezione · {num(rows.length)} prodotti</p>
                 <p className="mt-1 tabular-nums">{eur(sum.fatturato)} · {num(sum.cartoni)} cartoni · {num(sum.pezzi)} pezzi</p>
@@ -341,6 +344,10 @@ export default function StatisticheProdotti() {
               </Button>
             )}
           </>
+        )}
+
+        {f.prodotto && range && (
+          <ClientiProdotto prodottoId={f.prodotto} aziendaId={f.azienda || null} clienteId={f.cliente || null} range={range} annoConfronto={previousAvailable && f.compareYear !== "none" ? f.compareYear : null} />
         )}
 
         <Collapsible className="rounded-xl border border-border bg-card p-4 text-sm">
@@ -357,12 +364,12 @@ export default function StatisticheProdotti() {
   );
 }
 
-function DesktopRow({ r, previousAvailable }: { r: MergedProductRow; previousAvailable: boolean }) {
+function DesktopRow({ r, previousAvailable, onClienti }: { r: MergedProductRow; previousAvailable: boolean; onClienti: (id: string) => void }) {
   const cmp = !!r.prev;
   return (
     <tr className="border-t border-border align-top">
       <td className="px-4 py-3">
-        <p className="font-medium">{r.nome ?? "Prodotto non più in catalogo"}</p>
+        <button type="button" onClick={() => onClienti(r.prodotto_id)} className="min-h-11 text-left font-medium underline-offset-2 hover:underline" title="Vedi chi lo compra">{r.nome ?? "Prodotto non più in catalogo"}</button>
         <p className="text-xs text-muted-foreground">{[r.formato, r.attivo === false ? "Non più attivo" : null, r.pezzi_sfusi > 0 ? `di cui ${num(r.pezzi_sfusi)} pz sfusi` : null].filter(Boolean).join(" · ")}</p>
         {r.righe_senza_confezione > 0 && <p className="text-xs font-medium text-warning">Pezzi incompleti: manca pezzi per cartone</p>}
       </td>
@@ -376,10 +383,11 @@ function DesktopRow({ r, previousAvailable }: { r: MergedProductRow; previousAva
   );
 }
 
-function MobileRow({ r, previousAvailable }: { r: MergedProductRow; previousAvailable: boolean }) {
+function MobileRow({ r, previousAvailable, onClienti }: { r: MergedProductRow; previousAvailable: boolean; onClienti: (id: string) => void }) {
   const [open, setOpen] = useState(false);
   return (
-    <button type="button" onClick={() => setOpen((o) => !o)} className="w-full rounded-xl border border-border bg-card p-4 text-left shadow-card">
+    <div className="rounded-xl border border-border bg-card shadow-card">
+    <button type="button" aria-expanded={open} onClick={() => setOpen((o) => !o)} className="w-full p-4 text-left">
       <div className="flex items-start justify-between gap-3">
         <div className="min-w-0">
           <p className="font-medium leading-snug">{r.nome ?? "Prodotto non più in catalogo"}</p>
@@ -406,5 +414,7 @@ function MobileRow({ r, previousAvailable }: { r: MergedProductRow; previousAvai
         </Apertura>
       )}
     </button>
+    {open && <button type="button" onClick={() => onClienti(r.prodotto_id)} className="min-h-11 w-full border-t border-border px-4 text-left text-sm font-medium text-primary">Vedi chi lo compra</button>}
+    </div>
   );
 }
