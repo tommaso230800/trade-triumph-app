@@ -24,9 +24,9 @@ export function OfflineBanner() {
   if (online) return null;
 
   return (
-    <div className="fixed top-0 inset-x-0 z-[100] bg-warning/95 text-warning-foreground text-xs sm:text-sm py-2 px-3 text-center font-medium shadow-card backdrop-blur flex items-center justify-center gap-2">
-      <WifiOff className="h-3.5 w-3.5" />
-      Modalità offline — stai vedendo i dati salvati
+    <div role="status" className="sticky top-0 z-[100] pt-[max(0.5rem,env(safe-area-inset-top))] bg-warning/95 text-warning-foreground text-xs sm:text-sm pb-2 px-3 text-center font-medium shadow-card backdrop-blur flex items-center justify-center gap-2">
+      <WifiOff className="size-4 shrink-0" />
+      Sei offline. I dati disponibili possono essere incompleti.
     </div>
   );
 }

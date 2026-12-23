@@ -11,15 +11,13 @@ import { queryClient, persister } from "@/lib/queryClient";
 import { OfflineBanner } from "@/components/OfflineBanner";
 import { PageLoader } from "@/components/PageLoader";
 
-// Index e Auth restano eager: sono le prime schermate viste dall'utente
-// (evita uno "sfarfallio" di loader all'avvio dell'app).
-import Index from "./pages/Index";
 import Auth from "./pages/Auth";
 import { ErrorBoundary } from "@/components/ErrorBoundary";
 import { defaultShouldDehydrateQuery } from "@tanstack/react-query";
 
 // Tutte le altre pagine sono caricate on-demand (code splitting per rotta):
 // riduce il bundle iniziale, soprattutto rilevante per l'avvio dell'app mobile.
+const Index = lazy(() => import("./pages/Index"));
 const Aziende = lazy(() => import("./pages/Aziende"));
 const AgenteEmail = lazy(() => import("./pages/AgenteEmail"));
 const Mail = lazy(() => import("./pages/Mail"));
@@ -60,12 +58,12 @@ const App = () => (
     persistOptions={{
       persister: persister!,
       maxAge: 1000 * 60 * 60 * 24,
-      buster: "v3",
+      buster: "v4",
       // Dati personali (promemoria, notifiche, assistente) mai salvati sul dispositivo:
       // con un altro account sullo stesso telefono non devono essere leggibili.
       dehydrateOptions: {
         shouldDehydrateQuery: (q) =>
-          defaultShouldDehydrateQuery(q) && !["promemoria", "notifiche", "posta_lavoro", "chat_cliente", "assistente"].includes(String(q.queryKey[0])),
+          defaultShouldDehydrateQuery(q) && !["promemoria", "notifiche", "posta_lavoro", "chat_cliente", "assistente", "agente-email", "documenti-email-scheda", "fonti-email", "stati-email-ordini", "ordini_conferme", "notifiche_diagnostica"].includes(String(q.queryKey[0])),
       },
     }}
   >

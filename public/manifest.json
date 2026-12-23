@@ -1,1 +1,52 @@
-{"name": "AMG HO.RE.CA", "short_name": "AMG HORECA", "description": "AMG HO.RE.CA Business & Strategy - Gestione clienti e ordini", "start_url": "/", "scope": "/", "display": "standalone", "orientation": "portrait", "background_color": "#f2f5fa", "theme_color": "#f2f5fa", "lang": "it", "icons": [{"src": "/icon-192.png", "sizes": "192x192", "type": "image/png", "purpose": "any"}, {"src": "/icon-512.png", "sizes": "512x512", "type": "image/png", "purpose": "any"}, {"src": "/icon-512.png", "sizes": "512x512", "type": "image/png", "purpose": "maskable"}, {"src": "/icon-192.png", "sizes": "192x192", "type": "image/png", "purpose": "maskable"}]}
+{
+  "name": "Agenzia Mazzi Group",
+  "short_name": "AMG CRM",
+  "description": "Clienti, ordini e attività commerciali di Agenzia Mazzi Group",
+  "start_url": "/",
+  "scope": "/",
+  "display": "standalone",
+  "orientation": "portrait",
+  "background_color": "#f3f3f4",
+  "theme_color": "#f3f3f4",
+  "lang": "it",
+  "icons": [
+    {
+      "src": "/icon-192.png",
+      "sizes": "192x192",
+      "type": "image/png",
+      "purpose": "any"
+    },
+    {
+      "src": "/icon-512.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "any"
+    },
+    {
+      "src": "/icon-512.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "maskable"
+    },
+    {
+      "src": "/icon-192.png",
+      "sizes": "192x192",
+      "type": "image/png",
+      "purpose": "maskable"
+    }
+  ],
+  "shortcuts": [
+    {
+      "name": "Nuovo ordine",
+      "url": "/ordini?nuovo=1"
+    },
+    {
+      "name": "DOT AMG",
+      "url": "/assistente"
+    },
+    {
+      "name": "Clienti",
+      "url": "/clienti"
+    }
+  ]
+}
