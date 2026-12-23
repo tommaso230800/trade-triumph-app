@@ -4,7 +4,7 @@ import { leggiRighe } from "./dot";
 import { annoPrima, clientiFermi, importiNelTesto, mesiDelPeriodo, riassumi, scegliMemoria, variazionePct, verificaImporti, type RigaFatturato } from "../../supabase/functions/_shared/assistenteAnalisi";
 import { classificaConferma } from "../../supabase/functions/_shared/assistenteConferme";
 import { livelloPermesso, paginaAperta, type CandidatoConferma } from "../../supabase/functions/_shared/assistenteTipi";
-import { configuraAI, estrattoreRisposta } from "../../supabase/functions/_shared/motoreAI";
+import { completa, configuraAI, consumoVuoto, estrattoreRisposta } from "../../supabase/functions/_shared/motoreAI";
 
 const riga = (data: string, totale: number, ordine = true, cliente_id = "c1"): RigaFatturato => ({ cliente_id, azienda_id: "a1", data, totale, ordine });
 
@@ -94,5 +94,17 @@ describe("DOT · flusso e fornitore AI", () => {
     expect(configuraAI(() => undefined, "conversazione")).toBeNull();
     const env: Record<string, string> = { ASSISTENTE_AI_URL: "https://ai.example", ASSISTENTE_AI_KEY: "k", ASSISTENTE_MODEL: "m", ASSISTENTE_MODEL_RISERVA: "m" };
     expect(configuraAI((k) => env[k], "documenti")?.modelli).toEqual(["m"]);
+  });
+  it("con l'AI muta prova una volta ogni modello e si chiude entro la scadenza", async () => {
+    const muto = vi.fn((_u: unknown, i: RequestInit) => new Promise<Response>((_, no) => i.signal!.addEventListener("abort", () => no(i.signal!.reason))));
+    vi.stubGlobal("fetch", muto);
+    const cfg = { url: "https://ai.example", chiave: "k", modelli: ["a", "b"], streaming: true, prezzoIn: null, prezzoOut: null };
+    const base = { messages: [], tools: [], tool_choice: "auto", finale: "rispondi", segnale: new AbortController().signal };
+    await expect(completa(cfg, { ...base, consumo: consumoVuoto(), stato: { modello: null }, timeoutMs: 20 })).rejects.toMatchObject({ stato: 504 });
+    expect(muto).toHaveBeenCalledTimes(2);
+    const t0 = Date.now();
+    await expect(completa(cfg, { ...base, consumo: consumoVuoto(), stato: { modello: null }, scadenza: Date.now() + 1_100 })).rejects.toMatchObject({ stato: 504 });
+    expect(Date.now() - t0).toBeLessThan(2_000);
+    vi.unstubAllGlobals();
   });
 });

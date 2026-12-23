@@ -112,10 +112,13 @@ type Opzioni = {
   /** Modello che ha già risposto in questa richiesta: si resta su quello. */
   stato: { modello: string | null };
   timeoutMs?: number;
+  /** Istante oltre il quale l'intera richiesta si chiude (sotto il limite delle funzioni server). */
+  scadenza?: number;
   onTesto?: (d: string) => void;
   onAzzera?: () => void;
 };
 
+const FUORI_TEMPO = "Il servizio AI non ha risposto in tempo";
 const attesa = (ms: number) => new Promise((r) => setTimeout(r, ms));
 
 export async function completa(cfg: ConfigAI, o: Opzioni): Promise<MessaggioAI> {
@@ -125,13 +128,14 @@ export async function completa(cfg: ConfigAI, o: Opzioni): Promise<MessaggioAI> 
     let streaming = cfg.streaming;
     for (let tentativo = 0; tentativo < 2; tentativo++) {
       if (o.segnale.aborted) throw new ErroreAI(499, "Interrotta");
+      if (o.scadenza && o.scadenza - Date.now() < 1_000) throw ultimo ?? new ErroreAI(504, FUORI_TEMPO);
       try {
         const msg = await chiamata(cfg, o, modello, streaming);
         o.stato.modello = modello;
         return msg;
       } catch (e) {
         if (o.segnale.aborted) throw new ErroreAI(499, "Interrotta");
-        ultimo = e instanceof ErroreAI ? e : new ErroreAI(504, e instanceof Error && e.name === "TimeoutError" ? "Il servizio AI non ha risposto in tempo" : "Servizio AI non raggiungibile");
+        ultimo = e instanceof ErroreAI ? e : new ErroreAI(e instanceof Error && e.name === "TimeoutError" ? 504 : 502, e instanceof Error && e.name === "TimeoutError" ? FUORI_TEMPO : "Servizio AI non raggiungibile");
         console.warn("motoreAI", modello, ultimo.stato, ultimo.message.slice(0, 200));
         if (ultimo.stato === 429 || ultimo.stato === 402 || ultimo.stato === 401 || ultimo.stato === 403) throw ultimo;
         o.onAzzera?.();
@@ -140,6 +144,7 @@ export async function completa(cfg: ConfigAI, o: Opzioni): Promise<MessaggioAI> 
           if (streaming) { streaming = false; continue; }
           break;
         }
+        if (ultimo.stato === 504) break; // muto: ritentare lo stesso modello raddoppia solo l'attesa
         if (tentativo === 0) await attesa(600);
       }
     }
@@ -148,13 +153,13 @@ export async function completa(cfg: ConfigAI, o: Opzioni): Promise<MessaggioAI> 
 }
 
 async function chiamata(cfg: ConfigAI, o: Opzioni, model: string, streaming: boolean): Promise<MessaggioAI> {
-  const timeout = o.timeoutMs ?? 45_000;
+  const timeout = () => Math.max(1, Math.min(o.timeoutMs ?? (streaming ? 30_000 : 45_000), (o.scadenza ?? Infinity) - Date.now()));
   const ctrl = new AbortController();
   const ferma = () => ctrl.abort(new DOMException("fermata", "AbortError"));
   o.segnale.addEventListener("abort", ferma, { once: true });
   // Tempo massimo SENZA ricevere nulla: si riarma a ogni pezzo.
-  let timer = setTimeout(() => ctrl.abort(new DOMException("timeout", "TimeoutError")), timeout);
-  const riarma = () => { clearTimeout(timer); timer = setTimeout(() => ctrl.abort(new DOMException("timeout", "TimeoutError")), timeout); };
+  let timer = setTimeout(() => ctrl.abort(new DOMException("timeout", "TimeoutError")), timeout());
+  const riarma = () => { clearTimeout(timer); timer = setTimeout(() => ctrl.abort(new DOMException("timeout", "TimeoutError")), timeout()); };
   try {
     const res = await fetch(cfg.url, {
       method: "POST",

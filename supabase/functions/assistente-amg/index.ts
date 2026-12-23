@@ -25,6 +25,8 @@ const json = (body: unknown, status = 200) => new Response(JSON.stringify(body),
 
 const MAX_GIRI = 7;
 const TEMPO_MAX_MS = 75_000;
+/** Chiusura certa della richiesta, sotto il limite delle funzioni server. */
+const SCADENZA_MS = 120_000;
 const MAX_GIORNO = Math.max(10, Number(Deno.env.get("ASSISTENTE_MAX_GIORNO") ?? 150) || 150);
 const AGENTE_URL = (Deno.env.get("AGENTE_EMAIL_URL") ?? "https://agente-email-production-8a790ff4.up.railway.app").replace(/\/+$/, "") || null;
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
@@ -276,7 +278,7 @@ async function rispondiUtente(body: Record<string, unknown>, userId: string, jwt
       const forza = giro === MAX_GIRI - 1 || Date.now() - inizio > TEMPO_MAX_MS;
       const msg = await completa(ai, {
         messages, tools: forza ? [RISPONDI] : [...tools, RISPONDI], tool_choice: forza ? { type: "function", function: { name: "rispondi" } } : "auto",
-        finale: "rispondi", segnale: ctrl.signal, consumo, stato, onTesto: (d) => invia({ t: "testo", d }), onAzzera: () => invia({ t: "azzera" }),
+        finale: "rispondi", segnale: ctrl.signal, scadenza: inizio + SCADENZA_MS, consumo, stato, onTesto: (d) => invia({ t: "testo", d }), onAzzera: () => invia({ t: "azzera" }),
       });
       const calls = (Array.isArray(msg.tool_calls) ? msg.tool_calls : []).filter((c) => c?.function?.name);
       const finale = calls.find((c) => c.function!.name === "rispondi");
