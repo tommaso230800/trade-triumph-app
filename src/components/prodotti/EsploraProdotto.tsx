@@ -1,12 +1,13 @@
 import { useEffect, useState } from "react";
-import { AlertTriangle, Package } from "lucide-react";
+import { AlertTriangle } from "lucide-react";
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { SearchableSelect } from "@/components/ui/searchable-select";
 import { Visualizzatore3D } from "@/components/tre-d/Visualizzatore3D";
-import { NOME_CONFEZIONE, confezioneProdotto, disposizioneCartone, prezzoCartone } from "@/lib/confezione";
+import { disposizioneCartone, prezzoCartone } from "@/lib/confezione";
 import { configurazioneAttendibile } from "@/lib/pallet";
-import { usePreferenza3D, webglDisponibile } from "@/lib/preferenze3d";
+import { usePreferenza3D } from "@/lib/preferenze3d";
 import { formatEuro } from "@/lib/format";
+import { FotoProdotto3D } from "./FotoProdotto3D";
 import { cn } from "@/lib/utils";
 
 export type ProdottoEsplora = {
@@ -60,7 +61,7 @@ function Scheda({ p, mostraPrezzi }: { p: ProdottoEsplora; mostraPrezzi: boolean
 
 /**
  * "Esplora" di un prodotto: pezzo, cartone aperto, pallet completo e confronto con
- * un'altra referenza. I modelli sono illustrativi; la foto, se c'è, resta una foto.
+ * un'altra referenza. Usa solo foto caricate; il pallet resta uno schema logistico.
  */
 export function EsploraProdotto({ prodotto, altri = [], onClose, mostraPrezzi = true }: {
   prodotto: ProdottoEsplora | null;
@@ -78,14 +79,14 @@ export function EsploraProdotto({ prodotto, altri = [], onClose, mostraPrezzi = 
   useEffect(() => {
     setVista("pezzo");
     setAltroId("");
+    setFallito(false);
+    setRichiesto3D(false);
   }, [prodotto?.id]);
 
   if (!prodotto) return null;
-  const { tipo, daNome } = confezioneProdotto(prodotto);
   const pz = pezziCartone(prodotto);
   const palletOk = configurazioneAttendibile({ cartoniPerStrato: prodotto.cartoni_per_strato, strati: prodotto.strati });
   const altro = altri.find((a) => a.id === altroId && a.id !== prodotto.id) ?? null;
-  const tipoAltro = altro ? confezioneProdotto(altro).tipo : null;
   const mostra3D = !fallito && preferenza !== "off" && (preferenza === "auto" || richiesto3D);
 
   const mancante = vista === "cartone" && !pz ? "Dato da completare: pezzi per cartone nella scheda del prodotto."
@@ -102,23 +103,17 @@ export function EsploraProdotto({ prodotto, altri = [], onClose, mostraPrezzi = 
         riempimento: Array.from({ length: strati }, () => ({ venduti: cps, omaggio: 0, vuoti: 0 })),
       });
     }
-    const m = await import("@/components/tre-d/scenaProdotto");
-    if (vista === "cartone") return m.creaCartoneAperto(tipo, pz!)!;
-    if (vista === "confronto") return m.creaConfronto(tipo, tipoAltro!);
-    return m.creaPezzo(tipo);
+    throw new Error("Solo il pallet usa uno schema geometrico");
   };
 
-  const nota = vista === "pallet" ? "Pallet completo. Schema indicativo, non in scala: le misure dei cartoni non sono registrate."
-    : vista === "cartone" ? `Il numero di pezzi è quello registrato; la disposizione nel cartone è indicativa.`
-    : vista === "confronto" ? "Stessa altezza per entrambi: le misure reali non sono registrate, quindi non è una scala comune."
-    : tipo === "generico" ? "Schema generico: il formato non indica il tipo di confezione."
-    : daNome ? `Modello illustrativo di ${NOME_CONFEZIONE[tipo]}, scelto dal nome del prodotto perché il formato non è compilato: non riproduce la confezione reale.`
-    : `Modello illustrativo di ${NOME_CONFEZIONE[tipo]}: non riproduce la confezione reale.`;
+  const nota = vista === "pallet" ? "Pallet completo. Schema logistico indicativo, non in scala: non è la foto del prodotto."
+    : vista === "cartone" ? "Foto del singolo prodotto. I pezzi per cartone sono quelli registrati: non ricostruiamo una confezione inventata."
+    : "Solo foto originali caricate sui singoli prodotti, senza confezioni generiche.";
 
   const etichetta = vista === "pallet" ? `Pallet completo di ${prodotto.nome}`
     : vista === "cartone" ? `Cartone aperto di ${prodotto.nome} con ${pz} pezzi`
     : vista === "confronto" ? `${prodotto.nome} affiancato a ${altro?.nome ?? ""}`
-    : `Modello illustrativo di ${prodotto.nome}`;
+    : `Foto di ${prodotto.nome}`;
 
   return (
     <Dialog open onOpenChange={(v) => !v && onClose()}>
@@ -154,39 +149,20 @@ export function EsploraProdotto({ prodotto, altri = [], onClose, mostraPrezzi = 
               <p className="flex items-start gap-2 rounded-lg border border-border bg-muted/40 p-3 text-sm" data-testid="esplora-mancante">
                 {vista !== "confronto" && <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0 text-warning" />}<span>{mancante}</span>
               </p>
-            ) : mostra3D ? (
-              <Visualizzatore3D
-                chiave={`${prodotto.id}-${vista}-${altro?.id ?? ""}`}
-                crea={crea}
-                etichetta={etichetta}
-                onErrore={() => setFallito(true)}
-                onSostituito={() => setRichiesto3D(false)}
-              />
-            ) : (
-              <div className="space-y-2">
-                {vista === "cartone" && pz ? (
-                  <div className="rounded-lg border border-border bg-muted/40 p-3" role="img" aria-label={`Cartone con ${pz} pezzi`} data-testid="esplora-schema-cartone">
-                    {pz <= 240 ? (
-                      <div className="flex flex-wrap gap-1">{Array.from({ length: pz }, (_, i) => <span key={i} className="h-3 w-3 rounded-full bg-warning/70" />)}</div>
-                    ) : <p className="text-sm tabular-nums">{nf(pz)} pezzi</p>}
-                  </div>
-                ) : !(vista === "pezzo" && prodotto.immagine_url) && (
-                  <div className="flex h-32 items-center justify-center rounded-lg border border-dashed border-border bg-muted/40 text-muted-foreground"><Package className="h-8 w-8" aria-hidden /></div>
-                )}
-                {fallito ? <p className="text-xs text-muted-foreground">Modello 3D non disponibile su questo dispositivo: i dati a fianco sono gli stessi.</p>
-                  : preferenza !== "off" && (
-                    <button type="button" onClick={() => (webglDisponibile() ? setRichiesto3D(true) : setFallito(true))}
-                      className="min-h-11 rounded-lg border border-border px-3 text-sm font-semibold hover:bg-muted">Apri in 3D</button>
-                  )}
-              </div>
-            )}
+            ) : vista === "pallet" ? (
+              mostra3D ? <Visualizzatore3D chiave={`${prodotto.id}-pallet`} crea={crea} etichetta={etichetta}
+                onErrore={() => setFallito(true)} onSostituito={() => setFallito(true)} />
+                : <div className="space-y-2 rounded-lg border border-border p-4">
+                  <p className="text-sm tabular-nums">{prodotto.cartoni_per_strato} cartoni × {prodotto.strati} strati</p>
+                  {preferenza === "richiesta" && !fallito && <button type="button" className="min-h-11 rounded-lg border border-border px-3 text-sm" onClick={() => setRichiesto3D(true)}>Apri in 3D</button>}
+                </div>
+            ) : vista === "confronto" && altro ? (
+              <div className="space-y-4">{[prodotto, altro].map((p) => <div key={p.id} className="space-y-2">
+                <p className="text-sm font-semibold">{p.nome}</p>
+                <FotoProdotto3D key={`${p.id}-${p.immagine_url}`} url={p.immagine_url} nome={p.nome} />
+              </div>)}</div>
+            ) : <FotoProdotto3D key={`${prodotto.id}-${prodotto.immagine_url}`} url={prodotto.immagine_url} nome={prodotto.nome} />}
             {!mancante && <p className="text-xs text-muted-foreground" data-testid="esplora-nota">{nota}</p>}
-            {vista === "pezzo" && prodotto.immagine_url && (
-              <figure className="space-y-1">
-                <img src={prodotto.immagine_url} alt={`Foto di ${prodotto.nome}`} loading="lazy" className="max-h-64 w-full rounded-lg border border-border bg-card object-contain" />
-                <figcaption className="text-xs text-muted-foreground">Foto del prodotto</figcaption>
-              </figure>
-            )}
           </div>
 
           <div className="min-w-0 space-y-4">

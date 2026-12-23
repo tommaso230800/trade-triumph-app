@@ -1,5 +1,11 @@
 # Roadmap
 
+## Foto reali e caratteri (23 dicembre)
+- [x] Esplora usa esclusivamente foto caricate, senza confezioni generiche (pallet logistico conservato; foto non spacciata per modello completo)
+- [x] Tipografia comune Archivo locale per testi e cifre tabulari, documenti con i caratteri precedenti
+- [x] Verifica foto reale Ribolla e prodotto senza foto; Home, Ordini, Analytics e Impostazioni a 320/375/430/1280 px senza overflow; titoli nei sei design
+- [ ] Prodotto completo a 360° richiesto dall’utente: attende un modello reale .glb/.gltf oppure foto aggiuntive fronte/retro/lati per valutare una ricostruzione fedele
+
 ## Ridisegno completo e 3D (23 dicembre) · matrice in `docs/ridisegno-3d/COPERTURA.md`
 - [x] Applicati al database gli aggiornamenti 0061 (esiti invio email) e 0062 (DOT), confermati dall'utente
 - [x] A · Pallet interattivo in Nuovo ordine e Modifica ordine: conteggi, 3D, schema di ripiego, strato isolato, vista dall'alto, "Completa strato/pallet" con anteprima e annullamento; 8 prove sui conteggi, prova nel browser a 390 e 1280 px

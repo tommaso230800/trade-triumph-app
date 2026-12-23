@@ -569,7 +569,7 @@
 
   body {
     @apply bg-background text-foreground font-sans antialiased;
-    font-family: 'DM Sans', -apple-system, BlinkMacSystemFont, sans-serif;
+    font-family: Archivo, -apple-system, BlinkMacSystemFont, sans-serif;
     -webkit-overflow-scrolling: touch;
     -webkit-text-size-adjust: 100%;
     overflow-y: auto;
@@ -583,7 +583,7 @@
   #root { min-height: 100%; min-height: 100dvh; overflow-x: hidden; }
 
   h1, h2, h3, h4, h5, h6 {
-    font-family: 'Space Grotesk', 'Inter', -apple-system, sans-serif;
+    font-family: Archivo, -apple-system, BlinkMacSystemFont, sans-serif;
     letter-spacing: -0.02em;
     font-weight: 600;
   }
@@ -1218,13 +1218,13 @@ a[href*="lovable.dev"][style*="position:fixed"] {
     --radius-2xl: 1rem;
   }
   .design-amg .crm-page h1:not(.light *) {
-    font-weight: 800;
-    letter-spacing: -.025em;
-    font-stretch: 108%;
-    line-height: 1.1;
+    font-weight: 700;
+    letter-spacing: -.02em;
+    font-stretch: 100%;
+    line-height: 1.25;
     overflow-wrap: anywhere;
   }
-  .design-amg .crm-page h1:is(.page-title,.text-2xl) { font-size: clamp(1.75rem, 3vw, 2.5rem); }
+  .design-amg .crm-page h1:is(.page-title,.text-2xl) { font-size: 1.5rem; }
   .design-amg .tabular-nums:not(.light *) { font-variant-numeric: tabular-nums; }
   .design-amg .ui-card[class~="border-border"]:not(.light *) { border-color: transparent; }
   .design-amg :is(.ui-btn,.ui-input,[role=combobox]):not(.light *) {
@@ -1361,4 +1361,25 @@ a[href*="lovable.dev"][style*="position:fixed"] {
   border-radius: 1.75rem;
   border-color: transparent;
   box-shadow: var(--amg-shadow, 0 4px 14px #1517190a);
+}
+
+/* Tipografia comune: tutte le pagine, finestre e sottopagine. Documenti invariati. */
+html body { font-variant-numeric: lining-nums tabular-nums; }
+html[class*="design-"] :is(h1,h2,h3,h4,h5,h6,.font-sans,.font-display):not(.light,.light *) {
+  font-family: Archivo, -apple-system, BlinkMacSystemFont, sans-serif;
+  font-stretch: 100%;
+}
+html[class*="design-"] :is(.tabular-nums,.stat-value):not(.font-mono,.light,.light *) {
+  font-family: Archivo, -apple-system, BlinkMacSystemFont, sans-serif;
+  font-variant-numeric: lining-nums tabular-nums;
+  letter-spacing: -.01em;
+}
+input, textarea, select, button { font-family: inherit; }
+/* Proforma e stampa conservano i caratteri precedenti. */
+html .light, html .light .font-sans {
+  font-family: 'DM Sans', -apple-system, BlinkMacSystemFont, sans-serif;
+  font-variant-numeric: normal;
+}
+html .light :is(h1,h2,h3,h4,h5,h6,.font-display) {
+  font-family: 'Space Grotesk', 'Inter', -apple-system, sans-serif;
 }
