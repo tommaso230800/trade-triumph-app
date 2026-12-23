@@ -1,5 +1,16 @@
 # Roadmap
 
+## Ridisegno completo e 3D (23 dicembre) · matrice in `docs/ridisegno-3d/COPERTURA.md`
+- [x] Applicati al database gli aggiornamenti 0061 (esiti invio email) e 0062 (DOT), confermati dall'utente
+- [x] A · Pallet interattivo in Nuovo ordine e Modifica ordine: conteggi, 3D, schema di ripiego, strato isolato, vista dall'alto, "Completa strato/pallet" con anteprima e annullamento; 8 prove sui conteggi, prova nel browser a 390 e 1280 px
+- [x] Preferenza "Modelli 3D" in Impostazioni (per dispositivo)
+- [ ] A · Pallet nel Dettaglio ordine (il dettaglio oggi non carica le righe)
+- [ ] B · Vista "Esplora" prodotto, confezione e confronto
+- [ ] C · Modalità presentazione per le visite
+- [ ] D · Mappa clienti e giro visite: tappe collegate, riordino, 2D/3D
+- [ ] Interruttore "Riduci animazioni" in Impostazioni (oggi vale l'impostazione del dispositivo)
+- [ ] Percorsi di prova 1–5 e modulo ordine reale: servono un profilo di prova o la verifica dell'utente
+
 ## Fatturato con una sola regola + Stralcio (8 dicembre)
 - [x] Regola unica in `src/lib/ordiniContabili.ts` (fuori cestino, annullati e stand-by) e lettura sempre a blocchi da 1.000: Dashboard, Analytics/KPI, confronto anno su anno, Intelligenza, Mappa
 - [x] Elenco Ordini e scheda cliente non mostrano più gli ordini nel cestino; `isCounted` esclude il cestino

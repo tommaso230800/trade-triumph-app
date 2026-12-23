@@ -75,6 +75,7 @@ import { ProductPicker } from "./ProductPicker";
 import { NuovoProdottoRapidoDialog } from "./NuovoProdottoRapidoDialog";
 import { formatCurrency, parseDecimalInput, TIPI_PAGAMENTO } from "./ordiniShared";
 import { orderTotals, rowProblems } from "@/lib/orderTotals";
+import { cartoniProdotto } from "@/lib/pallet";
 import { accisaTotale, accisaValida } from "@/lib/accisa";
 import { supabase } from "@/integrations/supabase/client";
 import { saveOrderDraft, deleteOrderDraft, invalidateOrderDrafts, type OrderDraftRow } from "@/hooks/useOrderDrafts";
@@ -735,6 +736,13 @@ export function NuovoOrdineDialog({ open, onOpenChange, onOrderCreated, prefill,
     return Math.max(0, afterSconto - scontoMerce);
   };
 
+  // Anteprima di "Completa strato/pallet": stesso calcolo del totale, con i cartoni proposti.
+  const variazioneTotalePallet = (index: number, cartoni: number): number => {
+    const subtotale = righeOrdine.reduce((sum, riga, i) => sum + rigaSubtotale(i === index ? { ...riga, quantita_cartoni: cartoni } : riga), 0);
+    const nuovo = Math.max(0, subtotale * (1 - parseDecimalInput(formData.sconto) / 100) - parseDecimalInput(formData.sconto_merce));
+    return nuovo - calcolaTotale();
+  };
+
   const calcolaProdottiTotali = () =>
     righeOrdine.reduce((sum, riga) => sum + riga.quantita_pezzi + riga.quantita_cartoni * riga.pezzi_per_cartone, 0);
 
@@ -1303,6 +1311,7 @@ export function NuovoOrdineDialog({ open, onOpenChange, onOrderCreated, prefill,
                       onChangeQuantitaPezzi={(v) => updateRiga(index, "quantita_pezzi", v)} onChangeQuantitaCartoni={(v) => updateRiga(index, "quantita_cartoni", v)}
                       onChangeSc1={(v) => updateRiga(index, "sc1", v)} onChangeSc2={(v) => updateRiga(index, "sc2", v)} onChangeSc3={(v) => updateRiga(index, "sc3", v)}
                       onRemove={() => setRemoveIndex(index)} onAddOmaggio={riga.is_omaggio ? undefined : () => addOmaggioFromRiga(index)}
+                      pallet={{ ...cartoniProdotto(righeOrdine, riga.prodotto_id), variazioneTotale: (c) => variazioneTotalePallet(index, c) }}
                     />
                   ))}
                   <Button type="button" variant="outline" className="h-12 w-full gap-2 rounded-xl border-dashed border-order-line bg-transparent text-order-ink hover:bg-order-surface" onClick={() => setPickerOpen(true)}>

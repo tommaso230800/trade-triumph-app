@@ -6,6 +6,7 @@ import { format } from "date-fns";
 import { formatCurrency } from "./ordiniShared";
 import type { LastOrderPriceInfo } from "@/lib/priceResolver";
 import { parseLocalDate } from "@/lib/periodRange";
+import { PalletRiga } from "./PalletRiga";
 
 interface OrdineRigaEditorProps {
   prodottoNome: string;
@@ -35,6 +36,8 @@ interface OrdineRigaEditorProps {
   onChangeSc3: (value: string) => void;
   onRemove?: () => void;
   onAddOmaggio?: () => void;
+  /** Presente = la riga mostra "Vedi pallet" (cartoni dello stesso prodotto in tutto l'ordine). */
+  pallet?: { venduti: number; omaggio: number; daCatalogo?: boolean; variazioneTotale?: (cartoni: number) => number };
 }
 
 export function OrdineRigaEditor({
@@ -64,6 +67,7 @@ export function OrdineRigaEditor({
   onChangeSc3,
   onRemove,
   onAddOmaggio,
+  pallet,
 }: OrdineRigaEditorProps) {
   const numCls = "h-11 rounded-lg border-order-line bg-order-paper px-3 text-right text-base tabular-nums sm:text-sm";
   const confezioneMancante = !(pezziPerCartone > 0);
@@ -218,6 +222,17 @@ export function OrdineRigaEditor({
         <ul className="mt-3 space-y-1" aria-live="polite">
           {problems.map((p) => <li key={p} className="flex items-center gap-2 text-xs font-medium text-destructive"><AlertTriangle className="h-3 w-3 shrink-0" />{p}</li>)}
         </ul>
+      )}
+
+      {pallet && (
+        <div className="mt-3">
+          <PalletRiga
+            prodottoNome={prodottoNome} cartoniPerStrato={cartoniPerStrato} strati={strati}
+            venduti={pallet.venduti} omaggio={pallet.omaggio} pezziSfusi={quantitaPezzi} cartoniRiga={quantitaCartoni}
+            onImpostaCartoni={isOmaggio ? undefined : onChangeQuantitaCartoni}
+            variazioneTotale={pallet.variazioneTotale} configurazioneDaCatalogo={pallet.daCatalogo}
+          />
+        </div>
       )}
 
       {/* Lettura della riga: quantità in chiaro, pezzi totali, importo */}

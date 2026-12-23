@@ -457,8 +457,43 @@ export type Database = {
           },
         ]
       }
+      assistente_automazioni: {
+        Row: {
+          attiva: boolean
+          created_at: string
+          giorni: number[]
+          opzioni: NonNullable<Json>
+          ora: string
+          tipo: string
+          updated_at: string
+          user_id: string
+        }
+        ComputedFields: never
+        Insert: {
+          attiva?: boolean
+          created_at?: string
+          giorni?: number[]
+          opzioni?: NonNullable<Json>
+          ora?: string
+          tipo: string
+          updated_at?: string
+          user_id: string
+        }
+        Update: {
+          attiva?: boolean
+          created_at?: string
+          giorni?: number[]
+          opzioni?: NonNullable<Json>
+          ora?: string
+          tipo?: string
+          updated_at?: string
+          user_id?: string
+        }
+        Relationships: []
+      }
       assistente_azioni: {
         Row: {
+          automatica: boolean
           conversazione_id: string | null
           created_at: string
           dati: NonNullable<Json>
@@ -473,6 +508,7 @@ export type Database = {
         }
         ComputedFields: never
         Insert: {
+          automatica?: boolean
           conversazione_id?: string | null
           created_at?: string
           dati?: NonNullable<Json>
@@ -486,6 +522,7 @@ export type Database = {
           user_id: string
         }
         Update: {
+          automatica?: boolean
           conversazione_id?: string | null
           created_at?: string
           dati?: NonNullable<Json>
@@ -533,11 +570,63 @@ export type Database = {
         }
         Relationships: []
       }
+      assistente_impostazioni: {
+        Row: {
+          created_at: string
+          max_notifiche_giorno: number
+          memoria_attiva: boolean
+          modalita: string
+          nome: string
+          permessi: NonNullable<Json>
+          silenzio_al: string | null
+          silenzio_dal: string | null
+          tetto_giorno: number | null
+          tetto_token_mese: number | null
+          updated_at: string
+          user_id: string
+        }
+        ComputedFields: never
+        Insert: {
+          created_at?: string
+          max_notifiche_giorno?: number
+          memoria_attiva?: boolean
+          modalita?: string
+          nome?: string
+          permessi?: NonNullable<Json>
+          silenzio_al?: string | null
+          silenzio_dal?: string | null
+          tetto_giorno?: number | null
+          tetto_token_mese?: number | null
+          updated_at?: string
+          user_id: string
+        }
+        Update: {
+          created_at?: string
+          max_notifiche_giorno?: number
+          memoria_attiva?: boolean
+          modalita?: string
+          nome?: string
+          permessi?: NonNullable<Json>
+          silenzio_al?: string | null
+          silenzio_dal?: string | null
+          tetto_giorno?: number | null
+          tetto_token_mese?: number | null
+          updated_at?: string
+          user_id?: string
+        }
+        Relationships: []
+      }
       assistente_memoria: {
         Row: {
+          ambito: string
           attiva: boolean
+          azienda_id: string | null
+          cliente_id: string | null
+          condivisa: boolean
+          conversazione_id: string | null
           created_at: string
           id: string
+          origine: string
           testo: string
           tipo: string
           updated_at: string
@@ -545,29 +634,64 @@ export type Database = {
         }
         ComputedFields: never
         Insert: {
+          ambito?: string
           attiva?: boolean
+          azienda_id?: string | null
+          cliente_id?: string | null
+          condivisa?: boolean
+          conversazione_id?: string | null
           created_at?: string
           id?: string
+          origine?: string
           testo: string
           tipo: string
           updated_at?: string
           user_id: string
         }
         Update: {
+          ambito?: string
           attiva?: boolean
+          azienda_id?: string | null
+          cliente_id?: string | null
+          condivisa?: boolean
+          conversazione_id?: string | null
           created_at?: string
           id?: string
+          origine?: string
           testo?: string
           tipo?: string
           updated_at?: string
           user_id?: string
         }
-        Relationships: []
+        Relationships: [
+          {
+            foreignKeyName: "assistente_memoria_azienda_id_fkey"
+            columns: ["azienda_id"]
+            isOneToOne: false
+            referencedRelation: "aziende"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "assistente_memoria_cliente_id_fkey"
+            columns: ["cliente_id"]
+            isOneToOne: false
+            referencedRelation: "clienti"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "assistente_memoria_conversazione_id_fkey"
+            columns: ["conversazione_id"]
+            isOneToOne: false
+            referencedRelation: "assistente_conversazioni"
+            referencedColumns: ["id"]
+          },
+        ]
       }
       assistente_messaggi: {
         Row: {
           conversazione_id: string
           created_at: string
+          extra: NonNullable<Json>
           fonti: NonNullable<Json>
           id: string
           proposte: NonNullable<Json>
@@ -580,6 +704,7 @@ export type Database = {
         Insert: {
           conversazione_id: string
           created_at?: string
+          extra?: NonNullable<Json>
           fonti?: NonNullable<Json>
           id?: string
           proposte?: NonNullable<Json>
@@ -591,6 +716,7 @@ export type Database = {
         Update: {
           conversazione_id?: string
           created_at?: string
+          extra?: NonNullable<Json>
           fonti?: NonNullable<Json>
           id?: string
           proposte?: NonNullable<Json>
@@ -602,6 +728,93 @@ export type Database = {
         Relationships: [
           {
             foreignKeyName: "assistente_messaggi_conversazione_id_fkey"
+            columns: ["conversazione_id"]
+            isOneToOne: false
+            referencedRelation: "assistente_conversazioni"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      assistente_processi: {
+        Row: {
+          automazione: string | null
+          chiamate_ai: number
+          chiave: string | null
+          conversazione_id: string | null
+          costo: number | null
+          created_at: string
+          errore: string | null
+          esito: NonNullable<Json>
+          finito_at: string | null
+          id: string
+          iniziato_at: string | null
+          lease_fino: string | null
+          modello: string | null
+          passi: NonNullable<Json>
+          prossimo_tentativo: string
+          stato: string
+          tentativi: number
+          tipo: string
+          titolo: string
+          token_ingresso: number | null
+          token_uscita: number | null
+          updated_at: string
+          user_id: string
+        }
+        ComputedFields: never
+        Insert: {
+          automazione?: string | null
+          chiamate_ai?: number
+          chiave?: string | null
+          conversazione_id?: string | null
+          costo?: number | null
+          created_at?: string
+          errore?: string | null
+          esito?: NonNullable<Json>
+          finito_at?: string | null
+          id?: string
+          iniziato_at?: string | null
+          lease_fino?: string | null
+          modello?: string | null
+          passi?: NonNullable<Json>
+          prossimo_tentativo?: string
+          stato?: string
+          tentativi?: number
+          tipo: string
+          titolo: string
+          token_ingresso?: number | null
+          token_uscita?: number | null
+          updated_at?: string
+          user_id: string
+        }
+        Update: {
+          automazione?: string | null
+          chiamate_ai?: number
+          chiave?: string | null
+          conversazione_id?: string | null
+          costo?: number | null
+          created_at?: string
+          errore?: string | null
+          esito?: NonNullable<Json>
+          finito_at?: string | null
+          id?: string
+          iniziato_at?: string | null
+          lease_fino?: string | null
+          modello?: string | null
+          passi?: NonNullable<Json>
+          prossimo_tentativo?: string
+          stato?: string
+          tentativi?: number
+          tipo?: string
+          titolo?: string
+          token_ingresso?: number | null
+          token_uscita?: number | null
+          updated_at?: string
+          user_id?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "assistente_processi_conversazione_id_fkey"
             columns: ["conversazione_id"]
             isOneToOne: false
             referencedRelation: "assistente_conversazioni"
@@ -4057,6 +4270,7 @@ export type Database = {
           cc_addresses: string[]
           created_at: string
           error_message: string | null
+          failed_recipients: string[]
           id: string
           order_version: string
           ordine_id: string
@@ -4079,6 +4293,7 @@ export type Database = {
           cc_addresses?: string[]
           created_at?: string
           error_message?: string | null
+          failed_recipients?: string[]
           id: string
           order_version: string
           ordine_id: string
@@ -4100,6 +4315,7 @@ export type Database = {
           cc_addresses?: string[]
           created_at?: string
           error_message?: string | null
+          failed_recipients?: string[]
           id?: string
           order_version?: string
           ordine_id?: string
@@ -7095,6 +7311,15 @@ export type Database = {
         Args: Record<PropertyKey, never>
         Returns: undefined
       }
+      agente_email_rifiuto: {
+        Args: {
+          p_casella: string
+          p_destinatario: string
+          p_message_id: string
+          p_token: string
+        }
+        Returns: undefined
+      }
       agente_email_scadenze: {
         Args: { p_numero: string; p_token: string }
         Returns: Json
@@ -7126,6 +7351,36 @@ export type Database = {
         }
         Returns: undefined
       }
+      assistente_esegui: {
+        Args: {
+          p_automatica?: boolean
+          p_conversazione: string
+          p_dati: Json
+          p_id: string
+          p_tipo: string
+        }
+        Returns: Json
+      }
+      assistente_ferma: { Args: { p_id: string }; Returns: boolean }
+      assistente_lavori_prendi: { Args: { p_token: string }; Returns: Json }
+      assistente_lavoro_chiudi: {
+        Args: {
+          p_errore: string
+          p_esito: Json
+          p_id: string
+          p_link: string
+          p_ok: boolean
+          p_tentativo: number
+          p_testo: string
+          p_titolo: string
+          p_token: string
+        }
+        Returns: string
+      }
+      assistente_permesso: { Args: { p_permesso: string }; Returns: string }
+      assistente_quadro: { Args: Record<PropertyKey, never>; Returns: Json }
+      assistente_quadro_dati: { Args: { p_uid: string }; Returns: Json }
+      assistente_uso: { Args: Record<PropertyKey, never>; Returns: Json }
       assistente_uso_oggi: { Args: Record<PropertyKey, never>; Returns: number }
       attiva_blocco_codici_prodotti: {
         Args: Record<PropertyKey, never>
@@ -7355,6 +7610,7 @@ export type Database = {
         Args: { p_tolleranza: number }
         Returns: number
       }
+      stati_email_ordini: { Args: { p_ordini: string[] }; Returns: Json }
       stato_blocco_codici_prodotti: {
         Args: Record<PropertyKey, never>
         Returns: boolean

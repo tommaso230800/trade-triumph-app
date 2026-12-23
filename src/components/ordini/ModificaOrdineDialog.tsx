@@ -35,6 +35,7 @@ import { toast } from "sonner";
 import { supabase } from "@/integrations/supabase/client";
 import { useOpzioniAnagrafica } from "@/hooks/useOpzioniAnagrafica";
 import { useProdotti } from "@/hooks/useProdotti";
+import { cartoniProdotto } from "@/lib/pallet";
 import { useBrands } from "@/hooks/useBrands";
 import { useOrdiniRighe } from "@/hooks/useOrdiniRighe";
 import type { Ordine } from "@/hooks/useOrdini";
@@ -506,6 +507,10 @@ export function ModificaOrdineDialog({ ordine, open, onOpenChange }: ModificaOrd
   const rigaSubtotale = (riga: EditRiga): number => subtotaleRiga(numerica(riga));
   const calcolaEditTotale = () =>
     totaleMerce(editNumeriche, parseDecimalInput(editFormData.sconto), parseDecimalInput(editFormData.sconto_merce));
+  // Anteprima di "Completa strato/pallet": stesso calcolo del totale, con i cartoni proposti.
+  const variazioneTotalePallet = (index: number, cartoni: number): number =>
+    totaleMerce(editNumeriche.map((r, i) => (i === index ? { ...r, quantita_cartoni: cartoni } : r)), parseDecimalInput(editFormData.sconto), parseDecimalInput(editFormData.sconto_merce)) - calcolaEditTotale();
+  const catalogoPallet = (prodottoId: string) => allProdotti?.find((p) => p.id === prodottoId);
   const calcolaEditProdottiTotali = () => pezziVenduti(editNumeriche);
   const senzaRigheStoriche = righePronte && righeOriginali.current.length === 0 && editRighe.length === 0;
   // Ordine storico senza righe analitiche: il totale resta quello registrato.
@@ -869,6 +874,9 @@ export function ModificaOrdineDialog({ ordine, open, onOpenChange }: ModificaOrd
                       isOmaggio={riga.is_omaggio}
                       onRemove={riga.isNew ? () => removeEditRiga(index) : undefined}
                       onAddOmaggio={riga.is_omaggio ? undefined : () => addOmaggioFromRiga(index)}
+                      strati={catalogoPallet(riga.prodotto_id)?.strati}
+                      cartoniPerStrato={catalogoPallet(riga.prodotto_id)?.cartoni_per_strato}
+                      pallet={{ ...cartoniProdotto(editRighe, riga.prodotto_id), daCatalogo: true, variazioneTotale: (c) => variazioneTotalePallet(index, c) }}
                     />
                     {riga.confezione_da_catalogo && riga.quantita_cartoni > 0 && (
                       <p className="px-1 text-xs text-muted-foreground">Confezione non registrata in questa riga storica: uso quella attuale del catalogo ({riga.pezzi_per_cartone} pz).</p>

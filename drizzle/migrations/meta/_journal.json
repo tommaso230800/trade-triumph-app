@@ -435,6 +435,13 @@
       "when": 1797985270446,
       "tag": "0062_dot_assistente",
       "breakpoints": true
+    },
+    {
+      "idx": 62,
+      "version": "7",
+      "when": 1798027106524,
+      "tag": "0062_applica_esiti_email_e_dot",
+      "breakpoints": true
     }
   ]
 }

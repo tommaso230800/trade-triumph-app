@@ -37,6 +37,7 @@ import { cn } from "@/lib/utils";
 import { IntegrityCheckPanel } from "@/components/metrics/IntegrityCheckPanel";
 import { AccountSecurityCard } from "@/components/impostazioni/AccountSecurityCard";
 import { DotCard } from "@/components/impostazioni/DotCard";
+import { Modelli3DCard } from "@/components/impostazioni/Modelli3DCard";
 import { AgenteEmailCard } from "@/components/impostazioni/AgenteEmailCard";
 
 const Impostazioni = () => {
@@ -366,6 +367,9 @@ const Impostazioni = () => {
             </Button>
           </CardContent>
         </Card>
+
+        {/* Modelli 3D: automatico, su richiesta o disattivato (per dispositivo) */}
+        <Modelli3DCard />
 
         {/* DOT: autonomia, permessi, automazioni, memoria e consumo */}
         <DotCard />
