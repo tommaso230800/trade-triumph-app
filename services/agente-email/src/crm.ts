@@ -3,6 +3,7 @@
 // chiave di collegamento che resta sul server; l'identità dell'utente dell'app
 // si verifica con il suo token di sessione, mai fidandosi di ciò che dichiara.
 
+import type { Quadro, TipoLavoro } from "./assistente-regole.ts";
 import { config } from "./config.ts";
 import type { CrmLettura } from "./analisi/piano.ts";
 import type { Contesto, OrdineCrm } from "./tipi.ts";
@@ -45,6 +46,8 @@ async function chiama(percorso: string, init: { metodo?: string; corpo?: unknown
   }
   return dati;
 }
+
+export type LavoroAssistente = { id: string; tipo: TipoLavoro; tentativo: number; opzioni: { escludi?: string[] }; quadro: Quadro };
 
 const rpc = (nome: string, argomenti: Record<string, unknown>, jwt?: string | null) => chiama(`/rest/v1/rpc/${nome}`, { corpo: argomenti, jwt });
 
@@ -169,6 +172,22 @@ export class Crm implements CrmLettura {
       if (e instanceof ErroreCrm && /agente_email_notifica|PGRST202|0040/.test(e.message)) return "non_disponibile";
       throw e;
     }
+  }
+
+  /** Prossima automazione dell'assistente (0062), assegnata con lease. "non_disponibile" = migrazione assente. */
+  async prendiLavoro(): Promise<LavoroAssistente | null | "non_disponibile"> {
+    try {
+      return (await rpc("assistente_lavori_prendi", { p_token: this.token })) as LavoroAssistente | null;
+    } catch (e) {
+      if (e instanceof ErroreCrm && /assistente_lavori_prendi|PGRST202/.test(e.message)) return "non_disponibile";
+      throw e;
+    }
+  }
+  /** Chiude l'automazione e crea la notifica nella stessa transazione. */
+  async chiudiLavoro(l: LavoroAssistente, r: { ok: true; esito: Record<string, unknown>; titolo: string | null; testo: string; link: string } | { ok: false; errore: string }): Promise<string> {
+    return String(await rpc("assistente_lavoro_chiudi", {
+      p_token: this.token, p_id: l.id, p_tentativo: l.tentativo, p_ok: r.ok, p_esito: r.ok ? r.esito : {}, p_titolo: r.ok ? r.titolo : null, p_testo: r.ok ? r.testo : null, p_link: r.ok ? r.link : null, p_errore: r.ok ? null : r.errore.slice(0, 300),
+    }));
   }
 
   async annullaLotto(lotto: string): Promise<Record<string, unknown>> {

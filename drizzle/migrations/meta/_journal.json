@@ -428,6 +428,13 @@
       "when": 1797806471640,
       "tag": "0060_attiva_assistente_amg",
       "breakpoints": true
+    },
+    {
+      "idx": 61,
+      "version": "7",
+      "when": 1797985270446,
+      "tag": "0062_dot_assistente",
+      "breakpoints": true
     }
   ]
 }

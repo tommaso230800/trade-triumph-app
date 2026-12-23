@@ -3,6 +3,7 @@ import {supabase} from '@/integrations/supabase/client';
 import {useAuth} from '@/hooks/useAuth';
 import {Commission,FiscalData,Receipt} from '@/lib/fiscal/engine';
 import { getDataOwnerId } from "@/lib/dataOwner";
+import { lordoOrdine, lordoVoce } from "../../supabase/functions/_shared/regoleProvvigioni.ts";
 import { caricaVociStatistiche } from "@/lib/statisticheLoader";
 export function useFiscalCommissions(){const {user}=useAuth();return useQuery({queryKey:['fiscal-commissions',user?.id],enabled:!!user,refetchOnMount:'always',refetchOnWindowFocus:true,queryFn:async()=>{
  if(!user)return [];
@@ -19,7 +20,7 @@ export function useFiscalCommissions(){const {user}=useAuth();return useQuery({q
  const competence=fiscal.competence_from??(source==='ordine'?r.data_ordine:source==='fattura'?(r.anno_competenza&&r.trimestre_competenza?`${r.anno_competenza}-${String((r.trimestre_competenza-1)*3+1).padStart(2,'0')}-01`:r.data_fattura):r.anno&&r.trimestre?`${r.anno}-${String((r.trimestre-1)*3+1).padStart(2,'0')}-01`:null);
  const recognized=source==='ordine'?r.provvigione_riconosciuta:null;
  const estimated=source==='ordine'&&fiscal.gross==null&&recognized==null;
- const gross=fiscal.gross??recognized??(source==='ordine'?(r.condizione_applicata_id&&r.provvigione_prevista!=null?r.provvigione_prevista:(company?.provvigione_percentuale!=null?Number(r.totale)*Number(company.provvigione_percentuale)/100:null)):source==='fattura'?r.provvigione_calcolata:r.importo);
+ const gross=source==='ordine'?lordoOrdine(r,company):fiscal.gross??(source==='fattura'?r.provvigione_calcolata:r.importo);
  const status=source==='movimento'?r.stato:r.stato_provvigione??((r.provvigione_pagata||r.provvigione_incassata)?'pagata':'da_pagare');
  const paidSnapshot=source==='movimento'?(status==='pagata'?r.importo:null):r.importo_provvigione_pagata;
  const paidDate=source==='movimento'?r.data_pagamento:r.data_incasso_provvigione;
@@ -36,8 +37,7 @@ export function useFiscalCommissions(){const {user}=useAuth();return useQuery({q
   for(let i=0;i<ids.length;i+=200){const {data}=await supabase.from('clienti').select('id,nome').in('id',ids.slice(i,i+200));(data??[]).forEach(c=>nomi.set(c.id,c.nome));}
   for(const v of voci){
    const company=companyMap.get(v.azienda_id);
-   const pct=company?.provvigione_percentuale!=null?Number(company.provvigione_percentuale):null;
-   const gross=pct!=null?Math.round(v.totale*pct)/100:null;
+   const gross=lordoVoce(v.totale,company);
    const issues=['Provvigione prevista da statistiche azienda: l’incasso si registra dall’estratto conto'];
    if(gross==null)issues.push('Percentuale provvigione dell’azienda mancante');
    out.push({id:'st-'+v.statistica_id,source:'statistica',sourceId:v.statistica_id,number:`Statistiche ${v.dal.split('-').reverse().join('/')} → ${v.al.split('-').reverse().join('/')}`,companyId:v.azienda_id,company:company?.nome??'Da collegare',customerId:v.cliente_id,customer:nomi.get(v.cliente_id)??'',competence:v.al,competenceUntil:null,subjectId:null,mandateId:null,gross,estimated:true,paidSnapshot:null,paidDate:null,status:'da_pagare',fiscal:{} as FiscalData,receipts:[],issues,revenue:v.totale,notes:v.ordini_app?`Statistica ${v.incremento.toFixed(2)} € meno ordini già nell’app ${v.ordini_app.toFixed(2)} €`:null});

@@ -58,19 +58,22 @@ export function exportKPIToCSV(d: KPIExportData) {
   rows.push(`Riepilogo;Scontrino Medio;${d.scontrinoMedio.toFixed(2)}`);
   rows.push(`Riepilogo;Trend periodo precedente %;${d.trendPercentage.toFixed(2)}`);
   rows.push(`Confronto;MoM %;${d.mom.toFixed(2)}`);
-  rows.push(`Confronto;YoY %;${d.yoy.toFixed(2)}`);
-  rows.push(`Confronto;Fatturato anno precedente;${d.yoyPrevFatturato.toFixed(2)}`);
+  // Dato mancante = N/D, mai zero.
+  rows.push(`Confronto;YoY %;${d.yoyPrevFatturato ? d.yoy.toFixed(2) : "N/D"}`);
+  rows.push(`Confronto;Fatturato anno precedente;${d.yoyPrevFatturato ? d.yoyPrevFatturato.toFixed(2) : "N/D"}`);
   rows.push(`Sconti;Sconto cascata medio %;${d.scontoCascataMedio.toFixed(2)}`);
   rows.push(`Sconti;Sconto globale medio %;${d.scontoMedio.toFixed(2)}`);
-  rows.push(`Margine;Costo acquisto totale;${d.costoAcquistoTotale.toFixed(2)}`);
-  rows.push(`Margine;Utile lordo;${d.utileLordo.toFixed(2)}`);
-  rows.push(`Margine;Margine %;${d.marginePercentuale.toFixed(2)}`);
+  // Senza costi di acquisto l'utile coinciderebbe col fatturato: come in pagina, N/D.
+  const costiMancanti = d.fatturatoTotale > 0 && Math.abs(d.utileLordo - d.fatturatoTotale) < 0.005;
+  rows.push(`Margine;Costo acquisto totale;${costiMancanti ? "N/D" : d.costoAcquistoTotale.toFixed(2)}`);
+  rows.push(`Margine;Utile lordo;${costiMancanti ? "N/D" : d.utileLordo.toFixed(2)}`);
+  rows.push(`Margine;Margine %;${costiMancanti ? "N/D" : d.marginePercentuale.toFixed(2)}`);
   rows.push("");
   rows.push("Top Clienti");
   rows.push("Cliente;Azienda;Ordini;Fatturato periodo;Fatturato 2025");
   d.clientiKPI.slice(0, 50).forEach((c) =>
     rows.push(
-      [c.nome, c.azienda || "", c.ordini_count, c.fatturato.toFixed(2), (c.fatturato_2025 || 0).toFixed(2)]
+      [c.nome, c.azienda || "", c.ordini_count, c.fatturato.toFixed(2), c.fatturato_2025 == null ? "N/D" : c.fatturato_2025.toFixed(2)]
         .map(csvEscape)
         .join(";")
     )

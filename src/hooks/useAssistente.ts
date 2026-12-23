@@ -3,7 +3,8 @@ import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { supabase } from "@/integrations/supabase/client";
 import { useAuth } from "@/hooks/useAuth";
 import { AGENTE_EMAIL_URL, chiamaAgente } from "@/lib/agenteEmail";
-import { caricaMessaggi, chiamaFunzione, type ConversazioneAssistente, type MessaggioAssistente } from "@/lib/assistente";
+import { chiediInStreaming, fermaAttivita, type AllegatoChat, type Passo } from "@/lib/dot";
+import { caricaMessaggi, type ConversazioneAssistente, type MessaggioAssistente } from "@/lib/assistente";
 
 // Assistente AMG: conversazioni e messaggi PERSONALI (RLS sulle righe proprie,
 // migrazione 0059). Cache mai salvata sul dispositivo (App.tsx: chiave "assistente").
@@ -19,7 +20,7 @@ export function useConversazioniAssistente() {
     queryKey: [...KEY_ASSISTENTE, "conversazioni", user?.id],
     enabled: !!user?.id,
     queryFn: async () => {
-      const { data, error } = await db.from("assistente_conversazioni").select("id, titolo, updated_at").order("updated_at", { ascending: false }).limit(30);
+      const { data, error } = await db.from("assistente_conversazioni").select("id, titolo, updated_at").order("updated_at", { ascending: false }).limit(50);
       if (error) throw new Error(error.code === "42P01" ? "Assistente non ancora attivo: manca l'aggiornamento del database." : "Cronologia non disponibile.");
       return data ?? [];
     },
@@ -35,7 +36,9 @@ export function useMessaggiAssistente(conversazioneId: string | null) {
   });
 }
 
-type RispostaAssistente = { conversazione_id?: string; messaggio?: Omit<MessaggioAssistente, "conversazione_id" | "ruolo">; error?: string; ripetuta?: boolean };
+/** Ciò che il server sta facendo adesso: passi reali e testo già scritto. */
+export type Corso = { processo: string | null; passi: Passo[]; testo: string; contesto: { tipo: string; nome: string; link: string } | null };
+const FERMO: Corso = { processo: null, passi: [], testo: "", contesto: null };
 
 /**
  * Invio di un messaggio. L'id della richiesta si sceglie una volta: "Riprova"
@@ -45,53 +48,93 @@ type RispostaAssistente = { conversazione_id?: string; messaggio?: Omit<Messaggi
 export function useChatAssistente(conversazioneId: string | null, onConversazione: (id: string) => void) {
   const qc = useQueryClient();
   const { user } = useAuth();
-  const [inAttesa, setInAttesa] = useState<MessaggioAssistente | null>(null);
+  const [inAttesa, setInAttesa] = useState<(MessaggioAssistente & { conversazione_server?: string }) | null>(null);
   const [errore, setErrore] = useState<string | null>(null);
+  const [corso, setCorso] = useState<Corso>(FERMO);
   const occupato = useRef(false);
+  const ctrl = useRef<AbortController | null>(null);
+  const processo = useRef<string | null>(null);
+  const fermato = useRef(false);
+  // Allegati della richiesta in corso: servono di nuovo a "Riprova".
+  const ultimi = useRef<{ allegati: AllegatoChat[]; pagina: string | null }>({ allegati: [], pagina: null });
 
   const invia = useCallback(
-    async (testo: string, riprova?: MessaggioAssistente): Promise<MessaggioAssistente | null> => {
+    async (testo: string, riprova?: MessaggioAssistente, opz?: { allegati?: AllegatoChat[]; pagina?: string | null }): Promise<MessaggioAssistente | null> => {
       const t = testo.trim();
       if (!t || occupato.current) return null;
       occupato.current = true;
+      fermato.current = false;
+      processo.current = null;
       setErrore(null);
+      setCorso(FERMO);
+      if (!riprova) ultimi.current = { allegati: opz?.allegati ?? [], pagina: opz?.pagina ?? null };
+      const { allegati, pagina } = ultimi.current;
       const id = riprova?.id ?? crypto.randomUUID();
-      const locale: MessaggioAssistente = { id, conversazione_id: conversazioneId ?? "", ruolo: "utente", testo: t, fonti: [], proposte: [], created_at: new Date().toISOString(), inAttesa: true };
+      const convServer = (riprova as { conversazione_server?: string } | undefined)?.conversazione_server;
+      const locale: MessaggioAssistente & { conversazione_server?: string } = { id, conversazione_id: conversazioneId ?? "", conversazione_server: convServer, ruolo: "utente", testo: t, fonti: [], proposte: [], created_at: new Date().toISOString(), extra: { allegati: allegati.map((a) => ({ nome: a.nome, tipo: a.tipo })) }, inAttesa: true };
       setInAttesa(locale);
+      ctrl.current = new AbortController();
       try {
-        let res: { status: number; dati: RispostaAssistente | null };
+        let res: Awaited<ReturnType<typeof chiediInStreaming>>;
         try {
-          res = await chiamaFunzione<RispostaAssistente>("assistente-amg", { messaggio: t, richiesta_id: id, conversazione_id: conversazioneId });
+          res = await chiediInStreaming({ messaggio: t, richiesta_id: id, conversazione_id: conversazioneId ?? convServer ?? null, pagina, allegati }, (e) => {
+            if (e.t === "inizio") {
+              processo.current = e.processo_id;
+              locale.conversazione_server = e.conversazione_id;
+              setCorso((c) => ({ ...c, processo: e.processo_id, contesto: e.contesto ?? null }));
+              if (fermato.current) void fermaAttivita(e.processo_id);
+            } else if (e.t === "passo") setCorso((c) => ({ ...c, passi: c.passi.some((p) => p.id === e.passo.id) ? c.passi.map((p) => (p.id === e.passo.id ? e.passo : p)) : [...c.passi, e.passo] }));
+            else if (e.t === "testo") setCorso((c) => ({ ...c, testo: c.testo + e.d }));
+            else if (e.t === "azzera") setCorso((c) => ({ ...c, testo: "" }));
+          }, ctrl.current.signal);
         } catch {
-          throw new Error(typeof navigator !== "undefined" && navigator.onLine === false ? "Sei senza connessione: riprova appena torna la rete." : "Assistente non raggiungibile. Riprova.");
+          if (fermato.current) throw new Error("Interrotta. Nessuna risposta salvata.");
+          throw new Error(typeof navigator !== "undefined" && navigator.onLine === false ? "Sei senza connessione: riprova appena torna la rete." : "Collegamento interrotto. Riprova: se la risposta è già pronta la recupero, senza ripetere il lavoro.");
         }
         if (res.status === 404 && !res.dati) throw new Error("L'assistente non è ancora pubblicato sul server (funzione assistente-amg).");
-        if (!res.dati?.messaggio || !res.dati.conversazione_id) throw new Error(res.dati?.error ?? "L'assistente non ha risposto. Riprova.");
+        if (res.status === 499) throw new Error("Interrotta. Nessuna risposta salvata.");
+        const m = res.dati?.messaggio as unknown as Omit<MessaggioAssistente, "conversazione_id" | "ruolo"> | undefined;
+        if (!m || !res.dati?.conversazione_id) throw new Error(res.dati?.error ?? "L'assistente non ha risposto. Riprova.");
         const conv = res.dati.conversazione_id;
-        const risposta: MessaggioAssistente = { ...res.dati.messaggio, conversazione_id: conv, ruolo: "assistente", fonti: res.dati.messaggio.fonti ?? [], proposte: res.dati.messaggio.proposte ?? [] };
+        const risposta: MessaggioAssistente = { ...m, conversazione_id: conv, ruolo: "assistente", fonti: m.fonti ?? [], proposte: m.proposte ?? [] };
         if (conv !== conversazioneId) onConversazione(conv);
         await qc.invalidateQueries({ queryKey: [...KEY_ASSISTENTE, "messaggi", conv, user?.id] });
-        qc.invalidateQueries({ queryKey: [...KEY_ASSISTENTE, "conversazioni"] });
+        if (conv !== conversazioneId) await qc.prefetchQuery({ queryKey: [...KEY_ASSISTENTE, "messaggi", conv, user?.id], queryFn: () => caricaMessaggi(conv) });
+        for (const k of ["conversazioni", "attivita", "uso", "da-autorizzare"]) qc.invalidateQueries({ queryKey: [...KEY_ASSISTENTE, k] });
         setInAttesa(null);
+        setCorso(FERMO);
         return risposta;
       } catch (e) {
         const msg = e instanceof Error ? e.message : "Errore dell'assistente.";
         setErrore(msg);
         setInAttesa({ ...locale, inAttesa: false, errore: msg });
+        setCorso((c) => ({ ...c, testo: "", passi: c.passi.filter((p) => p.stato !== "in_esecuzione") }));
+        qc.invalidateQueries({ queryKey: [...KEY_ASSISTENTE, "attivita"] });
         return null;
       } finally {
         occupato.current = false;
+        ctrl.current = null;
       }
     },
     [conversazioneId, onConversazione, qc, user?.id],
   );
 
+  /** Ferma il lavoro sul server; se il server non risponde entro 4 secondi si chiude comunque il collegamento. */
+  const ferma = useCallback(async () => {
+    if (!occupato.current) return;
+    fermato.current = true;
+    const c = ctrl.current;
+    if (processo.current) await fermaAttivita(processo.current);
+    setTimeout(() => c?.abort(), 4000);
+  }, []);
+
   const scarta = useCallback(() => {
     setInAttesa(null);
     setErrore(null);
+    setCorso(FERMO);
   }, []);
 
-  return { invia, inAttesa, errore, scarta };
+  return { invia, ferma, inAttesa, errore, scarta, corso };
 }
 
 // ─── Attività da completare ───────────────────────────────────────────────

@@ -1,5 +1,13 @@
 import { useEffect, useMemo, useRef, useState } from "react";
-import { useParams, useNavigate } from "react-router-dom";
+import { useParams, useNavigate, useSearchParams, Link } from "react-router-dom";
+import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
+import { useAnalisiAzienda } from "@/hooks/useAnalisiAzienda";
+import { usePersistentState, oneOf } from "@/hooks/usePersistentState";
+import { PanoramicaAzienda } from "@/components/aziende/PanoramicaAzienda";
+import { ClientiAzienda } from "@/components/aziende/ClientiAzienda";
+import { LogoAzienda } from "@/components/aziende/LogoAzienda";
+import { DuplicatiProdotti } from "@/components/aziende/DuplicatiProdotti";
+import type { DashboardPeriod } from "@/lib/periodRange";
 import { OrderEmailSettings } from "@/components/aziende/OrderEmailSettings";
 import { MandateAssignment } from "@/components/fiscal/MandateAssignment";
 import { DocumentiEmail } from '@/components/documenti/DocumentiEmail';
@@ -154,9 +162,29 @@ type AziendaFormData = {
   default_sc3: string;
 };
 
+const TABS_AZIENDA = [
+  { id: "panoramica", label: "Panoramica" },
+  { id: "clienti", label: "Clienti" },
+  { id: "prodotti", label: "Prodotti" },
+  { id: "statistiche", label: "Statistiche" },
+  { id: "provvigioni", label: "Provvigioni" },
+  { id: "condizioni", label: "Listini e condizioni" },
+  { id: "documenti", label: "Documenti" },
+  { id: "contatti", label: "Contatti" },
+] as const;
+
 const AziendaDettaglio = () => {
   const { id } = useParams();
   const navigate = useNavigate();
+  const [searchParams, setSearchParams] = useSearchParams();
+  const tab = TABS_AZIENDA.some((t) => t.id === searchParams.get("tab")) ? (searchParams.get("tab") as string) : "panoramica";
+  const setTab = (t: string) => {
+    const next = new URLSearchParams(searchParams);
+    if (t === "panoramica") next.delete("tab"); else next.set("tab", t);
+    setSearchParams(next, { replace: true });
+  };
+  const [periodoAz, setPeriodoAz] = usePersistentState<DashboardPeriod>("azienda:periodo", "anno", oneOf<DashboardPeriod>("mese", "trimestre", "anno"));
+  const analisi = useAnalisiAzienda(id, periodoAz);
   
   const [isEditDialogOpen, setIsEditDialogOpen] = useState(false);
   const [isProductDialogOpen, setIsProductDialogOpen] = useState(false);
@@ -511,26 +539,56 @@ const AziendaDettaglio = () => {
           <Button variant="ghost" size="icon" onClick={() => navigate("/aziende")}>
             <ArrowLeft className="h-5 w-5" />
           </Button>
-          <div className="flex-1">
-            <h1 className="font-display text-2xl font-bold tracking-tight text-foreground">{azienda.nome}</h1>
-            <p className="mt-1 text-sm text-muted-foreground">{azienda.settore || "Nessun settore"}</p>
+          <div className="flex min-w-0 flex-1 items-center gap-3">
+            <LogoAzienda nome={azienda.nome} logo={azienda.logo_url} aziendaId={azienda.id} misura="md" className="hidden sm:flex" />
+            <div className="min-w-0">
+              <h1 className="font-display text-2xl font-bold tracking-tight text-foreground [overflow-wrap:normal] line-clamp-2">{azienda.nome}</h1>
+              <p className="mt-1 text-sm text-muted-foreground">{azienda.settore || "Nessun settore"}</p>
+            </div>
           </div>
-          <Button variant="outline" onClick={openEditAziendaDialog}>
-            <Pencil className="h-4 w-4 mr-2" />
-            Modifica
+          <Button variant="outline" onClick={openEditAziendaDialog} className="h-11 w-11 shrink-0 px-0 sm:w-auto sm:px-4" aria-label="Modifica azienda">
+            <Pencil className="h-4 w-4 sm:mr-2" />
+            <span className="hidden sm:inline">Modifica</span>
           </Button>
         </div>
 
-        {/* Company Info Card */}
+        {/* Schede: la scelta resta nell'indirizzo (tornando indietro si ritrova) */}
+        <Tabs value={tab} onValueChange={setTab} className="space-y-6">
+          <div className="sticky top-0 z-20 -mx-4 bg-background/95 px-4 py-2 backdrop-blur lg:static lg:mx-0 lg:bg-transparent lg:px-0 lg:py-0 lg:backdrop-blur-none">
+            <TabsList className="h-auto w-full justify-start gap-1 overflow-x-auto rounded-lg bg-muted p-1 scrollbar-none">
+              {TABS_AZIENDA.map((t) => (
+                <TabsTrigger key={t.id} value={t.id} className="min-h-10 shrink-0 rounded-md px-3 text-sm">{t.label}{t.id === "prodotti" && prodotti?.length ? ` (${prodotti.length})` : ""}</TabsTrigger>
+              ))}
+            </TabsList>
+          </div>
+
+          <TabsContent value="panoramica" className="mt-0">
+            <PanoramicaAzienda aziendaId={azienda.id} analisi={analisi} periodo={periodoAz} setPeriodo={setPeriodoAz} apriClienti={() => setTab("clienti")} />
+          </TabsContent>
+
+          <TabsContent value="clienti" className="mt-0">
+            <ClientiAzienda aziendaId={azienda.id} analisi={analisi} />
+          </TabsContent>
+
+          <TabsContent value="provvigioni" className="mt-0">
+            <section className="space-y-3 rounded-xl border bg-card p-4 shadow-card sm:p-6">
+              <h2 className="text-base font-semibold">Provvigioni</h2>
+              <p className="text-sm text-muted-foreground">Percentuale registrata nel CRM: <span className="font-semibold tabular-nums text-foreground">{azienda.provvigione_percentuale != null ? `${azienda.provvigione_percentuale}%` : "N/D"}</span>. Le condizioni specifiche (mandato, intestatario, accordi per cliente) restano quelle salvate qui sotto e nella pagina Provvigioni.</p>
+              <p className="text-sm">Maturate nel periodo della panoramica: <span className="font-semibold tabular-nums">{analisi.provvigioni == null ? "N/D" : analisi.provvigioni.toLocaleString("it-IT", { style: "currency", currency: "EUR" })}</span> <span className="text-xs text-muted-foreground">(incluse quelle previste non ancora documentate)</span></p>
+              <Button asChild variant="outline" className="h-11"><Link to={`/provvigioni?azienda=${azienda.id}`}>Apri il dettaglio in Provvigioni</Link></Button>
+            </section>
+          </TabsContent>
+
+          <TabsContent value="contatti" className="mt-0">
         <div className="rounded-xl border bg-card p-4 shadow-card sm:p-6">
           <div className="flex flex-col sm:flex-row gap-6">
             {/* Logo */}
             <div 
-              className="relative flex h-24 w-24 items-center justify-center rounded-xl bg-muted overflow-hidden cursor-pointer group shrink-0"
+              className={`relative flex h-24 w-24 items-center justify-center rounded-xl ${azienda.logo_url ? "bg-white ring-1 ring-black/5" : "bg-muted"} overflow-hidden cursor-pointer group shrink-0`}
               onClick={() => logoInputRef.current?.click()}
             >
               {azienda.logo_url ? (
-                <img src={azienda.logo_url} alt={azienda.nome} className="w-full h-full object-cover" />
+                <img src={azienda.logo_url} alt={azienda.nome} className="max-h-full max-w-full bg-white object-contain p-1.5" />
               ) : (
                 <Building2 className="h-10 w-10 text-muted-foreground" />
               )}
@@ -599,10 +657,16 @@ const AziendaDettaglio = () => {
           </div>
         </div>
 
+          </TabsContent>
+
+          <TabsContent value="condizioni" className="mt-0 space-y-6">
         <OrderEmailSettings companyId={azienda.id} />
         <MandateAssignment companies={[{id:azienda.id,nome:azienda.nome}]} />
         <AcceptedConditions companyId={azienda.id}/>
+          </TabsContent>
 
+          <TabsContent value="prodotti" className="mt-0 space-y-4">
+        <DuplicatiProdotti prodotti={prodotti} marchi={new Map((brands ?? []).map((b) => [b.id, b.name]))} onUnifica={openMergeDialog} />
         {/* Products Section */}
         <div className="rounded-xl border bg-card shadow-card overflow-hidden">
           <div className="flex flex-wrap items-center justify-between gap-2 p-4 border-b">
@@ -767,7 +831,10 @@ const AziendaDettaglio = () => {
           )}
         </div>
 
-        {/* Statistiche da inserire a mano o da PDF: in fondo alla pagina */}
+          </TabsContent>
+
+          <TabsContent value="statistiche" className="mt-0 space-y-6">
+        {/* Statistiche da inserire a mano o da PDF */}
         <StatisticheAziendaSection azienda={azienda} />
 
         {/* Import una tantum Zuegg (prodotti e ordini 2026): in fondo alla pagina */}
@@ -775,6 +842,12 @@ const AziendaDettaglio = () => {
         {/^zuegg/i.test(azienda.nome.trim()) && <ImportOrdiniZuegg azienda={azienda} />}
         {/* Import una tantum Ricola: ordini 2026 dal portale agenti */}
         {/^ricola/i.test(azienda.nome.trim()) && <ImportOrdiniRicola azienda={azienda} />}
+          </TabsContent>
+
+          <TabsContent value="documenti" className="mt-0">
+            <section className="space-y-4"><h2 className="text-base font-semibold">Documenti da email</h2><DocumentiEmail aziendaId={id}/></section>
+          </TabsContent>
+        </Tabs>
       </div>
 
       {/* Edit Azienda Dialog */}
@@ -1231,9 +1304,6 @@ const AziendaDettaglio = () => {
         </SheetContent>
       </Sheet>
 
-      <div className="px-4 pb-6 lg:px-0">
-        <section className="space-y-4"><h2 className="text-base font-semibold">Documenti da email</h2><DocumentiEmail aziendaId={id}/></section>
-      </div>
       {eliminaProdotto.dialog}
     </MainLayout>
 

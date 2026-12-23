@@ -6,7 +6,7 @@ import { config } from "./config.ts";
 import { preparaDb, sql } from "./db.ts";
 import { avviaApi } from "./api.ts";
 import { ambiente, giro } from "./motore.ts";
-import { forseRiepilogo, riempiTestiRicerca } from "./assistente.ts";
+import { eseguiAutomazioni, forseRiepilogo, riempiTestiRicerca } from "./assistente.ts";
 import { provaAccesso } from "./sorgenti/imap.ts";
 import { diagnosi, rielabora, ripristina } from "./diagnosi.ts";
 
@@ -37,7 +37,8 @@ const ciclo = () =>
     .then(() => riempiTestiRicerca())
     .then(async () => {
       const amb = await ambiente();
-      if (amb) {
+      // Con la 0062 le automazioni stanno nel database; senza, resta il riepilogo di prima.
+      if (amb && !(await eseguiAutomazioni(amb))) {
         const esito = await forseRiepilogo(amb);
         if (esito) console.log(new Date().toISOString(), "riepilogo assistente:", esito);
       }

@@ -152,6 +152,8 @@ Deno.serve(async (req) => {
       if (!gia) return json({ error: "Identificativo dell'invio non valido. Nessuna email inviata." }, 409);
       return json({ azione: gia, duplicato: true });
     }
+    // Permesso "Invio email" negato o modalità consultazione (controllo del database, migrazione 0062).
+    if (errClaim.code === "42501") return json({ error: "Invio email non autorizzato: attivalo in Impostazioni → Assistente. Nessuna email inviata." }, 403);
     return json({ error: "Impossibile registrare l'invio. Nessuna email inviata." }, 500);
   }
   const aggiorna = (campi: Record<string, unknown>) => sb.from("assistente_azioni").update(campi).eq("id", azioneId).select("*").single();

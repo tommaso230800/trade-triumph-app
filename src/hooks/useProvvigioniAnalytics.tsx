@@ -70,9 +70,11 @@ export function useProvvigioniAnalytics(filters: ProvvigioniFilters) {
   const fiscalSource = useFiscalCommissions();
   const { data: aziende } = useAziende();
   const { data: clienti } = useClienti();
+  // Gli ordini non portano il nome del cliente: si legge dall'anagrafica.
+  const nomiClienti = useMemo(() => new Map((clienti ?? []).map((c) => [c.id, c.nome])), [clienti]);
   const allRows = useMemo<ProvvigioneRow[]>(() => (fiscalSource.data ?? []).filter(c => !c.fiscal.duplicate_of).map(c => ({
     id:c.id, source:c.source, data:c.competence ?? '', numero:c.number,
-    aziendaId:c.companyId, aziendaNome:c.company, clienteId:c.customerId,clienteNome:c.customer,
+    aziendaId:c.companyId, aziendaNome:c.company, clienteId:c.customerId,clienteNome:c.customer||(c.customerId?nomiClienti.get(c.customerId)??"":""),
     imponibile:c.revenue,sconto:0,netto:c.revenue,percentualeProvv:c.revenue>0?(c.gross??0)/c.revenue*100:0,
     provvigioneMaturata:c.gross??0,provvigionePagata:cashOf(c).reduce((s,r)=>s+r.gross_amount,0),
     statoProvvigione:c.status as ProvvigioneRow['statoProvvigione'],dataPrevistaPagamento:null,
@@ -80,7 +82,7 @@ export function useProvvigioniAnalytics(filters: ProvvigioniFilters) {
     metodoPagamento:null,note:c.notes,ordineId:c.source==='ordine'?c.sourceId:undefined,
     scadenziarioId:c.source==='fattura'?c.sourceId:undefined,trimestrePagamento:c.paidDate?Math.ceil(Number(c.paidDate.slice(5,7))/3):null,
     annoPagamento:c.paidDate?Number(c.paidDate.slice(0,4)):null,
-  })),[fiscalSource.data]);
+  })),[fiscalSource.data, nomiClienti]);
 
   const filteredRows = useMemo(() => {
     const term = (filters.search || "").trim().toLowerCase();
@@ -126,8 +128,9 @@ export function useProvvigioniAnalytics(filters: ProvvigioniFilters) {
     const provvMesePrec = sumProvv(mese === 0 ? anno - 1 : anno, mese === 0 ? 11 : mese - 1);
     const provvMeseAnnoPrec = sumProvv(anno - 1, mese);
 
-    const growthMoM = provvMesePrec > 0 ? ((provvMese - provvMesePrec) / provvMesePrec) * 100 : 0;
-    const growthYoY = provvMeseAnnoPrec > 0 ? ((provvMese - provvMeseAnnoPrec) / provvMeseAnnoPrec) * 100 : 0;
+    // Base zero = variazione non calcolabile (N/D), non 0%.
+    const growthMoM: number | null = provvMesePrec > 0 ? ((provvMese - provvMesePrec) / provvMesePrec) * 100 : null;
+    const growthYoY: number | null = provvMeseAnnoPrec > 0 ? ((provvMese - provvMeseAnnoPrec) / provvMeseAnnoPrec) * 100 : null;
 
     // Obiettivo mensile: media ultimi 12 mesi
     const ultimi12: number[] = [];

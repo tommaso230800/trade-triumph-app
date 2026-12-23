@@ -10,6 +10,7 @@
 import { supabase } from "@/integrations/supabase/client";
 import { chiamaAgente } from "@/lib/agenteEmail";
 import { istanteRoma, type DatiEmail, type Proposta, type StatoProposta } from "../../supabase/functions/_shared/assistenteProposte";
+import type { ExtraMessaggio } from "../../supabase/functions/_shared/assistenteTipi";
 
 export type { DatiEmail, Proposta, StatoProposta };
 export type PropostaApp = Proposta & { azione_id?: string | null; errore?: string | null };
@@ -24,6 +25,8 @@ export type MessaggioAssistente = {
   fonti: Fonte[];
   proposte: PropostaApp[];
   created_at: string;
+  /** Viste, passi eseguiti, verifica degli importi, contesto (0062; vuoto sui messaggi più vecchi). */
+  extra?: ExtraMessaggio | null;
   /** Solo in memoria: messaggio dell'utente non ancora confermato dal server. */
   inAttesa?: boolean;
   errore?: string | null;
@@ -88,7 +91,7 @@ export const ETICHETTA_STATO: Record<StatoProposta, string> = {
 
 // Le tabelle dell'assistente (0059) non sono ancora nei tipi generati.
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
-const db = supabase as unknown as { from: (t: string) => any };
+const db = supabase as unknown as { from: (t: string) => any; rpc: (f: string, a?: unknown) => any };
 
 async function utente(): Promise<string> {
   const { data } = await supabase.auth.getSession();
@@ -110,14 +113,15 @@ export async function aggiornaProposta(messaggioId: string, propostaId: string, 
 type Azione = { id: string; stato: string; esito: Record<string, unknown> | null; errore: string | null };
 
 /** Registra l'azione (id = chiave di idempotenza). Se esiste già la restituisce. */
-async function registraAzione(id: string, tipo: string, conversazioneId: string | null, dati: unknown): Promise<{ azione: Azione; nuova: boolean }> {
+async function registraAzione(id: string, tipo: string, conversazioneId: string | null, dati: unknown, automatica = false): Promise<{ azione: Azione; nuova: boolean }> {
   const userId = await utente();
-  const { data, error } = await db.from("assistente_azioni").insert({ id, user_id: userId, conversazione_id: conversazioneId, tipo, stato: "in_esecuzione", dati }).select("id, stato, esito, errore").single();
+  const { data, error } = await db.from("assistente_azioni").insert({ id, user_id: userId, conversazione_id: conversazioneId, tipo, stato: "in_esecuzione", dati, ...(automatica ? { automatica } : {}) }).select("id, stato, esito, errore").single();
   if (!error && data) return { azione: data, nuova: true };
   if (error?.code === "23505") {
     const { data: gia } = await db.from("assistente_azioni").select("id, stato, esito, errore").eq("id", id).single();
     if (gia) return { azione: gia, nuova: false };
   }
+  if (error?.code === "42501") throw new Error("Operazione non autorizzata: controlla i permessi in Impostazioni → Assistente.");
   throw new Error("Impossibile registrare l'operazione. Riprova.");
 }
 
@@ -129,15 +133,16 @@ export type EsitoEsecuzione = { stato: StatoProposta; messaggio: string; esito?:
 const inCorso = new Set<string>();
 
 /** Esegue una proposta confermata dall'utente. Mai due esecuzioni contemporanee della stessa proposta. */
-export async function eseguiProposta(m: MessaggioAssistente, p: PropostaApp, modifiche?: Partial<DatiEmail>): Promise<EsitoEsecuzione> {
+export async function eseguiProposta(m: MessaggioAssistente, p: PropostaApp, modifiche?: Partial<DatiEmail>, automatica = false): Promise<EsitoEsecuzione> {
   if (inCorso.has(p.id)) return { stato: "in_corso", messaggio: "Operazione già in corso." };
   inCorso.add(p.id);
   try {
     let r: EsitoEsecuzione;
-    if (p.tipo === "promemoria") r = await eseguiPromemoria(m, p);
+    if (p.tipo === "promemoria") r = await eseguiPromemoria(m, p, automatica);
     else if (p.tipo === "memoria") r = await eseguiMemoria(m, p);
     else if (p.tipo === "abbina_conferma") r = await eseguiAbbina(m, p);
     else if (p.tipo === "email") r = await inviaEmail(m, p, modifiche);
+    else if (p.tipo === "nota" || p.tipo === "appuntamento" || p.tipo === "promemoria_fatto" || p.tipo === "dimentica") r = await eseguiSulServer(m, p, automatica);
     else return { stato: "errore", messaggio: "Operazione non eseguibile da qui." };
     await aggiornaProposta(m.id, p.id, { stato: r.stato, esito: r.esito ?? null, errore: r.stato === "eseguita" ? null : r.messaggio, ...(r.azione_id ? { azione_id: r.azione_id } : {}) }).catch(() => undefined);
     return r;
@@ -146,11 +151,31 @@ export async function eseguiProposta(m: MessaggioAssistente, p: PropostaApp, mod
   }
 }
 
-async function eseguiPromemoria(m: MessaggioAssistente, p: Extract<PropostaApp, { tipo: "promemoria" }>): Promise<EsitoEsecuzione> {
+const FATTO: Record<string, string> = { nota: "Nota salvata.", appuntamento: "Appuntamento in agenda.", promemoria_fatto: "Promemoria segnato come fatto.", dimentica: "Memoria cancellata." };
+
+/** Note, appuntamenti, promemoria fatti e memorie da dimenticare: scrittura e registro nella stessa transazione del database. */
+async function eseguiSulServer(m: MessaggioAssistente, p: PropostaApp, automatica: boolean): Promise<EsitoEsecuzione> {
+  const { data, error } = await db.rpc("assistente_esegui", { p_id: p.id, p_conversazione: m.conversazione_id, p_tipo: p.tipo, p_dati: p.dati, p_automatica: automatica });
+  if (error) {
+    if (error.code === "42501") return { stato: "errore", messaggio: "Operazione non autorizzata: controlla i permessi in Impostazioni → Assistente." };
+    return { stato: "errore", messaggio: error.code === "PGRST202" ? "Manca l'aggiornamento del database (0062)." : "Operazione non riuscita. Riprova: non verrà creato un doppione." };
+  }
+  if (data?.stato === "eseguita") return { stato: "eseguita", messaggio: FATTO[p.tipo], esito: data.esito };
+  return { stato: "errore", messaggio: data?.errore ?? "Operazione non riuscita." };
+}
+
+/** L'ordine preparato in chat è stato salvato dal modulo Nuovo ordine: si registra l'esito reale. */
+export async function segnaOrdineCreato(m: MessaggioAssistente, p: Extract<PropostaApp, { tipo: "ordine" }>, ordine: { id: string; codice: string | null }) {
+  const esito = { ordine_id: ordine.id, codice: ordine.codice, link: `/ordini?ordine=${ordine.id}` };
+  await registraAzione(p.id, "ordine", m.conversazione_id, p.dati).then(({ azione }) => (azione.stato === "eseguita" ? undefined : chiudiAzione(p.id, "eseguita", esito))).catch(() => undefined);
+  await aggiornaProposta(m.id, p.id, { stato: "eseguita", esito, errore: null });
+}
+
+async function eseguiPromemoria(m: MessaggioAssistente, p: Extract<PropostaApp, { tipo: "promemoria" }>, automatica: boolean): Promise<EsitoEsecuzione> {
   const d = p.dati;
   const quando = istanteRoma(d.data, d.ora);
   if (Date.parse(quando) < Date.now() - 60_000) return { stato: "errore", messaggio: "Data e ora già passate: chiedi un nuovo promemoria." };
-  const { azione, nuova } = await registraAzione(p.id, "promemoria", m.conversazione_id, d);
+  const { azione, nuova } = await registraAzione(p.id, "promemoria", m.conversazione_id, d, automatica);
   if (!nuova && azione.stato === "eseguita") return { stato: "eseguita", messaggio: "Promemoria già creato.", esito: azione.esito };
   const userId = await utente();
   const { error } = await supabase.from("ai_promemoria").insert({ id: p.id, user_id: userId, titolo: d.titolo, descrizione: d.descrizione, data_promemoria: quando, priorita: d.priorita, cliente_id: d.cliente_id, azienda_id: d.azienda_id, stato: "da_fare" });
@@ -172,7 +197,11 @@ async function eseguiMemoria(m: MessaggioAssistente, p: Extract<PropostaApp, { t
   const { azione, nuova } = await registraAzione(p.id, "memoria", m.conversazione_id, p.dati);
   if (!nuova && azione.stato === "eseguita") return { stato: "eseguita", messaggio: "Già ricordato.", esito: azione.esito };
   const userId = await utente();
-  const { error } = await db.from("assistente_memoria").insert({ id: p.id, user_id: userId, tipo: p.dati.tipo, testo: p.dati.testo });
+  const { error } = await db.from("assistente_memoria").insert({
+    id: p.id, user_id: userId, tipo: p.dati.tipo, testo: p.dati.testo,
+    // Campi della 0062: presenti solo nelle proposte nuove.
+    ...(p.dati.ambito ? { ambito: p.dati.ambito, origine: "chat", cliente_id: p.dati.cliente_id ?? null, azienda_id: p.dati.azienda_id ?? null, conversazione_id: m.conversazione_id } : {}),
+  });
   if (error && error.code !== "23505") {
     await chiudiAzione(p.id, "errore", {}, error.message);
     return { stato: "errore", messaggio: "Non salvato. Riprova." };
@@ -268,7 +297,7 @@ export async function annullaProposta(m: MessaggioAssistente, p: PropostaApp) {
 export async function caricaMessaggi(conversazioneId: string): Promise<MessaggioAssistente[]> {
   const { data, error } = await db
     .from("assistente_messaggi")
-    .select("id, conversazione_id, ruolo, testo, fonti, proposte, created_at")
+    .select("*")
     .eq("conversazione_id", conversazioneId)
     .order("created_at", { ascending: true })
     .limit(200);

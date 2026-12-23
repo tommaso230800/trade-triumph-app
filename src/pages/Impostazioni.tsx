@@ -36,6 +36,7 @@ import {
 import { cn } from "@/lib/utils";
 import { IntegrityCheckPanel } from "@/components/metrics/IntegrityCheckPanel";
 import { AccountSecurityCard } from "@/components/impostazioni/AccountSecurityCard";
+import { DotCard } from "@/components/impostazioni/DotCard";
 import { AgenteEmailCard } from "@/components/impostazioni/AgenteEmailCard";
 
 const Impostazioni = () => {
@@ -365,6 +366,9 @@ const Impostazioni = () => {
             </Button>
           </CardContent>
         </Card>
+
+        {/* DOT: autonomia, permessi, automazioni, memoria e consumo */}
+        <DotCard />
 
         {/* Agente email: solo per il profilo di Tommaso */}
         <AgenteEmailCard />
