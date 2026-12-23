@@ -73,6 +73,9 @@ await banco({ modo: "429" }); r = await chiedi(A, "Riordini"); prova("20f limite
 if (process.env.LUNGHE) { await banco({ modo: "timeout" }); const t0 = Date.now(); r = await chiedi(A, "Riordini"); prova(`20g timeout AI → errore dopo ${Math.round((Date.now() - t0) / 1000)} s`, r.stato === 502 && /in tempo/.test(r.error), JSON.stringify(r)); }
 await banco({ modo: "ok", mailKo: true }); r = await chiedi(A, "Cerca mail in errore"); prova("21 Gmail/servizio mail in errore: dichiarato, attività da verificare", /non sono raggiungibili/.test(T(r)) && (await rest(A, "assistente_processi?order=created_at.desc&limit=1")).dati[0].stato === "da_verificare", T(r));
 await banco({ mailKo: false });
+await banco({ dbKo: "ordini" }); r = await chiedi(A, "Quanto fatturato Succhi quest'anno?");
+prova("22 database in errore: nessun importo inventato, attività da verificare", !/\d,\d\d €/.test(T(r)) && (await rest(A, "assistente_processi?order=created_at.desc&limit=1")).dati[0].stato !== "completata", JSON.stringify([T(r), r.error, r.messaggio?.extra?.passi]));
+await banco({ dbKo: null }); r = await chiedi(A, "Quanto fatturato Succhi quest'anno?"); prova("22b tornato il database, la risposta torna corretta", /17\.646,45/.test(T(r)), T(r));
 
 r = await chiedi(A, "Rispondi a Elena"); p = r.messaggio.proposte[0];
 const due = await Promise.all([inv(p, r.conversazione_id), inv(p, r.conversazione_id)]); await inv(p, r.conversazione_id);

@@ -15,7 +15,7 @@ const PORTA = Number(process.env.PORTA ?? 54322);
 const PORTA_MAIL = Number(process.env.PORTA_MAIL ?? 54400);
 if (!/127\.0\.0\.1|localhost/.test(CRM)) throw new Error("Il banco di prova funziona solo con un CRM locale");
 
-export const stato = { inviate: [], ai: [], modo: "ok", mailKo: false, lento: 0 };
+export const stato = { inviate: [], ai: [], modo: "ok", mailKo: false, dbKo: null, lento: 0 };
 const ambiente = { SUPABASE_URL: CRM, SUPABASE_ANON_KEY: "demo-anon", LOVABLE_API_KEY: "prova", GOOGLE_MAIL_API_KEY: "k-personale", AGENTE_EMAIL_URL: `http://127.0.0.1:${PORTA_MAIL}`, ...process.env };
 const gestori = [];
 globalThis.Deno = { env: { get: (k) => ambiente[k] }, serve: (h) => gestori.push(h) };
@@ -65,6 +65,8 @@ globalThis.fetch = async (url, init = {}) => {
       return Response.json({ id: `gm-${stato.inviate.length}`, threadId: b.threadId ?? "nuova" });
     }
   }
+  // Database in errore solo per la tabella indicata (letture fatte dalle funzioni).
+  if (stato.dbKo && u.includes(`/rest/v1/${stato.dbKo}?`)) return Response.json({ code: "57014", message: "canceling statement due to statement timeout" }, { status: 500 });
   return vero(url, init);
 };
 

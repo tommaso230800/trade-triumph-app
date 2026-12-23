@@ -76,7 +76,7 @@ export function CentroAttivita({ onApri, onConversazione }: { onApri?: () => voi
       <Sezione titolo="Aspettano la tua conferma" icona={<ShieldCheck className="h-4 w-4" />}>
         {!attesa.data?.length && <Vuoto>Nessuna azione in attesa.</Vuoto>}
         {(attesa.data ?? []).slice(0, 10).map(({ proposta: p, conversazione_id, created_at }) => (
-          <button key={p.id} type="button" onClick={() => onConversazione(conversazione_id)} className="flex min-h-11 w-full items-center gap-3 rounded-lg border border-border px-3 py-2 text-left transition-colors duration-150 hover:bg-accent/50">
+          <button key={p.id} type="button" onClick={() => onConversazione(conversazione_id)} className="flex min-h-11 w-full items-center gap-3 rounded-lg border border-border px-3 py-2 text-left transition-colors duration-150 hover:bg-muted/50">
             <span className="min-w-0 flex-1"><span className="block truncate text-sm">{oggetto(p.dati as Record<string, unknown>) ?? NOME_AZIONE[p.tipo]}</span><span className="text-xs text-muted-foreground">{NOME_AZIONE[p.tipo]} · {quando(created_at)}</span></span>
             <StatusBadge tone="warning" label={p.stato === "incerta" ? "Da verificare" : "Da confermare"} />
           </button>
@@ -90,7 +90,7 @@ export function CentroAttivita({ onApri, onConversazione }: { onApri?: () => voi
           return (
             <label key={a.tipo} className="flex min-h-11 items-center gap-3 rounded-lg border border-border px-3 py-2">
               <span className="min-w-0 flex-1"><span className="block text-sm">{def.nome}</span><span className="text-xs tabular-nums text-muted-foreground">{a.attiva ? `Alle ${a.ora}${a.giorni.length < 7 ? `, ${a.giorni.length} giorni a settimana` : ", ogni giorno"}` : "Sospesa"}</span></span>
-              <Switch checked={a.attiva} aria-label={`${a.attiva ? "Sospendi" : "Attiva"} ${def.nome}`} onCheckedChange={(attiva) => automazioni.salva.mutate({ ...a, attiva }, { onError: (e) => toast.error((e as Error).message) })} />
+              <label className="flex h-11 items-center"><Switch checked={a.attiva} aria-label={`${a.attiva ? "Sospendi" : "Attiva"} ${def.nome}`} onCheckedChange={(attiva) => automazioni.salva.mutate({ ...a, attiva }, { onError: (e) => toast.error((e as Error).message) })} /></label>
             </label>
           );
         })}
@@ -110,7 +110,7 @@ export function CentroAttivita({ onApri, onConversazione }: { onApri?: () => voi
           const testo = <><span className="block truncate text-sm">{NOME_AZIONE[r.tipo] ?? r.tipo}{oggetto(r.dati) ? ` · ${oggetto(r.dati)}` : ""}</span><span className="block text-xs text-muted-foreground">{quando(r.created_at)}{r.automatica ? " · automatica" : " · confermata da te"}{r.errore ? ` · ${r.errore}` : ""}</span></>;
           return (
             <div key={r.id} className="flex min-h-11 items-center gap-3 rounded-lg border border-border px-3 py-2">
-              {link ? <Link to={link} onClick={onApri} className="min-w-0 flex-1 underline-offset-2 hover:underline">{testo}</Link> : <div className="min-w-0 flex-1">{testo}</div>}
+              {link ? <Link to={link} onClick={onApri} className="flex min-h-11 min-w-0 flex-1 flex-col justify-center underline-offset-2 hover:underline">{testo}</Link> : <div className="min-w-0 flex-1">{testo}</div>}
               <StatusBadge tone={TONO_AZIONE[r.stato] ?? "neutral"} label={r.stato === "in_esecuzione" ? "In corso" : ETICHETTA_STATO[r.stato as StatoProposta] ?? r.stato} />
             </div>
           );

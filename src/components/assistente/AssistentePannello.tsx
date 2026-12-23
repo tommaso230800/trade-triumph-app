@@ -260,7 +260,7 @@ export function AssistentePannello({ vistaIniziale = "chat", onApri, className, 
           <nav aria-label="Conversazioni" className="min-h-0 flex-1 space-y-1 overflow-y-auto px-3 pb-3">
             {voci}
             {conversazioni.map((c) => (
-              <button key={c.id} type="button" aria-current={c.id === conv} onClick={() => apriConv(c.id)} className={cn("flex min-h-11 w-full flex-col justify-center rounded-lg px-3 py-2 text-left transition-colors duration-150 hover:bg-accent/60", c.id === conv && "bg-accent")}>
+              <button key={c.id} type="button" aria-current={c.id === conv} onClick={() => apriConv(c.id)} className={cn("flex min-h-11 w-full flex-col justify-center rounded-lg px-3 py-2 text-left transition-colors duration-150 hover:bg-muted/60", c.id === conv && "bg-muted")}>
                 <span className="w-full truncate text-sm">{c.titolo}</span>
                 <span className="text-xs text-muted-foreground">{oraBreve(c.updated_at)}</span>
               </button>
@@ -294,7 +294,7 @@ export function AssistentePannello({ vistaIniziale = "chat", onApri, className, 
             <DropdownMenuSeparator />
             {voci}
             {conversazioni.map((c) => (
-              <DropdownMenuItem key={c.id} onSelect={() => apriConv(c.id)} className={cn("flex min-h-11 flex-col items-start gap-0", c.id === conv && "bg-accent")}>
+              <DropdownMenuItem key={c.id} onSelect={() => apriConv(c.id)} className={cn("flex min-h-11 flex-col items-start gap-0", c.id === conv && "bg-muted")}>
                 <span className="w-full truncate text-sm">{c.titolo}</span>
                 <span className="text-xs text-muted-foreground">{oraBreve(c.updated_at)}</span>
               </DropdownMenuItem>
@@ -320,7 +320,7 @@ export function AssistentePannello({ vistaIniziale = "chat", onApri, className, 
                 <p className="max-w-xs text-xs text-muted-foreground">{impostazioni.modalita === "consultazione" ? "Modalità consultazione: rispondo e basta, nessuna azione." : "Uso solo dati del CRM e mail di lavoro. Email, ordini e abbinamenti partono solo con la tua conferma."}</p>
                 <div className="flex flex-wrap justify-center gap-2 pt-2">
                   {suggerimenti.map((s) => (
-                    <button key={s} type="button" onClick={() => (s.endsWith(" ") ? (setTesto(s), campo.current?.focus()) : void manda(s))} className="min-h-11 rounded-full border border-border px-4 text-xs text-foreground transition-colors duration-150 hover:bg-accent">
+                    <button key={s} type="button" onClick={() => (s.endsWith(" ") ? (setTesto(s), campo.current?.focus()) : void manda(s))} className="min-h-11 rounded-full border border-border px-4 text-xs text-foreground transition-colors duration-150 hover:bg-muted">
                       {s.trim()}
                     </button>
                   ))}
@@ -405,7 +405,7 @@ export function AssistentePannello({ vistaIniziale = "chat", onApri, className, 
                 }}
                 rows={1}
                 maxLength={4000}
-                placeholder={ascolto ? "Ti ascolto…" : `Chiedi a ${impostazioni.nome}`}
+                placeholder={ascolto ? "Ti ascolto…" : "Chiedi…"}
                 aria-label="Messaggio per l'assistente"
                 className="max-h-40 min-h-11 min-w-0 flex-1 resize-none text-base sm:text-sm arioso:rounded-3xl"
               />
@@ -457,6 +457,9 @@ function Messaggio({ m, onAggiornata, onApri, onChiedi }: { m: MessaggioAssisten
     <div className="max-w-full space-y-3">
       <div className="text-sm leading-relaxed"><TestoAssistente testo={m.testo} /></div>
       <VisteDot viste={m.extra?.viste ?? []} onApri={onApri} onScegliOrdine={onChiedi} />
+      {m.extra?.esterno && m.proposte.some((p) => p.stato === "proposta" && p.tipo !== "conferma_invio") && (
+        <p className="flex items-start gap-2 text-xs text-warning"><AlertTriangle className="mt-0.5 h-3.5 w-3.5 shrink-0" />Ho letto testi scritti da altri: controlla bene prima di confermare.</p>
+      )}
       {m.proposte.map((p) => (
         <PropostaCard key={p.id} messaggio={m} proposta={p} onAggiornata={onAggiornata} onApri={onApri} />
       ))}
@@ -467,7 +470,7 @@ function Messaggio({ m, onAggiornata, onApri, onChiedi }: { m: MessaggioAssisten
       <div className="flex flex-wrap items-center gap-2">
         {m.fonti.map((f, i) =>
           f.link && f.link.startsWith("/") ? (
-            <Link key={`${f.etichetta}-${i}`} to={f.link} onClick={onApri} className="inline-flex min-h-11 max-w-full items-center rounded-full border border-border px-3 text-xs text-muted-foreground transition-colors duration-150 hover:bg-accent hover:text-foreground">
+            <Link key={`${f.etichetta}-${i}`} to={f.link} onClick={onApri} className="inline-flex min-h-11 max-w-full items-center rounded-full border border-border px-3 text-xs text-muted-foreground transition-colors duration-150 hover:bg-muted hover:text-foreground">
               <span className="truncate">{f.etichetta}</span>
             </Link>
           ) : (

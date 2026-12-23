@@ -51,7 +51,10 @@ export async function verificaProposte(ctx: ContestoAssistente, proposte: Propos
         if (fuori.length) { scartate.push(`ordine: ${fuori.length} prodott${fuori.length === 1 ? "o" : "i"} non nel catalogo di ${a.nome}`); continue; }
         p.dati.cliente_nome = c.nome;
         p.dati.azienda_nome = a.nome;
-        for (const r of p.dati.righe) r.nome = `${per.get(r.prodotto_id)!.nome}${per.get(r.prodotto_id)!.formato ? ` ${per.get(r.prodotto_id)!.formato}` : ""}`;
+        for (const r of p.dati.righe) {
+          const { nome, formato } = per.get(r.prodotto_id)!;
+          r.nome = formato && !nome.toLowerCase().includes(formato.toLowerCase()) ? `${nome} ${formato}` : nome;
+        }
       }
       buone.push(p);
     } catch (e) {

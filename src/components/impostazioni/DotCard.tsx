@@ -142,11 +142,11 @@ function AutomazioniDot() {
           <div key={a.tipo} className="space-y-3 rounded-lg border border-border p-3">
             <label className="flex min-h-11 items-center gap-3">
               <span className="min-w-0 flex-1"><span className="block text-sm font-medium">{def.nome}</span><span className="block text-xs text-muted-foreground">{def.aiuto}</span></span>
-              <Switch checked={a.attiva} aria-label={def.nome} onCheckedChange={(attiva) => imposta({ ...a, attiva })} />
+              <label className="flex h-11 items-center"><Switch checked={a.attiva} aria-label={def.nome} onCheckedChange={(attiva) => imposta({ ...a, attiva })} /></label>
             </label>
             {a.attiva && (
               <div className="flex flex-wrap items-center gap-2">
-                <Input type="time" aria-label={`Ora di ${def.nome}`} className="h-11 w-28 tabular-nums" defaultValue={a.ora} key={a.ora} onBlur={(e) => { const v = e.target.value; if (/^\d{2}:\d{2}$/.test(v) && v !== a.ora) imposta({ ...a, ora: v }); }} />
+                <Input type="time" aria-label={`Ora di ${def.nome}`} className="h-11 w-32 tabular-nums" defaultValue={a.ora} key={a.ora} onBlur={(e) => { const v = e.target.value; if (/^\d{2}:\d{2}$/.test(v) && v !== a.ora) imposta({ ...a, ora: v }); }} />
                 <div className="flex gap-1">
                   {GIORNI.map((g, k) => {
                     const n = k + 1, si = a.giorni.includes(n);
@@ -180,8 +180,8 @@ function NotificheDot({ i, cambia }: Props) {
       <label className="flex min-h-11 items-center gap-3 text-sm"><span className="flex-1">Ore silenziose<span className="block text-xs text-muted-foreground">L'avviso resta nell'app, senza suono</span></span><Switch checked={silenzio} aria-label="Ore silenziose" onCheckedChange={(x) => cambia(x ? { silenzio_dal: "21:00", silenzio_al: "07:30" } : { silenzio_dal: null, silenzio_al: null })} /></label>
       {silenzio && (
         <div className="flex items-center gap-2 text-sm">
-          <span>Dalle</span><Input type="time" aria-label="Inizio silenzio" className="h-11 w-28 tabular-nums" key={`d${i.silenzio_dal}`} defaultValue={i.silenzio_dal!.slice(0, 5)} onBlur={(e) => e.target.value && cambia({ silenzio_dal: e.target.value })} />
-          <span>alle</span><Input type="time" aria-label="Fine silenzio" className="h-11 w-28 tabular-nums" key={`a${i.silenzio_al}`} defaultValue={i.silenzio_al!.slice(0, 5)} onBlur={(e) => e.target.value && cambia({ silenzio_al: e.target.value })} />
+          <span>Dalle</span><Input type="time" aria-label="Inizio silenzio" className="h-11 w-32 tabular-nums" key={`d${i.silenzio_dal}`} defaultValue={i.silenzio_dal!.slice(0, 5)} onBlur={(e) => e.target.value && cambia({ silenzio_dal: e.target.value })} />
+          <span>alle</span><Input type="time" aria-label="Fine silenzio" className="h-11 w-32 tabular-nums" key={`a${i.silenzio_al}`} defaultValue={i.silenzio_al!.slice(0, 5)} onBlur={(e) => e.target.value && cambia({ silenzio_al: e.target.value })} />
         </div>
       )}
       <Numero etichetta="Avvisi push al giorno, al massimo" valore={i.max_notifiche_giorno} min={0} max={50} onSalva={(v) => cambia({ max_notifiche_giorno: v ?? 6 })} />

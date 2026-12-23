@@ -109,7 +109,7 @@ export function GraficoDot({ g, onApri }: { g: Grafico; onApri?: () => void }) {
 
 function SchedaDot({ s, onApri }: { s: Scheda; onApri?: () => void }) {
   return (
-    <Link to={s.link} onClick={onApri} className={cn(riquadro, "block transition-colors duration-150 hover:bg-accent/40")}>
+    <Link to={s.link} onClick={onApri} className={cn(riquadro, "block transition-colors duration-150 hover:bg-muted/40")}>
       <span className="flex items-center justify-between gap-2 text-sm font-semibold"><span className="min-w-0 break-words">{s.titolo}</span><ArrowUpRight className="h-4 w-4 shrink-0 text-muted-foreground" /></span>
       <span className="block space-y-1">
         {s.righe.map(([k, v]) => (

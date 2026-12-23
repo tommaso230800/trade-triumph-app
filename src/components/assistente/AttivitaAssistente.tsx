@@ -25,7 +25,7 @@ function Sezione({ titolo, icona, conteggio, children }: { titolo: string; icona
 
 function Riga({ to, titolo, sotto, onApri, azione }: { to: string; titolo: string; sotto?: string | null; onApri?: () => void; azione?: { label: string; onClick: () => void } }) {
   return (
-    <li className="flex items-center gap-2 rounded-lg hover:bg-accent/50">
+    <li className="flex items-center gap-2 rounded-lg hover:bg-muted/50">
       <Link to={to} onClick={onApri} className="flex min-h-11 min-w-0 flex-1 flex-col justify-center px-2 py-1">
         <span className="truncate text-sm">{titolo}</span>
         {sotto && <span className="truncate text-xs text-muted-foreground">{sotto}</span>}

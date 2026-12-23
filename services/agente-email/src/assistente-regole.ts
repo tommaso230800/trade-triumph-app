@@ -159,7 +159,10 @@ export type Quadro = Partial<Record<"ordini_nuovi" | "ordini_da_inviare" | "ordi
 export type TipoLavoro = "riepilogo" | "mail_senza_risposta" | "conferme" | "clienti_fermi";
 export type EsitoLavoro = { titolo: string | null; testo: string; dettaglio: string; link: string };
 
-const euro = (v: number) => `${Math.floor(Math.abs(v)).toString().replace(/\B(?=(\d{3})+(?!\d))/g, ".")},${Math.round((Math.abs(v) % 1) * 100).toString().padStart(2, "0")} €`;
+const euro = (v: number) => {
+  const [i, d] = v.toFixed(2).split(".");
+  return `${i.replace(/\B(?=(\d{3})+$)/g, ".")},${d} €`;
+};
 
 /**
  * Testo di un'automazione: solo conteggi reali. titolo null = niente da dire,
