@@ -13,7 +13,7 @@ import { config } from "./config.ts";
 import { sql } from "./db.ts";
 import { carica, messaggio, nomiDa, riepilogo, type MailRiepilogo, type RigaAzione } from "./mail.ts";
 import type { Ambiente } from "./motore.ts";
-import { datiRicerca, estratto, ETICHETTE, oraRoma, paroleDa, testoRiepilogo, type ConteggiRiepilogo, type Etichetta } from "./assistente-regole.ts";
+import { datiRicerca, estratto, ETICHETTE, oraRoma, paroleDa, testoLavoro, testoRiepilogo, type ConteggiRiepilogo, type Etichetta } from "./assistente-regole.ts";
 import { leggiFile } from "./db.ts";
 import { leggiMessaggio } from "./analisi/mime.ts";
 import type { Segnale } from "./analisi/classifica.ts";
@@ -205,6 +205,43 @@ export async function forseRiepilogo(amb: Ambiente): Promise<string | null> {
   }
   await sql`update agente.impostazioni set riepilogo_ultimo = ${oggi}::date where id = 1`;
   return esito;
+}
+
+let ultimoGiroLavori = 0;
+const LIMITE_LAVORO_MS = 120_000; // sotto il lease di 3 minuti del database
+
+/**
+ * Automazioni dell'assistente (0062). Orari, tentativi, lease e "una volta al
+ * giorno" stanno nel database: un riavvio non perde e non duplica nulla.
+ * Restituisce false se la migrazione non c'è ancora (si usa il vecchio riepilogo).
+ */
+export async function eseguiAutomazioni(amb: Ambiente): Promise<boolean> {
+  if (Date.now() - ultimoGiroLavori < 60_000) return true;
+  const [imp] = await sql<{ riepilogo_ultimo: string | null; in_pausa: boolean }[]>`select riepilogo_ultimo::text, in_pausa from agente.impostazioni where id = 1`;
+  if (imp?.in_pausa) return true;
+  for (let i = 0; i < 8; i++) {
+    const l = await amb.crm.prendiLavoro();
+    if (l === "non_disponibile") return false;
+    if (!l) break;
+    let timer: NodeJS.Timeout | undefined;
+    let esito: string;
+    try {
+      const mail = await Promise.race([riepilogoMail(amb), new Promise<never>((_, no) => { timer = setTimeout(() => no(new Error("Tempo massimo superato")), LIMITE_LAVORO_MS); })]);
+      const oggi = oraRoma().data;
+      const t = testoLavoro(l.tipo, mail.conteggi, l.quadro ?? {}, Array.isArray(l.opzioni?.escludi) ? l.opzioni.escludi : []);
+      // Il giorno del passaggio il vecchio riepilogo può essere già partito: non se ne manda un secondo.
+      const gia = l.tipo === "riepilogo" && (imp?.riepilogo_ultimo === oggi || process.env.RIEPILOGO_DISATTIVO === "1");
+      esito = await amb.crm.chiudiLavoro(l, { ok: true, titolo: gia ? null : t.titolo, testo: t.testo, link: t.link, esito: { testo: t.dettaglio, conteggi: mail.conteggi, quadro: l.quadro } });
+      if (l.tipo === "riepilogo" && esito === "completata") await sql`update agente.impostazioni set riepilogo_ultimo = ${oggi}::date where id = 1`;
+    } catch (e) {
+      esito = await amb.crm.chiudiLavoro(l, { ok: false, errore: (e as Error).message }).catch(() => "lease"); // CRM irraggiungibile: riparte alla scadenza del lease
+    } finally {
+      clearTimeout(timer);
+    }
+    console.log(new Date().toISOString(), "automazione", l.tipo, "tentativo", l.tentativo, esito);
+  }
+  ultimoGiroLavori = Date.now();
+  return true;
 }
 
 let ultimoRiempimento = 0;
