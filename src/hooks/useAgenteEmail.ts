@@ -19,7 +19,13 @@ export function useStatoAgente(enabled = true) {
   return useQuery({
     queryKey: [...KEY, "stato"],
     enabled,
-    queryFn: () => chiamaAgente<StatoAgente>("/stato"),
+    queryFn: async () => {
+      const stato = await chiamaAgente<StatoAgente>("/stato");
+      if (!Array.isArray(stato?.caselle) || !stato.conteggi || typeof stato.collegato !== "boolean") {
+        throw new Error("Risposta dell’agente email incompleta. Riprova tra poco.");
+      }
+      return stato;
+    },
     refetchInterval: 30_000,
     retry: 1,
   });

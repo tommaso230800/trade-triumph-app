@@ -3,7 +3,7 @@ import { useErrorLog, useBackendHealth } from "@/hooks/useDiagnostica";
 import { useCanOperate } from "@/hooks/useUserRole";
 import { Card } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
-import { Activity, AlertCircle, CheckCircle2, ShieldOff, Database } from "lucide-react";
+import { Loader2, Activity, AlertCircle, CheckCircle2, ShieldOff, Database } from "lucide-react";
 import { format } from "date-fns";
 import { NotificationDiagnostics } from "@/components/notifiche/NotificationDiagnostics";
 import { FusioniClientiPanel } from "@/components/clienti/FusioniClientiPanel";
@@ -22,7 +22,7 @@ const FONTI: Record<string, string> = {
 export default function Diagnostica() {
   const { allowed: isAdmin, isLoading: accessLoading } = useCanOperate();
   const { data: health } = useBackendHealth();
-  const { data: errors = [], isLoading } = useErrorLog();
+  const { data: errors = [], isLoading, isError, refetch, isPending } = useErrorLog();
   const gruppi = raggruppaErrori(errors as Array<{ id: string; source: string | null; message: string; created_at: string; route: string | null; level: string }>);
 
   if (!isAdmin && !accessLoading) {
@@ -43,24 +43,24 @@ export default function Diagnostica() {
           <h1 className="font-display text-2xl font-bold tracking-tight">
             Diagnostica
           </h1>
-          <p className="text-sm text-muted-foreground">Stato del backend, ultimi errori, salute tecnica.</p>
+          <p className="text-sm text-muted-foreground">Controlla la connessione al CRM e gli ultimi errori.</p>
         </header>
 
         <div className="grid gap-4 md:grid-cols-3">
           <Card className="p-4 sm:p-6">
             <div className="flex items-center justify-between mb-2">
               <span className="text-sm text-muted-foreground">Backend</span>
-              {health?.ok ? <CheckCircle2 className="h-5 w-5 text-success" /> : <AlertCircle className="h-5 w-5 text-destructive" />}
+              {!health ? <Loader2 className="size-5 animate-spin" /> : health.ok ? <CheckCircle2 className="h-5 w-5 text-success" /> : <AlertCircle className="h-5 w-5 text-destructive" />}
             </div>
-            <p className="text-2xl font-bold tracking-tight tabular-nums">{health?.ok ? "OK" : "ERR"}</p>
-            <p className="text-xs text-muted-foreground">Latenza: {health?.latency ?? "…"}ms</p>
+            <p className="text-xl font-bold tracking-tight tabular-nums break-words">{!health ? "Verifica…" : health.ok ? "Online" : "Errore"}</p>
+            <p className="text-xs text-muted-foreground">Latenza · {health ? health.latency + " ms" : "N/D"}</p>
           </Card>
           <Card className="p-4 sm:p-6">
             <div className="flex items-center justify-between mb-2">
               <span className="text-sm text-muted-foreground">Errori registrati</span>
               <AlertCircle className="h-5 w-5 text-warning" />
             </div>
-            <p className="text-2xl font-bold tracking-tight tabular-nums">{errors.length}</p>
+            <p className="text-xl font-bold tracking-tight tabular-nums break-words">{isError || isPending ? "N/D" : errors.length}</p>
             <p className="text-xs text-muted-foreground">Ultimi 100</p>
           </Card>
           <Card className="p-4 sm:p-6">
@@ -68,8 +68,8 @@ export default function Diagnostica() {
               <span className="text-sm text-muted-foreground">Database</span>
               <Database className="h-5 w-5 text-muted-foreground" />
             </div>
-            <p className="text-2xl font-bold tracking-tight tabular-nums">Attivo</p>
-            <p className="text-xs text-muted-foreground">Postgres + RLS</p>
+            <p className="text-xl font-bold tracking-tight tabular-nums break-words">{health?.ok ? "Raggiungibile" : "N/D"}</p>
+            <p className="text-xs text-muted-foreground">Lettura del profilo</p>
           </Card>
         </div>
 
@@ -81,7 +81,11 @@ export default function Diagnostica() {
           <div className="p-4 border-b border-border">
             <h2 className="font-bold text-base">Ultimi errori</h2>
           </div>
-          {isLoading ? (
+          {isError ? (
+            <div className="p-4 text-sm" role="alert">Registro non disponibile.
+              <button type="button" className="ml-2 min-h-11 font-semibold underline" onClick={() => refetch()}>Riprova</button>
+            </div>
+          ) : isLoading || isPending ? (
             <div className="space-y-3 p-4" aria-busy="true" aria-label="Caricamento errori">
               {Array.from({ length: 3 }).map((_, i) => <Skeleton key={i} className="h-12 w-full" />)}
             </div>

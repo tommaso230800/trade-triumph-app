@@ -152,7 +152,7 @@ export function IntegrityCheckPanel() {
               <button
                 key={t.k}
                 onClick={() => setFilter(t.k)}
-                className={`px-3 py-2 text-xs rounded-md transition-colors flex-1 sm:flex-initial ${
+                className={`min-h-11 min-w-11 px-2 py-2 text-xs rounded-md transition-colors flex-1 sm:flex-initial ${
                   filter === t.k ? "bg-background shadow-sm font-medium" : "text-muted-foreground hover:text-foreground"
                 }`}
               >

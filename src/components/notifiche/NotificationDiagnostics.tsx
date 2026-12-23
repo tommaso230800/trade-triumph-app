@@ -27,7 +27,12 @@ export function NotificationDiagnostics() {
         supabase.from("notifiche_sistema_log").select("*").eq("job", "controllo_promemoria").order("started_at", { ascending: false }).limit(1),
       ]);
       if (summary.error) throw summary.error;
-      return { summary: summary.data as unknown as Diag, lastRun: runs.data?.[0] ?? null, lastPmRun: pmRuns.data?.[0] ?? null };
+      const dati = summary.data as unknown as Diag | null;
+      if (!Array.isArray(dati?.dispositivi) || !Array.isArray(dati?.errori_recenti) ||
+          !dati?.consegne_7gg || !Number.isFinite(dati.notifiche_7gg) || !Number.isFinite(dati.ricevute_7gg)) {
+        throw new Error("Riepilogo delle notifiche incompleto");
+      }
+      return { summary: dati, lastRun: runs.data?.[0] ?? null, lastPmRun: pmRuns.data?.[0] ?? null };
     },
   });
   const runNow = async () => {
@@ -49,7 +54,7 @@ export function NotificationDiagnostics() {
       </div>
       {diag.isError ? (
         <div role="alert" className="text-sm">Stato notifiche non disponibile. <Button variant="outline" onClick={() => diag.refetch()}>Riprova</Button></div>
-      ) : diag.isLoading ? <Skeleton className="h-32 w-full" /> : (
+      ) : !diag.data ? <Skeleton className="h-32 w-full" /> : (
         <>
           <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
             <div className="rounded-lg border p-3"><p className="text-xs text-muted-foreground">Accettate dal servizio push</p><p className="text-2xl font-bold tabular-nums">{c.accettata ?? 0}</p></div>

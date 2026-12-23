@@ -439,8 +439,8 @@ const Aziende = () => {
                 <SelectContent>{(Object.keys(MOSTRA) as (keyof typeof MOSTRA)[]).map((k) => <SelectItem key={k} value={k}>{MOSTRA[k]}</SelectItem>)}</SelectContent>
               </Select>
               <div role="group" aria-label="Vista" className="ml-auto hidden gap-1 rounded-lg bg-muted p-1 lg:flex">
-                <button type="button" aria-pressed={vista === "card"} aria-label="Vista a card" onClick={() => setVista("card")} className={`flex h-9 w-9 items-center justify-center rounded-md ${vista === "card" ? "bg-card shadow-sm" : "text-muted-foreground"}`}><LayoutGrid className="h-4 w-4" /></button>
-                <button type="button" aria-pressed={vista === "tabella"} aria-label="Vista a tabella" onClick={() => setVista("tabella")} className={`flex h-9 w-9 items-center justify-center rounded-md ${vista === "tabella" ? "bg-card shadow-sm" : "text-muted-foreground"}`}><Rows3 className="h-4 w-4" /></button>
+                <button type="button" aria-pressed={vista === "card"} aria-label="Vista a card" onClick={() => setVista("card")} className={`flex h-11 w-11 items-center justify-center rounded-md ${vista === "card" ? "bg-card shadow-sm" : "text-muted-foreground"}`}><LayoutGrid className="h-4 w-4" /></button>
+                <button type="button" aria-pressed={vista === "tabella"} aria-label="Vista a tabella" onClick={() => setVista("tabella")} className={`flex h-11 w-11 items-center justify-center rounded-md ${vista === "tabella" ? "bg-card shadow-sm" : "text-muted-foreground"}`}><Rows3 className="h-4 w-4" /></button>
               </div>
             </div>
             {selectedCompanies.length>0&&<MandateAssignment companies={(aziende??[]).filter(a=>selectedCompanies.includes(a.id))}/>}

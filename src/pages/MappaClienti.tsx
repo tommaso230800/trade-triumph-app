@@ -402,11 +402,12 @@ export default function MappaClienti() {
           className={cn(
             "absolute z-30 transition-transform duration-200",
             "inset-x-0 bottom-0 sm:inset-auto sm:right-3 sm:top-20 sm:bottom-3 sm:w-[340px]",
-            !pannelloAperto && "translate-y-[calc(100%-3.5rem)] sm:translate-y-0 sm:translate-x-[calc(100%+1rem)]",
+            !pannelloAperto && "translate-y-[calc(100%-3.5rem)] sm:hidden",
           )}
         >
           <div className="flex h-full max-h-[75dvh] flex-col overflow-hidden rounded-t-xl border border-border bg-card/95 shadow-lg backdrop-blur-md sm:max-h-none sm:rounded-xl">
             <button
+              aria-expanded={pannelloAperto}
               onClick={() => setPannelloAperto((v) => !v)}
               className="flex h-14 shrink-0 items-center justify-between px-4 text-sm font-semibold"
             >
@@ -417,7 +418,9 @@ export default function MappaClienti() {
             </button>
 
             <div
-              className="min-h-0 flex-1 space-y-6 overflow-y-auto border-t border-border p-4"
+              className="min-h-0 flex-1 space-y-6 overflow-y-auto border-t border-border p-4 [&_button]:min-h-11 [&_button]:min-w-11"
+              aria-hidden={!pannelloAperto}
+              ref={node => { if (node) node.inert = !pannelloAperto; }}
               style={{ WebkitOverflowScrolling: "touch" }}
             >
               {/* Livelli */}

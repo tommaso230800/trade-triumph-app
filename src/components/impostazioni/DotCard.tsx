@@ -147,10 +147,10 @@ function AutomazioniDot() {
             {a.attiva && (
               <div className="flex flex-wrap items-center gap-2">
                 <Input type="time" aria-label={`Ora di ${def.nome}`} className="h-11 w-32 tabular-nums" defaultValue={a.ora} key={a.ora} onBlur={(e) => { const v = e.target.value; if (/^\d{2}:\d{2}$/.test(v) && v !== a.ora) imposta({ ...a, ora: v }); }} />
-                <div className="flex gap-1">
+                <div className="flex flex-wrap gap-1">
                   {GIORNI.map((g, k) => {
                     const n = k + 1, si = a.giorni.includes(n);
-                    return <button key={n} type="button" aria-pressed={si} aria-label={NOMI_GIORNI[k]} disabled={si && a.giorni.length === 1} onClick={() => imposta({ ...a, giorni: si ? a.giorni.filter((x) => x !== n) : [...a.giorni, n].sort() })} className={cn("h-11 w-8 rounded-lg text-xs font-medium transition-colors duration-150 sm:w-11", si ? "bg-primary text-primary-foreground" : "bg-muted text-muted-foreground")}>{g}</button>;
+                    return <button key={n} type="button" aria-pressed={si} aria-label={NOMI_GIORNI[k]} disabled={si && a.giorni.length === 1} onClick={() => imposta({ ...a, giorni: si ? a.giorni.filter((x) => x !== n) : [...a.giorni, n].sort() })} className={cn("h-11 w-11 rounded-lg text-xs font-medium transition-colors duration-150", si ? "bg-primary text-primary-foreground" : "bg-muted text-muted-foreground")}>{g}</button>;
                   })}
                 </div>
               </div>

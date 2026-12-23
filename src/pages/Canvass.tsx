@@ -220,7 +220,7 @@ export default function CanvassPage() {
         <ActivePromosSection promos={canvassAttive} onViewDetail={(promo) => setViewingPromo(promo)} />
 
         <Tabs defaultValue="promozioni" className="space-y-4">
-          <TabsList><TabsTrigger value="promozioni"><Tag className="h-4 w-4 mr-2" />Promozioni ({canvass.length})</TabsTrigger><TabsTrigger value="contratti"><Trophy className="h-4 w-4 mr-2" />Contratti ({contratti.length})</TabsTrigger></TabsList>
+          <TabsList className="grid w-full grid-cols-2 sm:inline-flex sm:w-auto"><TabsTrigger value="promozioni"><Tag className="h-4 w-4 mr-2" />Promozioni ({canvass.length})</TabsTrigger><TabsTrigger value="contratti"><Trophy className="h-4 w-4 mr-2" />Contratti ({contratti.length})</TabsTrigger></TabsList>
 
           <TabsContent value="promozioni">
             <Card>
