@@ -2,7 +2,7 @@ import { useId, useState } from "react";
 import { Boxes, ChevronDown, ChevronLeft, ChevronRight, AlertTriangle, Undo2 } from "lucide-react";
 import { Visualizzatore3D } from "@/components/tre-d/Visualizzatore3D";
 import { calcolaPallet, dettaglioPallet, type DettaglioPallet } from "@/lib/pallet";
-import { usePreferenza3D } from "@/lib/preferenze3d";
+import { usePreferenza3D, webglDisponibile } from "@/lib/preferenze3d";
 import { cn } from "@/lib/utils";
 import { formatCurrency } from "./ordiniShared";
 
@@ -26,15 +26,6 @@ export type PalletRigaProps = {
 
 const nf = (n: number) => n.toLocaleString("it-IT");
 const cartoniTxt = (n: number) => `${nf(n)} ${n === 1 ? "cartone" : "cartoni"}`;
-
-function webglDisponibile() {
-  try {
-    const c = document.createElement("canvas");
-    return !!(c.getContext("webgl2") || c.getContext("webgl"));
-  } catch {
-    return false;
-  }
-}
 
 /** Schema 2D con gli stessi conteggi: ripiego quando il 3D è spento o non disponibile. */
 function SchemaPallet({ dettaglio, strati, selezionato, onSeleziona }: { dettaglio: DettaglioPallet; strati: number; selezionato: number | null; onSeleziona: (s: number | null) => void }) {

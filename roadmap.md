@@ -4,8 +4,9 @@
 - [x] Applicati al database gli aggiornamenti 0061 (esiti invio email) e 0062 (DOT), confermati dall'utente
 - [x] A · Pallet interattivo in Nuovo ordine e Modifica ordine: conteggi, 3D, schema di ripiego, strato isolato, vista dall'alto, "Completa strato/pallet" con anteprima e annullamento; 8 prove sui conteggi, prova nel browser a 390 e 1280 px
 - [x] Preferenza "Modelli 3D" in Impostazioni (per dispositivo)
-- [ ] A · Pallet nel Dettaglio ordine (il dettaglio oggi non carica le righe)
-- [ ] B · Vista "Esplora" prodotto, confezione e confronto
+- [x] A · Dettaglio ordine: righe in sola lettura (cartoni, pezzi, sfusi, omaggio, stralcio) e "Vedi pallet" per prodotto, senza proposte di aggiunta
+- [x] B · "Esplora" in Azienda → Prodotti: pezzo (latta, vetro, PET, busta, secchiello, vaschetta, schema generico), cartone aperto con i pezzi registrati, pallet completo, confronto affiancato con prezzi a pezzo e a cartone; 5 prove sui calcoli, prova nel browser a 390 e 1280 px
+- [ ] B · "Esplora" anche in Canvass, Prepara visita e nella finestra di modifica prodotto; modelli di bottiglia di vino ed espositore (nessun formato del catalogo li indica oggi)
 - [ ] C · Modalità presentazione per le visite
 - [ ] D · Mappa clienti e giro visite: tappe collegate, riordino, 2D/3D
 - [ ] Interruttore "Riduci animazioni" in Impostazioni (oggi vale l'impostazione del dispositivo)

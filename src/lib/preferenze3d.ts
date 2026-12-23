@@ -43,3 +43,12 @@ export function usePreferenza3D(): Preferenza3D {
     () => "auto" as Preferenza3D,
   );
 }
+
+export function webglDisponibile(): boolean {
+  try {
+    const c = document.createElement("canvas");
+    return !!(c.getContext("webgl2") || c.getContext("webgl"));
+  } catch {
+    return false;
+  }
+}

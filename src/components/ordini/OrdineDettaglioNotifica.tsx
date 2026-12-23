@@ -2,7 +2,7 @@ import { useQuery } from "@tanstack/react-query";
 import { useOrderEmailHistory } from "@/hooks/useOrderEmail";
 import { BadgeEmail, StatoEmailOrdine } from "./StatoEmailOrdine";
 import { statoEmail, statoTentativo, type RiepilogoEmail } from "@/lib/statiEmail";
-import { FileText, Pencil, Mail, FileCheck2, ArrowUpRight } from "lucide-react";
+import { FileText, Pencil, Mail, FileCheck2, ArrowUpRight, Boxes } from "lucide-react";
 import { Link } from "react-router-dom";
 import { supabase } from "@/integrations/supabase/client";
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@/components/ui/dialog";
@@ -14,6 +14,7 @@ import { formatEuro } from "@/lib/format";
 import { useAgenteEmailAbilitato, useFontiEmail } from "@/hooks/useAgenteEmail";
 import { OrigineEmailRighe } from "@/components/agente-email/OrigineEmail";
 import { DocumentiOrdine } from "@/components/ordini/DocumentiOrdine";
+import { RigheOrdineDettaglio } from "@/components/ordini/RigheOrdineDettaglio";
 
 const euro = (n: number | null | undefined) => formatEuro(Number(n ?? 0));
 const dt = (iso: string | null) => iso ? new Date(iso).toLocaleString("it-IT", { day: "2-digit", month: "2-digit", year: "numeric", hour: "2-digit", minute: "2-digit", timeZone: "Europe/Rome" }) : "—";
@@ -84,6 +85,10 @@ export function OrdineDettaglioNotifica({ ordineId, esitoEmail, onClose, onShowP
                 ))}
               </ul>
             )}
+            <section className="space-y-2">
+              <h3 className="flex items-center gap-2 text-sm font-semibold"><Boxes className="h-4 w-4" />Righe e pallet</h3>
+              <RigheOrdineDettaglio ordineId={o.id} />
+            </section>
             <section className="space-y-2">
               <h3 className="flex items-center gap-2 text-sm font-semibold"><FileCheck2 className="h-4 w-4" />Documenti azienda</h3>
               <DocumentiOrdine ordineId={o.id} />

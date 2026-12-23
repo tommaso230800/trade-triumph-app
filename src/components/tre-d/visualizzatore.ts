@@ -5,7 +5,8 @@ import {
 import { OrbitControls } from "three/examples/jsm/controls/OrbitControls.js";
 
 /** Modello pronto per il visualizzatore comune. */
-export type Modello3D = { oggetto: Object3D; raggio: number; centroY: number };
+/** `ruotabili`: oggetti che i pulsanti Ruota girano insieme sul proprio asse (confronto affiancato). */
+export type Modello3D = { oggetto: Object3D; raggio: number; centroY: number; ruotabili?: Object3D[] };
 
 export function libera(oggetto: Object3D) {
   oggetto.traverse((o) => {
@@ -104,6 +105,7 @@ export function creaVisualizzatore(
       }
       corrente = m;
       scene.add(m.oggetto);
+      const precedente = distanza;
       distanza = (m.raggio / Math.sin((camera.fov * Math.PI) / 360)) * 0.95;
       controls.minDistance = distanza * 0.45;
       controls.maxDistance = distanza * 2.2;
@@ -111,7 +113,10 @@ export function creaVisualizzatore(
         ridimensiona();
         inquadra(false);
       } else {
+        // Stesso punto di vista, adattato alla grandezza del nuovo modello.
+        const v = camera.position.clone().sub(controls.target).multiplyScalar(distanza / precedente);
         controls.target.setY(m.centroY);
+        camera.position.copy(controls.target).add(v);
         controls.update();
         disegna();
       }
@@ -126,6 +131,11 @@ export function creaVisualizzatore(
       disegna();
     },
     ruota(gradi: number) {
+      if (corrente?.ruotabili?.length) {
+        corrente.ruotabili.forEach((o) => { o.rotation.y += (gradi * Math.PI) / 180; });
+        disegna();
+        return;
+      }
       const v = camera.position.clone().sub(controls.target).applyAxisAngle(new Vector3(0, 1, 0), (gradi * Math.PI) / 180);
       camera.position.copy(controls.target).add(v);
       controls.update();

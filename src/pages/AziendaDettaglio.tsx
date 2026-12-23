@@ -71,6 +71,7 @@ import {
   History,
   AlertTriangle,
   MoreHorizontal,
+  Box,
 } from "lucide-react";
 import {
   DropdownMenu,
@@ -98,6 +99,7 @@ import { formatEuro } from "@/lib/format";
 import { PageSkeleton, ListSkeleton } from "@/components/ui/page-skeleton";
 import { Switch } from "@/components/ui/switch";
 import { accisaValida } from "@/lib/accisa";
+import { EsploraProdotto } from "@/components/prodotti/EsploraProdotto";
 
 const formatCurrency = (value: number) =>
   formatEuro(value);
@@ -190,6 +192,7 @@ const AziendaDettaglio = () => {
   const [isProductDialogOpen, setIsProductDialogOpen] = useState(false);
   const [isImportDialogOpen, setIsImportDialogOpen] = useState(false);
   const [editingProduct, setEditingProduct] = useState<Prodotto | null>(null);
+  const [esplora, setEsplora] = useState<Prodotto | null>(null);
   const [productForm, setProductForm] = useState<ProductForm>(defaultProductForm);
   const [aziendaForm, setAziendaForm] = useState<AziendaFormData | null>(null);
   const [uploading, setUploading] = useState(false);
@@ -758,6 +761,10 @@ const AziendaDettaglio = () => {
                         </Button>
                       </DropdownMenuTrigger>
                       <DropdownMenuContent align="end">
+                        <DropdownMenuItem onClick={() => setEsplora(prodotto)}>
+                          <Box className="mr-2 h-4 w-4" />
+                          Esplora
+                        </DropdownMenuItem>
                         <DropdownMenuItem onClick={() => openProductDialog(prodotto)}>
                           <Pencil className="mr-2 h-4 w-4" />
                           Modifica
@@ -814,6 +821,9 @@ const AziendaDettaglio = () => {
                       <TableCell className="text-right font-medium tabular-nums">{calcTotaleCartoni(prodotto.strati, prodotto.cartoni_per_strato)}</TableCell>
                       <TableCell>
                         <div className="flex gap-1 justify-end">
+                          <Button variant="ghost" size="icon" aria-label={`Esplora ${prodotto.nome}`} title="Esplora" onClick={() => setEsplora(prodotto)}>
+                            <Box className="h-4 w-4" />
+                          </Button>
                           <Button variant="ghost" size="icon" aria-label={`Modifica ${prodotto.nome}`} onClick={() => openProductDialog(prodotto)}>
                             <Pencil className="h-4 w-4" />
                           </Button>
@@ -1267,6 +1277,7 @@ const AziendaDettaglio = () => {
       </Dialog>
 
       {/* Merge Prodotti Dialog */}
+      <EsploraProdotto prodotto={esplora} altri={prodotti ?? []} onClose={() => setEsplora(null)} />
       <MergeProdottiDialog
         open={isMergeDialogOpen}
         onOpenChange={setIsMergeDialogOpen}
