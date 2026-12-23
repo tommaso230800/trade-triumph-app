@@ -56,7 +56,7 @@ export const nomeFile = (base: string, d = new Date()) =>
 const colore = (doc: jsPDF, c: Rgb) => doc.setTextColor(c[0], c[1], c[2]);
 
 /** Nuovo report: titolo e sottotitolo (periodo, filtri) in cima alla prima pagina. */
-export function nuovoReport(opz: { titolo: string; sottotitolo?: string; orizzontale?: boolean }): Report {
+export function nuovoReport(opz: { titolo: string; sottotitolo?: string; orizzontale?: boolean; logo?: { dati: string; formato: "PNG" | "JPEG"; larghezza: number; altezza: number } | null }): Report {
   const doc = new jsPDF({ unit: "mm", format: "a4", orientation: opz.orizzontale ? "landscape" : "portrait", compress: true });
   doc.setProperties({ title: opz.titolo, author: AGENZIA, creator: AGENZIA });
   const larghezza = doc.internal.pageSize.getWidth() - 2 * MARGINE;
@@ -64,9 +64,13 @@ export function nuovoReport(opz: { titolo: string; sottotitolo?: string; orizzon
   doc.setFont("helvetica", "normal");
   doc.setFontSize(8);
   colore(doc, SECONDARIO);
-  doc.text(AGENZIA.toUpperCase(), MARGINE, y);
+  if (opz.logo && opz.logo.larghezza > 0) {
+    // Proporzioni originali: altezza fissa, larghezza di conseguenza.
+    const h = 12;
+    doc.addImage(opz.logo.dati, opz.logo.formato, MARGINE, y - 5, (h * opz.logo.larghezza) / opz.logo.altezza, h);
+  } else doc.text(AGENZIA.toUpperCase(), MARGINE, y);
   doc.text(`Generato il ${dataOraIt()}`, MARGINE + larghezza, y, { align: "right" });
-  y += 9;
+  y += opz.logo ? 16 : 9;
   doc.setFont("helvetica", "bold");
   doc.setFontSize(18);
   colore(doc, INCHIOSTRO);

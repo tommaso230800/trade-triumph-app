@@ -99,7 +99,6 @@ import {
 import { format } from "date-fns";
 import { it } from "date-fns/locale";
 import { useAziendaColorMap, aziendaColorValue } from "@/lib/aziendaColor";
-import * as XLSX from "xlsx";
 import { formatEuroInt, formatNumber } from "@/lib/format";
 
 const fmtEur = (v: number) =>
@@ -235,40 +234,43 @@ const Provvigioni = () => {
     }
   };
 
-  const exportExcel = () => {
-    const data = filteredTableRows.map((r) => ({
-      Data: format(new Date(r.data), "dd/MM/yyyy"),
-      Numero: r.numero,
-      Azienda: r.aziendaNome,
-      Cliente: r.clienteNome,
-      Imponibile: r.imponibile,
-      "% Provv": r.percentualeProvv,
-      Maturata: r.provvigioneMaturata,
-      Pagata: r.provvigionePagata,
-      Stato: STATO_CONFIG[r.statoProvvigione]?.label || r.statoProvvigione,
-      "Trimestre pagamento": r.trimestrePagamento ? `Q${r.trimestrePagamento} ${r.annoPagamento ?? ""}`.trim() : "",
-      "Data effettiva": r.dataEffettivaPagamento ? format(new Date(r.dataEffettivaPagamento), "dd/MM/yyyy") : "",
-      Note: r.note || "",
-    }));
-    const ws = XLSX.utils.json_to_sheet(data);
-    const wb = XLSX.utils.book_new();
-    const suffix = trimestreFilter !== 0 ? `_Q${trimestreFilter}` : "";
-    XLSX.utils.book_append_sheet(wb, ws, `Provvigioni${suffix}`);
-    XLSX.writeFile(wb, `provvigioni${suffix}_${format(new Date(), "yyyyMMdd")}.xlsx`);
+  /** Filtri attivi in italiano, uguali per PDF ed Excel. */
+  const descriviFiltri = () => [
+    aziendaId !== "tutte" ? aziende?.find((a) => a.id === aziendaId)?.nome : null,
+    clienteId !== "tutti" ? clienti?.find((c) => c.id === clienteId)?.nome : null,
+    subjectFilter !== "all" ? (subjectFilter === "unassigned" ? "Intestatario da assegnare" : fiscal.subjects.data?.find((x) => x.id === subjectFilter)?.name) : null,
+    statoFilter !== "tutte" ? `Stato: ${STATO_CONFIG[statoFilter]?.label ?? statoFilter}` : null,
+    trimestreFilter !== 0 ? `Pagamento Q${trimestreFilter}` : null,
+    search.trim() ? `Ricerca "${search.trim()}"` : null,
+  ].filter((x): x is string => !!x);
+
+  const exportExcel = async () => {
+    try {
+      const [{ creaExcel }, { fogliProvvigioni }, { periodoProvvigioniLabel }, { consegnaFile }] = await Promise.all([
+        import("@/lib/excel"), import("@/lib/excelReport"), import("@/lib/exportProvvigioniPdf"), import("@/lib/reportStatistiche/consegna"),
+      ]);
+      // Percentuale mancante nel CRM: in Excel resta N/D, non zero.
+      const senzaImporto = new Set((fiscalSource.data ?? []).filter((c) => c.gross == null).map((c) => c.id));
+      const [da, a] = intervalloPeriodo(periodo);
+      const controlli = controlliProvvigioni((fiscalSource.data ?? []).filter((c) => aziendaId === "tutte" || c.companyId === aziendaId), da, a);
+      const righe = filteredTableRows.map((r) => ({
+        ...r,
+        stato: STATO_CONFIG[r.statoProvvigione]?.label || r.statoProvvigione,
+        provvigioneMaturata: senzaImporto.has(r.id) ? null : r.provvigioneMaturata,
+        percentualeProvv: senzaImporto.has(r.id) ? null : r.percentualeProvv,
+      }));
+      const { blob } = await creaExcel(fogliProvvigioni(righe, controlli, { periodo: periodoProvvigioniLabel(periodo), filtri: descriviFiltri() }));
+      const suffix = trimestreFilter !== 0 ? `_Q${trimestreFilter}` : "";
+      await consegnaFile(blob, `provvigioni${suffix}_${format(new Date(), "yyyyMMdd")}.xlsx`);
+    } catch {
+      toast.error("Non sono riuscito a creare il file Excel. Riprova.");
+    }
   };
 
   const exportPDF = async () => {
     // jsPDF caricato solo qui (import dinamico): la pagina non lo scarica finché non si esporta.
     const { exportProvvigioniToPDF, periodoProvvigioniLabel } = await import("@/lib/exportProvvigioniPdf");
-    const filtri = [
-      aziendaId !== "tutte" ? aziende?.find((a) => a.id === aziendaId)?.nome : null,
-      clienteId !== "tutti" ? clienti?.find((c) => c.id === clienteId)?.nome : null,
-      subjectFilter !== "all" ? (subjectFilter === "unassigned" ? "Intestatario da assegnare" : fiscal.subjects.data?.find((x) => x.id === subjectFilter)?.name) : null,
-      statoFilter !== "tutte" ? `Stato: ${STATO_CONFIG[statoFilter]?.label ?? statoFilter}` : null,
-      trimestreFilter !== 0 ? `Pagamento Q${trimestreFilter}` : null,
-      search.trim() ? `Ricerca "${search.trim()}"` : null,
-    ].filter((x): x is string => !!x);
-    exportProvvigioniToPDF(filteredTableRows, { periodo: periodoProvvigioniLabel(periodo), filtri, trimestre: trimestreFilter || undefined });
+    await exportProvvigioniToPDF(filteredTableRows, { periodo: periodoProvvigioniLabel(periodo), filtri: descriviFiltri(), trimestre: trimestreFilter || undefined });
   };
 
   const openPayDialog = (row: ProvvigioneRow, initialStato?: StatoProvvigione) => {

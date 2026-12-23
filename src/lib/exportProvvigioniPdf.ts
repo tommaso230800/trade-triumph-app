@@ -1,5 +1,7 @@
 import type { PeriodoFilter, ProvvigioneRow } from "@/hooks/useProvvigioniAnalytics";
 import { formatEuro, formatNumber } from "@/lib/format";
+import type { Immagine } from "@/lib/reportStatistiche/pdf/motore";
+import { logoAmg } from "@/lib/reportStatistiche/risorse";
 import { dataIt, nomeFile, nuovoReport, nota, riepilogo, salva, tabella, type Report, type Tono } from "./pdfReport";
 
 /** Caricato solo su richiesta dalla pagina Provvigioni (import dinamico). */
@@ -26,7 +28,7 @@ type RigaPdf = Pick<ProvvigioneRow, "data" | "numero" | "aziendaNome" | "cliente
 const somma = (xs: number[]) => Math.round(xs.reduce((s, x) => s + (Number(x) || 0) * 100, 0)) / 100;
 
 /** Report "Provvigioni" (senza scaricarlo). `filtri`: descrizione dei filtri attivi, già in italiano. */
-export function reportProvvigioni(righe: RigaPdf[], opz: { periodo: string; filtri?: string[] }): Report {
+export function reportProvvigioni(righe: RigaPdf[], opz: { periodo: string; filtri?: string[]; logo?: Immagine | null }): Report {
   const imponibile = somma(righe.map((r) => r.imponibile));
   const maturata = somma(righe.map((r) => r.provvigioneMaturata));
   const pagata = somma(righe.map((r) => r.provvigionePagata));
@@ -37,6 +39,7 @@ export function reportProvvigioni(righe: RigaPdf[], opz: { periodo: string; filt
     titolo: "Provvigioni",
     sottotitolo: [opz.periodo, ...(opz.filtri ?? []), `${formatNumber(righe.length)} voci`].join(" · "),
     orizzontale: true,
+    logo: opz.logo,
   });
   riepilogo(r, [
     { etichetta: "Provvigioni maturate", valore: formatEuro(maturata) },
@@ -52,7 +55,7 @@ export function reportProvvigioni(righe: RigaPdf[], opz: { periodo: string; filt
   tabella(r, {
     colonne: [
       { titolo: "Data", larghezza: 22 },
-      { titolo: "Numero", larghezza: 24, secondaria: true },
+      { titolo: "Numero", larghezza: 30, secondaria: true },
       { titolo: "Azienda", larghezza: 36 },
       { titolo: "Cliente" },
       { titolo: "Imponibile", numero: true, larghezza: 24 },
@@ -82,7 +85,7 @@ export function reportProvvigioni(righe: RigaPdf[], opz: { periodo: string; filt
   return r;
 }
 
-export function exportProvvigioniToPDF(righe: RigaPdf[], opz: { periodo: string; filtri?: string[]; trimestre?: number }) {
+export async function exportProvvigioniToPDF(righe: RigaPdf[], opz: { periodo: string; filtri?: string[]; trimestre?: number }) {
   const base = opz.trimestre ? `Provvigioni_Q${opz.trimestre}` : "Provvigioni";
-  salva(reportProvvigioni(righe, opz), nomeFile(base));
+  salva(reportProvvigioni(righe, { ...opz, logo: await logoAmg() }), nomeFile(base));
 }

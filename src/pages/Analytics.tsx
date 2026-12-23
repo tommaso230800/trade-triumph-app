@@ -50,11 +50,13 @@ import {
   Tag,
   RotateCcw,
   Download,
+  FileSpreadsheet,
   FileText,
   ShoppingCart,
   Users,
   Percent,
 } from "lucide-react";
+import { toast } from "sonner";
 import { exportKPIToCSV } from "@/lib/exportKPI";
 import { EsportaPdfAnalytics } from "@/components/report/EsportaPdfAnalytics";
 import type { DatiAnalyticsPdf } from "@/lib/reportAnalytics/genera";
@@ -188,6 +190,20 @@ const Analytics = ({ lockedAziendaId, title, description }: AnalyticsProps = {})
       prev: conConfronto ? { clienti: prevMappa(yoy!.clientiYoY), aziende: prevMappa(yoy!.aziendeYoY), marchi: prevMappa(yoy!.brandsYoY), prodotti: prevMappa(yoy!.prodottiYoY) } : null,
       nomiClienti: new Map(((stats.allClienti || []) as { id: string; nome: string | null; citta?: string | null }[]).map((c) => [c.id, { nome: c.nome ?? "Cliente", citta: c.citta ?? null }])),
     };
+  };
+
+  /** Excel con gli stessi dati del PDF: un foglio per argomento, celle numeriche. */
+  const esportaExcel = async () => {
+    try {
+      const [{ creaExcel }, { fogliAnalytics }, { consegnaFile }, { nomeFileAnalytics }] = await Promise.all([
+        import("@/lib/excel"), import("@/lib/excelReport"), import("@/lib/reportStatistiche/consegna"), import("@/lib/reportAnalytics/genera"),
+      ]);
+      const dati = preparaPdf();
+      const { blob } = await creaExcel(fogliAnalytics(dati));
+      await consegnaFile(blob, nomeFileAnalytics(dati.perimetro, dati.periodo, dati.confronto).replace(/\.pdf$/i, ".xlsx"));
+    } catch {
+      toast.error("Non sono riuscito a creare il file Excel. Riprova.");
+    }
   };
 
   // Movimento clienti vs anno precedente: stessa soglia ±5% già usata in
@@ -376,6 +392,16 @@ const Analytics = ({ lockedAziendaId, title, description }: AnalyticsProps = {})
                 >
                   <Download className="h-4 w-4" />
                   Esporta CSV
+                </Button>
+                <Button
+                  variant="outline"
+                  size="sm"
+                  className="gap-2 border-scatto-line bg-scatto-surface text-scatto-ink hover:bg-scatto-bg"
+                  disabled={!stats || !yoy}
+                  onClick={() => void esportaExcel()}
+                >
+                  <FileSpreadsheet className="h-4 w-4" />
+                  Esporta Excel
                 </Button>
                 <Button
                   size="sm"
