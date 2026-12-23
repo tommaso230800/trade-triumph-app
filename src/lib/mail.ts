@@ -87,7 +87,7 @@ export type AzioneMail = {
 type Parte = { id: string; nome: string; motivi?: string[] } | null;
 export type PropostaAi = { id: string; nome: string; citazione: string; fonte: string };
 
-export type MailDettaglio = MailRiepilogo & {
+export type MailDettaglio = Omit<MailRiepilogo, "allegati"> & {
   destinatari: { a: string[]; cc: string[] } | null;
   testo: {
     nuovo: string;
@@ -210,4 +210,15 @@ export function fraseRiepilogo(r: RiepilogoOggi): string {
 export function saluto(ora = new Date()): string {
   const h = Number(new Intl.DateTimeFormat("it-IT", { hour: "2-digit", hour12: false, timeZone: "Europe/Rome" }).format(ora));
   return h < 13 ? "Buongiorno" : h < 18 ? "Buon pomeriggio" : "Buonasera";
+}
+
+/** Il riepilogo di oggi non deve ereditare filtri nascosti. */
+export function parametriMail(f: { vista: VistaMail } & Record<string, string>) {
+  const params = new URLSearchParams();
+  if (f.vista !== "oggi") {
+    for (const [k,v] of Object.entries(f)) {
+      if (v && !(k === "vista" && v === "tutte")) params.set(k, v);
+    }
+  }
+  return params.toString();
 }

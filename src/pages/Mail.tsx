@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useState } from "react";
 import { Link, useSearchParams } from "react-router-dom";
-import { ChevronDown, EyeOff, Inbox, MailOpen, Paperclip, RefreshCw, Search, SlidersHorizontal } from "lucide-react";
+import { ChevronDown, FileCheck2, Files, Bell, ShoppingBag, Inbox, MailOpen, Paperclip, RefreshCw, Search, SlidersHorizontal } from "lucide-react";
 import { toast } from "sonner";
 import { MainLayout } from "@/components/layout/MainLayout";
 import { Button } from "@/components/ui/button";
@@ -28,6 +28,7 @@ const VISTE: { k: VistaMail; t: string }[] = [
   { k: "da_verificare", t: "Da verificare" },
   { k: "da_abbinare", t: "Da abbinare" },
   { k: "collegate", t: "Collegate" },
+  { k: "ignorate", t: "Ignorate" },
 ];
 const TUTTE = "tutte";
 const VUOTI = { mandante: "", cliente: "", categoria: "", dal: "", al: "" };
@@ -90,7 +91,8 @@ export default function Mail() {
   }, [rif, abilitato, setParams]);
 
   const f: FiltriMail = { vista, q: qRitardata, ...filtri };
-  const elenco = useElencoMail(f, abilitato);
+  const periodoErrato = vista !== "oggi" && !!filtri.al && filtri.dal > filtri.al;
+  const elenco = useElencoMail(f, abilitato && !periodoErrato);
   const ignoraMail = useIgnoraMail();
   // "Ignora": la mail esce dalle code senza abbinarla a niente; si può annullare dal toast.
   const ignora = (m: MailRiepilogo, si = true) =>
@@ -138,7 +140,7 @@ export default function Mail() {
 
   const lista = (
     <div className={cn("min-w-0 space-y-4", id && "hidden lg:block")}>
-      <div role="tablist" aria-label="Viste" className="grid grid-cols-3 gap-1 rounded-lg bg-muted p-1 sm:grid-cols-5 lg:grid-cols-3 2xl:grid-cols-5">
+      <div role="tablist" aria-label="Viste" className="grid grid-cols-2 gap-1 rounded-2xl bg-muted p-1 sm:grid-cols-3 lg:grid-cols-2 2xl:grid-cols-3">
         {VISTE.map((v) => {
           const n = contatore(v.k);
           return (
@@ -147,10 +149,10 @@ export default function Mail() {
               role="tab"
               type="button"
               aria-selected={vista === v.k}
-              onClick={() => setVista(v.k)}
-              className={cn("flex min-h-11 items-center justify-center gap-1.5 rounded-md px-2 text-sm font-medium transition-colors", vista === v.k ? "bg-background text-foreground shadow-sm" : "text-muted-foreground")}
+              onClick={() => { if (v.k === "oggi") setQ(""); setVista(v.k); }}
+              className={cn("flex min-h-11 items-center justify-center flex-wrap gap-1 rounded-xl px-1 text-sm font-medium transition-colors", vista === v.k ? "bg-background text-foreground shadow-sm" : "text-muted-foreground")}
             >
-              <span className="truncate">{v.t}</span>
+              <span>{v.t}</span>
               {n != null && <span className="tabular-nums text-xs text-muted-foreground">{n}</span>}
             </button>
           );
@@ -160,7 +162,22 @@ export default function Mail() {
       <div className="space-y-2">
         <div className="relative">
           <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" aria-hidden />
-          <Input value={q} onChange={(e) => cerca(e.target.value)} placeholder="Cerca oggetto, mittente, cliente, mandante" className="h-11 pl-9" inputMode="search" aria-label="Cerca nelle mail" />
+          <Input type="search" value={vista === "oggi" ? "" : q} onChange={(e) => cerca(e.target.value)} placeholder="Cerca nelle mail…" className="h-11 pl-9" inputMode="search" aria-label="Cerca nelle mail" />
+        </div>
+        <div role="group" aria-label="Categorie rapide" className="grid grid-cols-2 gap-2 sm:grid-cols-4 lg:grid-cols-2">
+          {([
+            ["conferma", "Conferme", FileCheck2, "text-emerald-700 dark:text-emerald-300"],
+            ["ordine", "Ordini", ShoppingBag, "text-blue-700 dark:text-blue-300"],
+            ["documento", "Listini e proposte", Files, "text-violet-700 dark:text-violet-300"],
+            ["sollecito", "Solleciti", Bell, "text-amber-700 dark:text-amber-300"],
+          ] as const).map(([k, label, Icon, colore]) => {
+            const attivo = vista !== "oggi" && filtri.categoria === k;
+            return <button type="button" key={k} aria-pressed={attivo}
+              className="flex min-h-11 items-center gap-2 rounded-xl border bg-card px-2 py-1 text-left text-sm font-medium aria-pressed:bg-primary aria-pressed:text-primary-foreground"
+              onClick={() => { if (vista === "oggi") setVista("tutte"); imposta("categoria", attivo ? "" : k); }}>
+              <Icon aria-hidden className={cn("size-4 shrink-0", !attivo && colore)} />{label}
+            </button>;
+          })}
         </div>
         <Collapsible className={cn(vista === "oggi" && "hidden")}>
           <CollapsibleTrigger asChild>
@@ -190,7 +207,9 @@ export default function Mail() {
         </Collapsible>
       </div>
 
-      {elenco.isLoading ? (
+      {periodoErrato ? (
+        <p role="alert" className="text-sm">La data finale precede quella iniziale. Correggi il periodo nei filtri.</p>
+      ) : elenco.isLoading ? (
         <ListSkeleton rows={6} />
       ) : elenco.isError ? (
         <div role="alert" className="flex flex-col items-start gap-3 rounded-xl border bg-card p-4 sm:p-6">
@@ -214,12 +233,8 @@ export default function Mail() {
           {elenco.data.mail.map((m) => <RigaMail key={m.id} m={m} attiva={m.id === id} onApri={() => apri(m.id)} />)}
         </ul>
       )}
-      {vista === "ignorate" ? (
-        <Button variant="ghost" size="sm" className="h-11 px-2" onClick={() => setVista("tutte")}>Torna a tutte le mail</Button>
-      ) : !!c?.ignorate && (
-        <Button variant="ghost" size="sm" className="h-11 gap-2 px-2 text-muted-foreground" onClick={() => setVista("ignorate")}>
-          <EyeOff className="h-4 w-4" />Mail ignorate <span className="tabular-nums">{c.ignorate}</span>
-        </Button>
+      {!periodoErrato && (elenco.data?.mail.length ?? 0) >= 300 && (
+        <p className="text-sm text-muted-foreground">Sono visibili 300 mail. Restringi il periodo per cercare le altre.</p>
       )}
     </div>
   );
