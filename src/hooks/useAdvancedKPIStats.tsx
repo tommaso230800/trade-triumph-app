@@ -447,9 +447,8 @@ export function useAdvancedKPIStats(filters: AdvancedKPIFilters, opzioni?: { man
         };
       });
 
-      // Intensità riordini: solo i clienti coi fatturati più alti (coerente
-      // col resto della pagina, ordinati come clientiKPI)
-      const reorderHeatmap = clientiKPI.slice(0, 5).map((c) => ({
+      // Tutti i clienti del periodo. La vista carica le righe a gruppi.
+      const reorderHeatmap = clientiKPI.map((c) => ({
         clienteId: c.id,
         nome: c.nome,
         mesi: clienteMonthlyMap.get(c.id) || new Array(12).fill(0),

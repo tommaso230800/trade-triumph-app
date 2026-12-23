@@ -1,3 +1,4 @@
+import { MesiFatturato } from "@/components/kpi/MesiFatturato";
 import { useState, useMemo } from "react";
 import { useSearchParams } from "react-router-dom";
 import { MainLayout } from "@/components/layout/MainLayout";
@@ -101,7 +102,7 @@ const Analytics = ({ lockedAziendaId, title, description }: AnalyticsProps = {})
     endDate: dateRange.end,
   };
 
-  const { data: stats, isLoading } = useAdvancedKPIStats(filters);
+  const { data: stats, isLoading, isError, refetch } = useAdvancedKPIStats(filters);
   // Senza costi di acquisto (utile = fatturato) il margine non è calcolabile: N/D, non 100%.
   const costiMancanti = !!stats && stats.fatturatoTotale > 0 && Math.abs((stats.utileLordo ?? 0) - stats.fatturatoTotale) < 0.005;
   // Confronto con l'anno prima sugli STESSI giorni: se il periodo scelto
@@ -112,7 +113,7 @@ const Analytics = ({ lockedAziendaId, title, description }: AnalyticsProps = {})
   const oggiInizio = new Date(oggi.getFullYear(), oggi.getMonth(), oggi.getDate());
   const confrontoFinoAOggi = dateRange.start <= oggiInizio && dateRange.end > oggiInizio;
   const yoyFilters: AdvancedKPIFilters = confrontoFinoAOggi ? { ...filters, endDate: oggiInizio } : filters;
-  const { data: yoy } = useKPIYoY(yoyFilters);
+  const { data: yoy, isError: erroreYoY, refetch: riprovaYoY } = useKPIYoY(yoyFilters);
   const fmtGiorno = (d: Date) => format(d, "d MMM", { locale: it });
   const confrontoLabel = (() => {
     const s = new Date(dateRange.start); s.setFullYear(s.getFullYear() - 1);
@@ -355,6 +356,16 @@ const Analytics = ({ lockedAziendaId, title, description }: AnalyticsProps = {})
     );
   }
 
+  if (isError || erroreYoY) return (
+    <MainLayout>
+      <section role="alert" className="space-y-3 rounded-xl bg-card p-5 shadow-card">
+        <h1 className="text-xl font-semibold">KPI non disponibili</h1>
+        <p>Non è stato possibile aggiornare {isError ? "le statistiche" : "il confronto annuale"}.</p>
+        <Button className="min-h-11" onClick={() => { if (isError) void refetch(); if (erroreYoY) void riprovaYoY(); }}>Riprova</Button>
+      </section>
+    </MainLayout>
+  );
+  const ultimo = periodo.year < now.getFullYear() ? 11 : periodo.year > now.getFullYear() ? -1 : currentMonthIndex;
   // YoY unico per tutta la pagina: stessi filtri, periodo equivalente a/p.
   const yoyPrevFatturato = yoy?.prev.fatturato ?? 0;
   const hasYoyData = yoyPrevFatturato > 0;
@@ -571,10 +582,13 @@ const Analytics = ({ lockedAziendaId, title, description }: AnalyticsProps = {})
               >
                 <RevenueTrendChart
                   data={yoy.monthlyComparison}
-                  currentMonthIndex={currentMonthIndex}
+                  currentMonthIndex={ultimo}
                   yearCurr={yoy.yearCurr}
                   yearPrev={yoy.yearPrev}
                 />
+                <MesiFatturato key={JSON.stringify(periodo)} dati={yoy.monthlyComparison}
+                  anno={yoy.yearCurr} precedente={yoy.yearPrev} ultimo={ultimo}
+                  indice={periodo.kind === "month" ? periodo.month - 1 : Math.max(0, ultimo)} />
               </SectionCard>
               {stats?.statusDistribuzione && (
                 <OrdersStatusDonut
@@ -615,7 +629,7 @@ const Analytics = ({ lockedAziendaId, title, description }: AnalyticsProps = {})
 
           <TopClientsRevenueBars clienti={stats?.clientiKPI || []} />
 
-          <ReorderHeatmap data={stats?.reorderHeatmap || []} />
+          <ReorderHeatmap mese={periodo.kind === "month" ? periodo.month - 1 : undefined} data={stats?.reorderHeatmap || []} />
 
           <SectionKicker tone="violet">Ripartizioni</SectionKicker>
 
@@ -635,7 +649,7 @@ const Analytics = ({ lockedAziendaId, title, description }: AnalyticsProps = {})
 
           {/* Detailed Tabs */}
           <Tabs defaultValue="clienti" className="space-y-4">
-            <TabsList className="grid h-11 w-full max-w-lg grid-cols-4 rounded-lg border border-scatto-line bg-scatto-surface p-1">
+            <TabsList className="grid h-auto w-full max-w-lg grid-cols-2 sm:grid-cols-4 [&>button]:min-h-11 rounded-lg border border-scatto-line bg-scatto-surface p-1">
               <TabsTrigger value="clienti" className="data-[state=active]:bg-primary data-[state=active]:text-primary-foreground">Clienti</TabsTrigger>
               <TabsTrigger value="aziende" className="data-[state=active]:bg-primary data-[state=active]:text-primary-foreground">Aziende</TabsTrigger>
               <TabsTrigger value="brands" className="data-[state=active]:bg-primary data-[state=active]:text-primary-foreground">Marchi</TabsTrigger>
