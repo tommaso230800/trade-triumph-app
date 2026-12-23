@@ -1,3 +1,4 @@
+import { consentiCacheLocale } from "@/lib/cacheLocale";
 import { Suspense, lazy } from "react";
 import { Toaster } from "@/components/ui/toaster";
 import { Toaster as Sonner } from "@/components/ui/sonner";
@@ -58,12 +59,12 @@ const App = () => (
     persistOptions={{
       persister: persister!,
       maxAge: 1000 * 60 * 60 * 24,
-      buster: "v4",
+      buster: "v5",
       // Dati personali (promemoria, notifiche, assistente) mai salvati sul dispositivo:
       // con un altro account sullo stesso telefono non devono essere leggibili.
       dehydrateOptions: {
         shouldDehydrateQuery: (q) =>
-          defaultShouldDehydrateQuery(q) && !["promemoria", "notifiche", "posta_lavoro", "chat_cliente", "assistente", "agente-email", "documenti-email-scheda", "fonti-email", "stati-email-ordini", "ordini_conferme", "notifiche_diagnostica"].includes(String(q.queryKey[0])),
+          defaultShouldDehydrateQuery(q) && consentiCacheLocale(q.queryKey),
       },
     }}
   >

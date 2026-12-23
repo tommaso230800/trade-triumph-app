@@ -157,8 +157,8 @@ export default function CentroNotifiche() {
 
         <Tabs defaultValue="avvisi" className="space-y-6">
           <TabsList className="grid h-auto w-full grid-cols-2 lg:w-96">
-            <TabsTrigger value="avvisi" className="min-h-10">Avvisi</TabsTrigger>
-            <TabsTrigger value="impostazioni" className="min-h-10">Dispositivi e preferenze</TabsTrigger>
+            <TabsTrigger value="avvisi" className="min-h-11">Avvisi</TabsTrigger>
+            <TabsTrigger value="impostazioni" className="min-h-11">Dispositivi e preferenze</TabsTrigger>
           </TabsList>
 
           <TabsContent value="avvisi" className="space-y-4">

@@ -304,8 +304,8 @@ export default function IntelligenzaCommerciale() {
       </div>
 
       <Tabs value={tab} onValueChange={setTab} className="w-full">
-        <div className="overflow-x-auto -mx-4 px-4 md:mx-0 md:px-0">
-          <TabsList className="inline-flex w-max md:grid md:w-full md:grid-cols-8">
+        <div className="min-w-0">
+          <TabsList className="grid w-full grid-cols-2 gap-1 sm:grid-cols-4 2xl:grid-cols-8 [&>button]:px-1 [&>button]:text-xs [&>button]:sm:text-sm">
             <TabsTrigger value="panoramica" className="gap-2"><LayoutDashboard className="w-4 h-4" />Panoramica</TabsTrigger>
             <TabsTrigger value="previsione" className="gap-2"><Calculator className="w-4 h-4" />Previsione</TabsTrigger>
             <TabsTrigger value="clienti" className="gap-2"><Users className="w-4 h-4" />Clienti</TabsTrigger>

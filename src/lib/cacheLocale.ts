@@ -1,0 +1,11 @@
+// La persistenza delle letture dura 24 ore. Messaggi e attività personali
+// devono restare nella sola cache in memoria anche dopo aver aperto un allegato.
+const soloInMemoria = new Set([
+  "promemoria", "notifiche", "posta_lavoro", "chat_cliente", "assistente",
+  "agente-email", "documenti-email-scheda", "fonti-email", "stati-email-ordini",
+  "ordini_conferme", "notifiche_diagnostica", "error-log", "backend-health",
+]);
+
+export function consentiCacheLocale(chiave: readonly unknown[]) {
+  return typeof chiave[0] === "string" && !soloInMemoria.has(chiave[0]);
+}
