@@ -2,6 +2,7 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { toast } from "sonner";
 import { supabase } from "@/integrations/supabase/client";
 import { AGENTE_EMAIL_URL, chiamaAgente } from "@/lib/agenteEmail";
+import { parametriMail } from "@/lib/mail";
 import type { ConteggiMail, MailDettaglio, MailRiepilogo, VistaMail } from "@/lib/mail";
 
 // Sotto la chiave dell'agente: ogni azione dell'agente aggiorna anche la pagina Mail.
@@ -11,13 +12,12 @@ export type FiltriMail = { vista: VistaMail; q: string; mandante: string; client
 
 export function useElencoMail(f: FiltriMail, enabled = true) {
   // "Oggi" legge lo stesso elenco di "Tutte": il riepilogo si compone nella pagina.
-  const qs = new URLSearchParams(Object.entries(f).filter(([, v]) => v && v !== "tutte" && v !== "oggi") as [string, string][]).toString();
+  const qs = parametriMail(f);
   return useQuery({
     queryKey: [...KEY, "elenco", qs],
     enabled,
     queryFn: () => chiamaAgente<{ conteggi: ConteggiMail; mail: MailRiepilogo[] }>(`/mail${qs ? `?${qs}` : ""}`),
     refetchInterval: 60_000,
-    placeholderData: (prev) => prev,
     retry: 1,
   });
 }
@@ -55,6 +55,9 @@ function useAzioneMail<C>(percorso: (id: string) => string, successo?: string) {
     onSuccess: (d) => {
       qc.setQueryData([...KEY, "dettaglio", d.id], d);
       qc.invalidateQueries({ queryKey: ["agente-email"] });
+      qc.invalidateQueries({ queryKey: ["ordini_conferme"] });
+      qc.invalidateQueries({ queryKey: ["stati-email-ordini"] });
+      qc.invalidateQueries({ queryKey: ["documenti-email-scheda"] });
       qc.invalidateQueries({ queryKey: ["ordini"] });
       qc.invalidateQueries({ queryKey: ["fonti-email"] });
       qc.invalidateQueries({ queryKey: ["documenti"] });

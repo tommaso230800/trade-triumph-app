@@ -66,3 +66,40 @@ export function classificaConferma(d: DatiConferma): { categoria: CategoriaConfe
   ].filter((x): x is string => !!x);
   return { categoria: "probabile", criteri, candidati };
 }
+
+/** Parte comune a Mail e DOT. Solo i dati già presenti nella mail, senza interrogare il CRM. */
+type Allegato = {
+  nome: string; tipo?: string | null; numero?: string | null; data?: string | null;
+  righe?: number; riferimentoAmg?: string | null; riferimentoOrdine?: string | null; imponibile?: number | null;
+};
+type Suggerimento = Omit<CandidatoConferma, "motivi" | "differenze"> & { motivi?: string[]; differenze?: string[] };
+export function preparaConfrontoMail(d: {
+  allegati: Allegato[];
+  azioni: { stato: string; da_verificare?: string | null; visto?: boolean; candidati?: Suggerimento[] }[];
+  collegamenti?: { tipo: string; id: string; etichetta: string }[];
+}) {
+  const doc = d.allegati.find((x) => ["conferma", "proforma"].includes(x.tipo ?? "")) ?? d.allegati.find((x) => x.numero || x.imponibile != null) ?? null;
+  const documento: EsitoConferma["documento"] = { numero: doc?.numero ?? null, data: doc?.data ?? null, riferimento: doc?.riferimentoAmg ?? doc?.riferimentoOrdine ?? null, imponibile: doc?.imponibile ?? null, righe: doc?.righe ?? 0 };
+  const candidati = new Map<string, CandidatoConferma>();
+  for (const az of d.azioni) {
+    for (const c of az.candidati ?? []) {
+      const precedente = candidati.get(c.id);
+      const differenze = new Set([...(precedente?.differenze ?? []), ...(c.differenze ?? [])]);
+      if (precedente?.totale != null && c.totale != null && precedente.totale !== c.totale) {
+        differenze.add("Totali diversi per lo stesso ordine");
+      }
+      candidati.set(c.id, {
+        id: c.id, codice: c.codice ?? precedente?.codice ?? null, data: c.data ?? precedente?.data ?? null,
+        totale: c.totale ?? precedente?.totale ?? null, prodotti: c.prodotti ?? precedente?.prodotti ?? null,
+        motivi: [...new Set([...(precedente?.motivi ?? []), ...(c.motivi ?? [])])], differenze: [...differenze],
+      });
+    }
+  }
+  const ordiniCollegati = (d.collegamenti ?? []).filter(c => c.tipo === "ordine");
+  const col = ordiniCollegati.length === 1 ? ordiniCollegati[0] : null;
+  const avvisi = d.azioni.filter((x) => x.da_verificare && !x.visto && x.stato === "applicata" && (col || x.da_verificare !== "Scegli l'ordine")).map((x) => String(x.da_verificare));
+  if (ordiniCollegati.length > 1) avvisi.push("Più ordini collegati a questa mail. Controlla ogni documento.");
+  if (d.allegati.filter(x => x.tipo === "conferma").length > 1) avvisi.push("Più conferme allegate. Controlla ogni documento.");
+  if (doc?.tipo !== "conferma") avvisi.push("Nessuna conferma identificata con certezza");
+  return { doc, documento, candidati, col, avvisi, multiplo: ordiniCollegati.length > 1 };
+}

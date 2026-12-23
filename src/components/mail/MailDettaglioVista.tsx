@@ -1,3 +1,4 @@
+import { ConfrontoMail } from "./ConfrontoMail";
 import { useState } from "react";
 import { Link } from "react-router-dom";
 import { AlertTriangle, ArrowLeft, ArrowUpRight, EyeOff, Link2, Paperclip, RefreshCw } from "lucide-react";
@@ -222,6 +223,7 @@ export function MailDettaglioVista({ id, onIndietro }: { id: string; onIndietro:
         </div>
       </section>
 
+      {eConferma && <ConfrontoMail mail={m} />}
       {(m.collegamenti.length > 0 || eConferma) && (
         <section className="space-y-2">
           <h3 className="text-sm font-semibold">Nel CRM</h3>

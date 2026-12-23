@@ -1,7 +1,7 @@
 import { useEffect, useState } from "react";
 import { Link } from "react-router-dom";
 import { useInfiniteQuery } from "@tanstack/react-query";
-import { ArrowUpRight, Download, FileText, Loader2, MailOpen, RefreshCw } from "lucide-react";
+import { ArrowUpRight, CircleCheck, CircleAlert, Archive, Download, FileText, Loader2, MailOpen, RefreshCw } from "lucide-react";
 import { supabase } from "@/integrations/supabase/client";
 import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
@@ -84,18 +84,26 @@ type Anteprima = { doc: DocumentoEmail; url: string; blob: Blob | null };
  */
 export function DocumentiEmail({ clienteId, aziendaId }: { clienteId?: string; aziendaId?: string }) {
   const q = useDocumentiEmailScheda({ clienteId, aziendaId });
+  const [cerca, setCerca] = useState("");
   const [apertura, setApertura] = useState<string | null>(null);
   const [anteprima, setAnteprima] = useState<Anteprima | null>(null);
   useEffect(() => () => { if (anteprima?.url.startsWith("blob:")) URL.revokeObjectURL(anteprima.url); }, [anteprima]);
 
   const righe = q.data?.pages.flatMap((p) => p.righe) ?? [];
+  const testo = cerca.trim().toLocaleLowerCase("it");
+  const visibili = !testo ? righe : righe.filter(d => [
+    d.nome_file, d.titolo, d.numero_documento, d.ordine_codice, d.cliente_nome, d.azienda_nome,
+    tipoLabel(d.tipo), dataIt(d.data_documento), STATO[d.stato]?.label,
+  ].join(" ").toLocaleLowerCase("it").includes(testo));
   const totale = Number(q.data?.pages[0]?.righe[0]?.totale ?? 0);
 
   const apri = async (d: DocumentoEmail) => {
     setApertura(d.id);
     try {
       const url = await getDocumentoSignedUrl(d.storage_path);
-      const blob = ePdf(d) ? await (await fetch(url)).blob() : null;
+      const response = ePdf(d) ? await fetch(url) : null;
+      if (response && !response.ok) throw new Error("PDF non disponibile");
+      const blob = response ? await response.blob() : null;
       setAnteprima({ doc: d, url, blob });
     } catch (e) {
       toast.error(e instanceof Error && /OneDrive/.test(e.message) ? e.message : "Documento non disponibile. Controlla la connessione e riprova.");
@@ -139,10 +147,15 @@ export function DocumentiEmail({ clienteId, aziendaId }: { clienteId?: string; a
   return (
     <div className="space-y-2">
       <p className="text-xs text-muted-foreground tabular-nums">{totale.toLocaleString("it-IT")} {totale === 1 ? "documento" : "documenti"}</p>
+      <input type="search" aria-label="Cerca nei documenti caricati" placeholder="Cerca nei documenti caricati"
+        value={cerca} onChange={e => setCerca(e.target.value)}
+        className="min-h-11 w-full rounded-xl border bg-background px-3 text-base" />
+      {testo && <p role="status" className="text-sm">{visibili.length} risultati su {righe.length} documenti caricati</p>}
       <ul className="space-y-2">
-        {righe.map((d) => {
+        {visibili.map((d) => {
           const controparte = clienteId ? d.azienda_nome : d.cliente_nome;
           const meta = [dataIt(d.data_documento ?? d.created_at), controparte, d.ordine_codice].filter(Boolean).join(" · ");
+          const Icon = d.stato === "collegato" ? CircleCheck : d.stato === "archiviato" ? Archive : CircleAlert;
           const stato = STATO[d.stato] ?? STATO.archiviato;
           return (
             <li key={d.id}>
@@ -159,7 +172,7 @@ export function DocumentiEmail({ clienteId, aziendaId }: { clienteId?: string; a
                   </span>
                   <span className="block truncate text-xs text-muted-foreground">{meta || d.nome_file}</span>
                 </span>
-                <span className={cn("shrink-0 rounded-full px-2 py-0.5 text-xs font-medium", stato.cls)}>{stato.label}</span>
+                <span className={cn("inline-flex items-center gap-1 shrink-0 rounded-full px-2 py-0.5 text-xs font-medium", stato.cls)}><Icon aria-hidden className="size-3" />{stato.label}</span>
               </button>
             </li>
           );
