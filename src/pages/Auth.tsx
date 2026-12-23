@@ -135,7 +135,7 @@ export default function Auth() {
             </p>
           </div>
 
-          <div className="rounded-xl border border-border bg-card p-4 shadow-card sm:p-6">
+          <div className="amg-login rounded-xl border border-border bg-card p-4 shadow-card sm:p-6">
             {mode === "reset" && resetMessage ? (
               <div className="space-y-4 text-center">
                 <CheckCircle2 className="mx-auto h-10 w-10 text-success" />

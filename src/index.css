@@ -1218,7 +1218,7 @@ a[href*="lovable.dev"][style*="position:fixed"] {
   }
   .design-amg .crm-page h1:is(.page-title,.text-2xl) { font-size: clamp(1.75rem, 3vw, 2.5rem); }
   .design-amg .tabular-nums:not(.light *) { font-variant-numeric: tabular-nums; }
-  .design-amg .ui-card.border-border:not(.light *) { border-color: transparent; }
+  .design-amg .ui-card[class~="border-border"]:not(.light *) { border-color: transparent; }
   .design-amg :is(.ui-btn,.ui-input,[role=combobox]):not(.light *) {
     min-height: 44px;
     min-width: 44px;
@@ -1341,4 +1341,16 @@ a[href*="lovable.dev"][style*="position:fixed"] {
 @media screen and (max-height: 650px) {
   .design-amg aside.bg-sidebar { overflow-y: auto; }
   .design-amg aside.bg-sidebar > nav { flex: none; overflow: visible; }
+}
+
+/* iOS evita lo zoom automatico durante la scrittura. Il pinch resta disponibile. */
+@media (max-width: 767px) {
+  .design-amg :is(.crm-page, [role=dialog]) :is(input,textarea,select):not(.light *):not([type=checkbox],[type=radio],[type=range]) {
+    font-size: max(16px, 1rem);
+  }
+}
+.design-amg .amg-login {
+  border-radius: 1.75rem;
+  border-color: transparent;
+  box-shadow: var(--amg-shadow, 0 4px 14px #1517190a);
 }

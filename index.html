@@ -2,16 +2,17 @@
 <html lang="it">
   <head>
     <meta charset="UTF-8" />
-    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
     
-    <title>AMG HO.RE.CA</title>
-    <meta name="description" content="AMG HO.RE.CA Business & Strategy - Gestione clienti e ordini" />
+    <title>AMG CRM · Agenzia Mazzi Group</title>
+    <meta name="description" content="Clienti, ordini e attività commerciali di Agenzia Mazzi Group" />
     <meta name="author" content="AMG" />
 
     <!-- Fonts -->
+    <link rel="preload" href="/fonts/archivo-latin.woff2" as="font" type="font/woff2" crossorigin />
     <link rel="preconnect" href="https://fonts.googleapis.com">
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-    <link href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@400;500;600;700&family=DM+Sans:opsz,wght@9..40,400;9..40,500;9..40,600;9..40,700;9..40,800&family=JetBrains+Mono:wght@400;500&family=Instrument+Serif:ital@1&display=swap" rel="stylesheet">
+    <link href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@400;500;600;700&family=DM+Sans:opsz,wght@9..40,400;9..40,500;9..40,600;9..40,700;9..40,800&family=JetBrains+Mono:wght@400;500&family=Instrument+Serif:ital@1&display=swap" rel="stylesheet" media="print" onload="this.media='all'">
 
     <!-- PWA Manifest -->
     <link rel="manifest" href="/manifest.json" />
@@ -20,16 +21,15 @@
     <!-- iOS Meta Tags -->
     <meta name="apple-mobile-web-app-capable" content="yes" />
     <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
-    <meta name="apple-mobile-web-app-title" content="AMG HO.RE.CA" />
-    <meta name="format-detection" content="telephone=no" />
+    <meta name="apple-mobile-web-app-title" content="AMG CRM" />
     <!-- Theme Color for iOS Safari -->
     <meta name="theme-color" content="#f3f3f4" />
     
     <!-- Prevent iOS zoom on input focus -->
     <meta name="format-detection" content="telephone=no" />
 
-    <meta property="og:title" content="AMG HO.RE.CA" />
-    <meta property="og:description" content="AMG HO.RE.CA Business & Strategy" />
+    <meta property="og:title" content="AMG CRM" />
+    <meta property="og:description" content="Clienti, ordini e attività commerciali di Agenzia Mazzi Group" />
     <meta property="og:type" content="website" />
     <meta property="og:image" content="/icon-512.png" />
 
@@ -55,7 +55,7 @@
   </head>
 
   <body>
-    <div id="splash" role="status" aria-label="Caricamento di AMG HO.RE.CA">
+    <div id="splash" role="status" aria-label="Caricamento di AMG CRM">
       <div class="sp-stage">
         <div class="sp-tile">
           <img class="sp-base" src="/splash-logo.png" alt="" />
@@ -101,10 +101,12 @@
           if (target > p) { p = target; set(p); }
           requestAnimationFrame(tick);
         };
-        requestAnimationFrame(tick);
+        if (!still) requestAnimationFrame(tick);
+        else set(1);
         var completa = function () {
           if (chiuso) return;
           chiuso = true; finito = true;
+          if (still) { el.remove(); return; }
           var da = p, s0 = performance.now();
           var fine = function (now) {
             var k = Math.min(1, (now - s0) / 220), e = 1 - Math.pow(1 - k, 3);
@@ -115,8 +117,8 @@
           };
           requestAnimationFrame(fine);
         };
-        // Visibile almeno 0,8 s, così il riempimento si vede anche quando l'app è già in cache.
-        window.__splashDone = function () { setTimeout(completa, Math.max(0, 800 - (performance.now() - t0))); };
+        // La pagina pronta non deve attendere una durata minima artificiale.
+        window.__splashDone = completa;
         setTimeout(completa, 10000);
       })();
     </script>

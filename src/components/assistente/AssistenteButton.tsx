@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { lazy, Suspense, useEffect, useState } from "react";
 import { Link } from "react-router-dom";
 import { ExternalLink, Maximize2, Minimize2, Sparkles } from "lucide-react";
 import { Button } from "@/components/ui/button";
@@ -6,7 +6,7 @@ import { useImpostazioniDot } from "@/hooks/useDot";
 import { Sheet, SheetContent, SheetDescription, SheetHeader, SheetTitle } from "@/components/ui/sheet";
 import { EVENTO_CHIEDI_ASSISTENTE } from "@/lib/assistente";
 import { cn } from "@/lib/utils";
-import { AssistentePannello } from "./AssistentePannello";
+const AssistentePannello = lazy(() => import("./AssistentePannello").then(m => ({ default: m.AssistentePannello })));
 
 /** Pulsante dell'assistente (DOT) nella barra in alto di ogni pagina: apre il pannello senza lasciare la pagina. */
 export function AssistenteButton({ className }: { className?: string }) {
@@ -46,7 +46,9 @@ export function AssistenteButton({ className }: { className?: string }) {
           </div>
           <SheetDescription className="sr-only">Dati reali del CRM e delle mail di lavoro</SheetDescription>
         </SheetHeader>
-        {aperto && <AssistentePannello className="min-h-0 flex-1" onApri={() => setAperto(false)} domanda={domanda} onDomandaUsata={() => setDomanda(null)} />}
+        {aperto && <Suspense fallback={<p role="status" className="p-4 text-sm text-muted-foreground">Apertura di DOT AMG…</p>}>
+          <AssistentePannello className="min-h-0 flex-1" onApri={() => setAperto(false)} domanda={domanda} onDomandaUsata={() => setDomanda(null)} />
+        </Suspense>}
       </SheetContent>
     </Sheet>
   );
