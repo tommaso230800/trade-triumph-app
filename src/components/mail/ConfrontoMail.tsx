@@ -1,4 +1,6 @@
-import { CircleCheck, CircleAlert } from "lucide-react";
+import { chiediAssistente } from "@/lib/assistente";
+import { Button } from "@/components/ui/button";
+import { CircleCheck, CircleAlert, Sparkles } from "lucide-react";
 import { formatEuro } from "@/lib/format";
 import type { MailDettaglio } from "@/lib/mail";
 import { classificaConferma, preparaConfrontoMail } from "../../../supabase/functions/_shared/assistenteConferme";
@@ -26,5 +28,11 @@ export function ConfrontoMail({ mail }: { mail: MailDettaglio }) {
     <ul className="list-disc space-y-1 pl-4">
       {[...new Set([...motivi, ...(ordine?.differenze ?? [])])].map(m => <li key={m}>{m}</li>)}
     </ul>
+    {!ok && col && !multiplo && !mail.prova && mail.stato !== "ignorata" && (
+      <Button type="button" className="min-h-11 w-full gap-2 sm:w-auto" variant="outline"
+        onClick={() => chiediAssistente("Controlla la conferma nella mail aperta e confrontala con l’ordine già collegato. Prepara soltanto una bozza di risposta sulle differenze documentate, senza inviarla. Se manca un dato o il collegamento è dubbio, chiedimi di verificarlo.")}>
+        <Sparkles className="size-4" /> Prepara risposta con DOT
+      </Button>
+    )}
   </section>;
 }

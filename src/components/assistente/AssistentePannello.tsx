@@ -1,3 +1,4 @@
+import { riconoscimentoVocale, type Riconoscimento } from "@/lib/dettatura";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { Link, useLocation } from "react-router-dom";
 import { toast } from "sonner";
@@ -38,24 +39,6 @@ const VISTE = [["chat", "Chat"], ["attivita", "Da fare"], ["centro", "Attività"
 export type VistaAssistente = (typeof VISTE)[number][0];
 
 const CHIAVE_CONV = "assistente:conversazione";
-
-type Riconoscimento = {
-  lang: string;
-  interimResults: boolean;
-  continuous: boolean;
-  onresult: ((e: { results: ArrayLike<ArrayLike<{ transcript: string }>> }) => void) | null;
-  onend: (() => void) | null;
-  onerror: ((e: { error?: string }) => void) | null;
-  start: () => void;
-  stop: () => void;
-};
-type CostruttoreRiconoscimento = new () => Riconoscimento;
-
-function riconoscimentoVocale(): CostruttoreRiconoscimento | null {
-  if (typeof window === "undefined") return null;
-  const w = window as unknown as { SpeechRecognition?: CostruttoreRiconoscimento; webkitSpeechRecognition?: CostruttoreRiconoscimento };
-  return w.SpeechRecognition ?? w.webkitSpeechRecognition ?? null;
-}
 
 const oraBreve = (iso: string) => new Date(iso).toLocaleString("it-IT", { hour: "2-digit", minute: "2-digit", day: "numeric", month: "short", timeZone: "Europe/Rome" });
 

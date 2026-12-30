@@ -1,6 +1,6 @@
 import { Link, useLocation } from "react-router-dom";
 import { useTheme } from "@/hooks/useTheme";
-import { Home, Plus, FileText, ChartColumn, LayoutDashboard, Users, ShoppingCart, Wallet, Menu } from "lucide-react";
+import { Home, Plus, FileText, Sparkles, CalendarDays, LayoutDashboard, Users, ShoppingCart, Wallet, Menu } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { QuickActions } from "./QuickActions";
 import { Button } from "@/components/ui/button";
@@ -20,11 +20,11 @@ const items: BottomNavItem[] = [
 ];
 
 const amgItems = [
-  { href: "/", name: "Home", icon: Home },
-  { href: "/clienti", name: "Clienti", icon: Users },
+  { href: "/", name: "Oggi", icon: Home },
+  { href: "/prepara-visita", name: "Visite", icon: CalendarDays },
   { href: "/ordini?nuovo=1", name: "Ordine", icon: Plus, create: true },
   { href: "/ordini", name: "Ordini", icon: FileText },
-  { href: "/analytics", name: "KPI", icon: ChartColumn },
+  { href: "/assistente", name: "DOT", icon: Sparkles },
 ];
 
 interface BottomNavProps {

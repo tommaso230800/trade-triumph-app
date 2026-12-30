@@ -256,7 +256,7 @@ async function chiVisitare(ctx: ContestoAssistente, a: Record<string, unknown>):
     coppieRiordino(ctx), anagraficaClienti(ctx), nomiAziende(ctx),
     tutte<{ client_id: string; data_visita: string }>(() => ctx.sb.from("client_visits").select("client_id, data_visita").lte("data_visita", ctx.oggi).order("data_visita", { ascending: false }), 5000),
     righe<{ cliente_id: string | null; data: string }>(ctx.sb.from("eventi").select("cliente_id, data").gte("data", ctx.oggi).lte("data", fine).not("cliente_id", "is", null).limit(100)),
-    righe<{ cliente_id: string | null; importo: number }>(ctx.sb.from("scadenziario_fatture").select("cliente_id, importo").neq("stato", "pagata").lt("data_scadenza", ctx.oggi).limit(500)),
+    righe<{ cliente_id: string | null; importo: number }>(ctx.sb.from("scadenziario_fatture").select("cliente_id, importo").eq("stato", "scaduta").lt("data_scadenza", ctx.oggi).limit(500)),
     caricaFatturato(ctx, { dal: `${ctx.oggi.slice(0, 4)}-01-01`, al: ctx.oggi }),
   ]);
   const ultimaVisita = new Map<string, string>();

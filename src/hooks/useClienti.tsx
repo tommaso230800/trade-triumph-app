@@ -155,7 +155,7 @@ export function useClienteOrdini(clienteId?: string) {
     queryKey: ["cliente_ordini", clienteId],
     queryFn: async () => {
       if (!clienteId) return [];
-      const { data, error } = await supabase
+      return leggiTutto((da, a) => supabase
         .from("ordini")
         .select(`
           *,
@@ -171,9 +171,7 @@ export function useClienteOrdini(clienteId?: string) {
         `)
         .eq("cliente_id", clienteId)
         .is("deleted_at", null) // il cestino non è storico del cliente
-        .order("created_at", { ascending: false });
-      if (error) throw error;
-      return data;
+        .order("created_at", { ascending: false }).order("id").range(da, a));
     },
     enabled: !!clienteId,
   });

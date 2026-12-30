@@ -87,6 +87,14 @@ function ombra(raggio: number): Mesh {
   return m;
 }
 
+// Quick Look usa metri. Dimensioni convenzionali solo per la presentazione.
+export function modelloPerAR(tipo: TipoConfezione): Group {
+  const g = pezzo(tipo);
+  g.scale.setScalar(0.23);
+  g.updateMatrixWorld(true);
+  return g;
+}
+
 export function creaPezzo(tipo: TipoConfezione): Modello3D {
   const [w, h, d] = INGOMBRO[tipo];
   const g = pezzo(tipo);

@@ -7,6 +7,7 @@ import { disposizioneCartone, prezzoCartone } from "@/lib/confezione";
 import { configurazioneAttendibile } from "@/lib/pallet";
 import { usePreferenza3D } from "@/lib/preferenze3d";
 import { formatEuro } from "@/lib/format";
+import { AnteprimaAR } from "./AnteprimaAR";
 import { FotoProdotto3D } from "./FotoProdotto3D";
 import { cn } from "@/lib/utils";
 
@@ -176,6 +177,7 @@ export function EsploraProdotto({ prodotto, altri = [], onClose, mostraPrezzi = 
                 ))}
               </div>
             ) : <Scheda p={prodotto} mostraPrezzi={mostraPrezzi} />}
+            {vista === "pezzo" && preferenza !== "off" && <AnteprimaAR key={prodotto.id} prodotto={prodotto} />}
             {mostraPrezzi && <p className="text-xs text-muted-foreground">Prezzi di listino, IVA esclusa: il cartone è il prezzo a pezzo per i pezzi del cartone.</p>}
           </div>
         </div>

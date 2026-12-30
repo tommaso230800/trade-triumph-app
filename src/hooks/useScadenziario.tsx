@@ -1,3 +1,4 @@
+import { leggiTutto } from "@/lib/ordiniContabili";
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import { supabase } from "@/integrations/supabase/client";
 import { useAuth } from "@/hooks/useAuth";
@@ -59,15 +60,13 @@ export const useScadenziario = () => {
     queryKey: ['scadenziario', 'scadute', user?.id],
     queryFn: async () => {
       if (!user?.id) return [];
-      const { data, error } = await supabase
+      const owner = await getDataOwnerId(user.id);
+      return leggiTutto<ScadenziarioFattura>((da, a) => supabase
         .from('scadenziario_fatture')
         .select('*')
-        .eq('user_id', await getDataOwnerId(user.id))
+        .eq('user_id', owner)
         .eq('stato', 'scaduta')
-        .order('data_scadenza', { ascending: true });
-      
-      if (error) throw error;
-      return data as ScadenziarioFattura[];
+        .order('data_scadenza', { ascending: true }).order('id').range(da, a).returns<ScadenziarioFattura[]>());
     },
     enabled: !!user?.id,
   });
@@ -77,15 +76,13 @@ export const useScadenziario = () => {
     queryKey: ['scadenziario', 'incassate', user?.id],
     queryFn: async () => {
       if (!user?.id) return [];
-      const { data, error } = await supabase
+      const owner = await getDataOwnerId(user.id);
+      return leggiTutto<ScadenziarioFattura>((da, a) => supabase
         .from('scadenziario_fatture')
         .select('*')
-        .eq('user_id', await getDataOwnerId(user.id))
+        .eq('user_id', owner)
         .eq('stato', 'incassata')
-        .order('data_incasso', { ascending: false });
-      
-      if (error) throw error;
-      return data as ScadenziarioFattura[];
+        .order('data_incasso', { ascending: false }).order('id').range(da, a).returns<ScadenziarioFattura[]>());
     },
     enabled: !!user?.id,
   });
@@ -118,6 +115,7 @@ export const useScadenziario = () => {
     },
     onSuccess: (data) => {
       queryClient.invalidateQueries({ queryKey: ['scadenziario'] });
+      queryClient.invalidateQueries({ queryKey: ['assistente', 'scadute'] });
       toast.success(`${data.length} fatture importate con successo`);
     },
     onError: (error) => {
@@ -148,6 +146,7 @@ export const useScadenziario = () => {
     },
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ['scadenziario'] });
+      queryClient.invalidateQueries({ queryKey: ['assistente', 'scadute'] });
       toast.success('Fattura segnata come incassata');
     },
     onError: (error) => {
@@ -173,6 +172,7 @@ export const useScadenziario = () => {
     },
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ['scadenziario'] });
+      queryClient.invalidateQueries({ queryKey: ['assistente', 'scadute'] });
       toast.success('Provvigione segnata come incassata');
     },
     onError: (error) => {
@@ -192,6 +192,7 @@ export const useScadenziario = () => {
     },
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ['scadenziario'] });
+      queryClient.invalidateQueries({ queryKey: ['assistente', 'scadute'] });
       toast.success('Fattura eliminata');
     },
     onError: (error) => {
@@ -258,6 +259,7 @@ export const useScadenziario = () => {
     },
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ['scadenziario'] });
+      queryClient.invalidateQueries({ queryKey: ['assistente', 'scadute'] });
       queryClient.invalidateQueries({ queryKey: ['ordini'] });
       toast.success('Stato provvigione aggiornato');
     },
@@ -280,6 +282,7 @@ export const useScadenziario = () => {
     },
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ['scadenziario'] });
+      queryClient.invalidateQueries({ queryKey: ['assistente', 'scadute'] });
       queryClient.invalidateQueries({ queryKey: ['ordini'] });
       toast.success('Trimestre aggiornato');
     },
@@ -317,6 +320,7 @@ export const useScadenziario = () => {
     },
     onSuccess: (_data, vars) => {
       queryClient.invalidateQueries({ queryKey: ['scadenziario'] });
+      queryClient.invalidateQueries({ queryKey: ['assistente', 'scadute'] });
       queryClient.invalidateQueries({ queryKey: ['ordini'] });
       toast.success(`${vars.items.length} provvigioni segnate come pagate in Q${vars.trimestre} ${vars.anno}`);
     },

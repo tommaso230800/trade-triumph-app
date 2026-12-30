@@ -1,3 +1,5 @@
+import { creaOmaggio, totaleNetto } from "@/lib/simulazione";
+import { Simulatore } from "./Simulatore";
 import { useEffect, useMemo, useRef, useState } from "react";
 import {
   Dialog,
@@ -298,6 +300,7 @@ export function NuovoOrdineDialog({ open, onOpenChange, onOrderCreated, prefill,
   const draftIdRef = useRef<string | null>(null);
   draftIdRef.current = draftId;
   const persistDraft = async () => {
+    if (!navigator.onLine) { setSaveState("error"); return; }
     const seq = ++saveSeq.current;
     setSaveState("saving");
     try {
@@ -339,10 +342,18 @@ export function NuovoOrdineDialog({ open, onOpenChange, onOrderCreated, prefill,
     return () => document.removeEventListener("visibilitychange", flush);
   }, [open]);
 
+  // Riprende solo la bozza ancora aperta, mai l'invio o la creazione di un ordine.
+  useEffect(() => {
+    if (!open || !hasContent || saveState !== "error") return;
+    const riprendi = () => { if (!pendingSaveRef.current) void persistRef.current(); };
+    window.addEventListener("online", riprendi);
+    return () => window.removeEventListener("online", riprendi);
+  }, [open, hasContent, saveState]);
+
   // Avviso del browser se si chiude la scheda con salvataggio in corso o fallito.
   useEffect(() => {
     if (!open) return;
-    const h = (e: BeforeUnloadEvent) => { if (saveState === "saving" || saveState === "error") { e.preventDefault(); e.returnValue = ""; } };
+    const h = (e: BeforeUnloadEvent) => { if (pendingSaveRef.current || saveState === "saving" || saveState === "error") { e.preventDefault(); e.returnValue = ""; } };
     window.addEventListener("beforeunload", h);
     return () => window.removeEventListener("beforeunload", h);
   }, [open, saveState]);
@@ -697,18 +708,7 @@ export function NuovoOrdineDialog({ open, onOpenChange, onOrderCreated, prefill,
       toast.warning(`C'è già una riga omaggio per "${src.prodotto_nome}": modifica quella.`);
       return;
     }
-    const omaggioRiga: RigaOrdine = {
-      ...src,
-      quantita_pezzi: 0,
-      quantita_cartoni: 0,
-      prezzo_unitario: "0",
-      sc1: "0",
-      sc2: "0",
-      sc3: "0",
-      is_omaggio: true,
-      prezzo_baseline: "0",
-      prezzo_dirty_prompted: true,
-    };
+    const omaggioRiga = creaOmaggio(src);
     const updated = [...righeOrdine];
     updated.splice(index + 1, 0, omaggioRiga);
     setRigheOrdine(updated);
@@ -732,14 +732,13 @@ export function NuovoOrdineDialog({ open, onOpenChange, onOrderCreated, prefill,
     const subtotale = righeOrdine.reduce((sum, riga) => sum + rigaSubtotale(riga), 0);
     const sconto = parseDecimalInput(formData.sconto);
     const scontoMerce = parseDecimalInput(formData.sconto_merce);
-    const afterSconto = subtotale * (1 - sconto / 100);
-    return Math.max(0, afterSconto - scontoMerce);
+    return totaleNetto(subtotale, sconto, scontoMerce);
   };
 
   // Anteprima di "Completa strato/pallet": stesso calcolo del totale, con i cartoni proposti.
   const variazioneTotalePallet = (index: number, cartoni: number): number => {
     const subtotale = righeOrdine.reduce((sum, riga, i) => sum + rigaSubtotale(i === index ? { ...riga, quantita_cartoni: cartoni } : riga), 0);
-    const nuovo = Math.max(0, subtotale * (1 - parseDecimalInput(formData.sconto) / 100) - parseDecimalInput(formData.sconto_merce));
+    const nuovo = totaleNetto(subtotale, parseDecimalInput(formData.sconto), parseDecimalInput(formData.sconto_merce));
     return nuovo - calcolaTotale();
   };
 
@@ -1135,7 +1134,7 @@ export function NuovoOrdineDialog({ open, onOpenChange, onOrderCreated, prefill,
           </div>
           {saveState === "error" && (
             <div className="flex items-center justify-between gap-2 rounded-lg border border-destructive/30 bg-destructive/5 px-3 py-2 text-xs">
-              <span className="text-destructive">Bozza non salvata. I dati restano nel modulo.</span>
+              <span className="text-destructive">Bozza non salvata. Tieni aperto il modulo fino al salvataggio.</span>
               <Button type="button" variant="outline" size="sm" className="h-9" onClick={() => void persistDraft()}>Riprova</Button>
             </div>
           )}
@@ -1339,6 +1338,16 @@ export function NuovoOrdineDialog({ open, onOpenChange, onOrderCreated, prefill,
                   <div className="col-span-2 min-w-0 space-y-2"><Label htmlFor="no-cond" className="text-xs text-order-muted">Condizioni commerciali</Label><Textarea id="no-cond" className="min-h-20 rounded-lg border-order-line bg-order-paper text-base sm:text-sm" value={formData.condizioni_commerciali} onChange={(e) => setFormData({ ...formData, condizioni_commerciali: e.target.value })} placeholder="Es. promo in corso, premi, accordi particolari" /></div>
                 </div>
               </div>
+              {currentStep === 2 && righeOrdine.some(r => !r.is_omaggio) && (
+                <Simulatore key={JSON.stringify([formData.azienda_id, formData.cliente_id, formData.sconto, formData.sconto_merce, righeOrdine.map(r => [r.prodotto_id, r.quantita_cartoni])])}
+                  righe={righeOrdine} sconto={formData.sconto} abbuono={scontoMerce}
+                  subtotale={rigaSubtotale} totale={totale}
+                  applica={(righe, sconto) => {
+                    setRigheOrdine(righe);
+                    setFormData(prev => ({ ...prev, sconto }));
+                    toast.success("Simulazione applicata. Controlla il riepilogo prima di creare l’ordine.");
+                  }} />
+              )}
               <div>
                 <SectionTitle n="02" title="Consegna" hint="Facoltativo" />
                 <div className="grid min-w-0 gap-3 rounded-xl border border-order-line bg-order-surface p-4 shadow-sm sm:grid-cols-2 sm:p-6">

@@ -1,5 +1,8 @@
 import { useState, useRef, useMemo } from "react";
-import { isCounted } from "@/lib/metricsEngine";
+import { fatturatiContratti, type OrdinePremio } from "@/lib/premiContratti";
+import { useQuery } from "@tanstack/react-query";
+import { useSearchParams } from "react-router-dom";
+import { useAuth } from "@/hooks/useAuth";
 import { PageSkeleton } from "@/components/ui/page-skeleton";
 import { MetricTile } from "@/components/ui/metric-tile";
 import { MainLayout } from "@/components/layout/MainLayout";
@@ -8,7 +11,7 @@ import { useCanvass, useCanvassAttive, useContrattiClienti, useCreateCanvass, us
 import { useAziende } from "@/hooks/useAziende";
 import { useClienti } from "@/hooks/useClienti";
 import { useProdotti } from "@/hooks/useProdotti";
-import { useOrdini } from "@/hooks/useOrdini";
+import { caricaOrdiniContabili } from "@/lib/ordiniContabili";
 import { Card, CardContent, CardHeader, CardTitle, CardDescription } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
@@ -42,9 +45,15 @@ export default function CanvassPage() {
   const { data: canvassAttive = [] } = useCanvassAttive();
   const { data: contratti = [], isLoading: loadingContratti } = useContrattiClienti();
   const { data: aziende = [] } = useAziende();
-  const { data: clienti = [] } = useClienti();
+  const { data: clienti = [], isLoading: caricoClienti, isError: erroreClienti } = useClienti();
   const { data: prodotti = [] } = useProdotti();
-  const { data: ordini = [] } = useOrdini();
+  const { user } = useAuth();
+  const [params] = useSearchParams();
+  const vendite = useQuery({
+    queryKey: ["ordini", "premi-contratti", user?.id],
+    enabled: !!user && contratti.length > 0,
+    queryFn: () => caricaOrdiniContabili<OrdinePremio>(),
+  });
   
   const createCanvass = useCreateCanvass();
   const updateCanvass = useUpdateCanvass();
@@ -64,33 +73,7 @@ export default function CanvassPage() {
   const today = new Date();
   const consorzi = [...new Set(clienti.filter(c => c.consorzio).map(c => c.consorzio))];
   
-  const fatturatoData = useMemo(() => {
-    const currentYear = today.getFullYear();
-    const validOrdini = ordini.filter(isCounted);
-    return validOrdini.reduce((acc, ordine) => {
-      const orderDate = new Date(ordine.data_ordine || ordine.created_at || "");
-      if (orderDate.getFullYear() !== currentYear) return acc;
-      const key = `${ordine.cliente_id || ""}_${ordine.azienda_id || ""}`;
-      if (!acc[key]) acc[key] = { cliente_id: ordine.cliente_id, azienda_id: ordine.azienda_id, totale: 0 };
-      acc[key].totale += Number(ordine.totale) || 0;
-      return acc;
-    }, {} as Record<string, { cliente_id: string | null; azienda_id: string | null; totale: number }>);
-  }, [ordini, today]);
-
-  const fatturatoConsorzioData = useMemo(() => {
-    const currentYear = today.getFullYear();
-    const validOrdini = ordini.filter(isCounted);
-    return validOrdini.reduce((acc, ordine) => {
-      const orderDate = new Date(ordine.data_ordine || ordine.created_at || "");
-      if (orderDate.getFullYear() !== currentYear) return acc;
-      const cliente = clienti.find(c => c.id === ordine.cliente_id);
-      if (!cliente?.consorzio) return acc;
-      const key = `${cliente.consorzio}_${ordine.azienda_id || ""}`;
-      if (!acc[key]) acc[key] = { consorzio: cliente.consorzio, azienda_id: ordine.azienda_id, totale: 0 };
-      acc[key].totale += Number(ordine.totale) || 0;
-      return acc;
-    }, {} as Record<string, { consorzio: string; azienda_id: string | null; totale: number }>);
-  }, [ordini, clienti, today]);
+  const totaleContratto = useMemo(() => fatturatiContratti(vendite.data ?? [], clienti), [vendite.data, clienti]);
 
   const promozioniAttive = canvassAttive.length;
   const promozioniInScadenza = canvass.filter(c => {
@@ -219,7 +202,7 @@ export default function CanvassPage() {
 
         <ActivePromosSection promos={canvassAttive} onViewDetail={(promo) => setViewingPromo(promo)} />
 
-        <Tabs defaultValue="promozioni" className="space-y-4">
+        <Tabs defaultValue={params.get("tab") === "contratti" ? "contratti" : "promozioni"} className="space-y-4">
           <TabsList className="grid w-full grid-cols-2 sm:inline-flex sm:w-auto"><TabsTrigger value="promozioni"><Tag className="h-4 w-4 mr-2" />Promozioni ({canvass.length})</TabsTrigger><TabsTrigger value="contratti"><Trophy className="h-4 w-4 mr-2" />Contratti ({contratti.length})</TabsTrigger></TabsList>
 
           <TabsContent value="promozioni">
@@ -243,15 +226,12 @@ export default function CanvassPage() {
             <Card>
               <CardHeader><CardTitle>Contratti Premio Fine Anno</CardTitle><CardDescription>Clienti e consorzi contrattizzati</CardDescription></CardHeader>
               <CardContent>
-                {contratti.length === 0 ? <div className="space-y-3 py-8 text-center"><Trophy className="mx-auto h-6 w-6 text-muted-foreground" /><p className="text-sm text-muted-foreground">Nessun contratto registrato</p><Button variant="outline" onClick={() => { setEditingContratto(null); setIsContrattoDialogOpen(true); }}><Plus className="h-4 w-4" />Nuovo contratto</Button></div> : (
+                {loadingContratti || caricoClienti || vendite.isLoading ? <p>Carico contratti e fatturato…</p> :
+                  vendite.isError || erroreClienti ? <p role="alert">Dati incompleti. Premi non disponibili.</p> :
+                  contratti.length === 0 ? <div className="space-y-3 py-8 text-center"><Trophy className="mx-auto h-6 w-6 text-muted-foreground" /><p className="text-sm text-muted-foreground">Nessun contratto registrato</p><Button variant="outline" onClick={() => { setEditingContratto(null); setIsContrattoDialogOpen(true); }}><Plus className="h-4 w-4" />Nuovo contratto</Button></div> : (
                   <div className="space-y-4">
                     {contratti.map((contratto) => {
-                      let fatturatoReale = 0;
-                      if (contratto.is_consorzio) {
-                        fatturatoReale = fatturatoConsorzioData[`${contratto.consorzio}_${contratto.azienda_id}`]?.totale || 0;
-                      } else {
-                        fatturatoReale = fatturatoData[`${contratto.cliente_id}_${contratto.azienda_id}`]?.totale || 0;
-                      }
+                      const fatturatoReale = totaleContratto(contratto);
 
                       const obbiettivi = contratto.contratti_obbiettivi && contratto.contratti_obbiettivi.length > 0
                         ? [...contratto.contratti_obbiettivi].sort((a, b) => a.ordine - b.ordine)
@@ -316,7 +296,7 @@ export default function CanvassPage() {
                                     <div className="space-y-1">
                                       <Progress value={progress} className={`h-1.5 ${raggiunto ? '[&>div]:bg-success' : '[&>div]:bg-warning'}`} />
                                       <p className={`text-xs ${raggiunto ? "text-success" : "text-warning"}`}>
-                                        {raggiunto ? "✓ Raggiunto" : `${Math.round(progress)}%`}
+                                        {raggiunto ? "✓ Raggiunto" : `${Math.floor(progress)}% · mancano ${formatCurrency(soglia-fatturatoReale)}`}
                                       </p>
                                     </div>
                                   )}

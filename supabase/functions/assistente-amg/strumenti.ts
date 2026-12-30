@@ -43,7 +43,7 @@ async function schedaCliente(ctx: ContestoAssistente, a: { cliente_id?: string }
   const [fatt, ordini, scad, note, promemoria, eventi, stat, visite] = await Promise.all([
     caricaFatturato(ctx, { dal: annoPrima(corrente).dal, al: ctx.oggi }, { cliente: id }),
     righe<Record<string, unknown>>(ctx.sb.from("ordini_contabili").select("id, codice, data_rif, totale, status, azienda_id").eq("cliente_id", id).order("data_rif", { ascending: false }).order("created_at", { ascending: false }).limit(1)),
-    righe<Record<string, unknown>>(ctx.sb.from("scadenziario_fatture").select("numero_fattura, data_scadenza, importo, stato, azienda_nome").eq("cliente_id", id).neq("stato", "pagata").order("data_scadenza").limit(10)),
+    righe<Record<string, unknown>>(ctx.sb.from("scadenziario_fatture").select("numero_fattura, data_scadenza, importo, stato, azienda_nome").eq("cliente_id", id).eq("stato", "scaduta").order("data_scadenza").limit(10)),
     righe<Record<string, unknown>>(ctx.sb.from("client_notes").select("category, note, created_at").eq("client_id", id).order("created_at", { ascending: false }).limit(6)),
     righe<Record<string, unknown>>(ctx.sb.from("ai_promemoria").select("titolo, data_promemoria, stato").eq("user_id", ctx.userId).eq("cliente_id", id).eq("stato", "da_fare").order("data_promemoria").limit(6)),
     righe<Record<string, unknown>>(ctx.sb.from("eventi").select("titolo, data, orario_inizio").eq("cliente_id", id).gte("data", ctx.oggi).order("data").limit(5)),
@@ -172,7 +172,7 @@ async function agenda(ctx: ContestoAssistente, a: { dal?: string; al?: string })
 }
 
 async function scadenze(ctx: ContestoAssistente, a: { cliente_id?: string; azienda?: string; solo_scadute?: boolean }) {
-  let q = ctx.sb.from("scadenziario_fatture").select("numero_fattura, data_fattura, data_scadenza, importo, stato, cliente_nome, azienda_nome, cliente_id").neq("stato", "pagata").order("data_scadenza").limit(40);
+  let q = ctx.sb.from("scadenziario_fatture").select("numero_fattura, data_fattura, data_scadenza, importo, stato, cliente_nome, azienda_nome, cliente_id").eq("stato", "scaduta").order("data_scadenza").limit(40);
   if (UUID.test(s(a.cliente_id, 40))) q = q.eq("cliente_id", a.cliente_id);
   if (s(a.azienda, 60)) q = q.ilike("azienda_nome", like(s(a.azienda, 60)));
   if (a.solo_scadute) q = q.lt("data_scadenza", ctx.oggi);

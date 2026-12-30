@@ -1,3 +1,6 @@
+import { leggiTutto } from "@/lib/ordiniContabili";
+import { getDataOwnerId } from "@/lib/dataOwner";
+import { dataRoma } from "@/lib/oggi";
 import { useCallback, useRef, useState } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { supabase } from "@/integrations/supabase/client";
@@ -166,21 +169,21 @@ export type ScadenzaAperta = { id: string; numero_fattura: string; data_scadenza
 /** Fatture scadute e non pagate (scadenziario). */
 export function useScaduteAssistente(attivo: boolean) {
   const { user } = useAuth();
+  const oggi = dataRoma(new Date());
   return useQuery<ScadenzaAperta[]>({
-    queryKey: [...KEY_ASSISTENTE, "scadute", user?.id],
+    queryKey: [...KEY_ASSISTENTE, "scadute", user?.id, oggi],
     enabled: attivo && !!user?.id,
     staleTime: 5 * 60_000,
     queryFn: async () => {
-      const oggi = new Intl.DateTimeFormat("en-CA", { timeZone: "Europe/Rome" }).format(new Date());
-      const { data, error } = await supabase
+      if (!user?.id) throw new Error("Sessione scaduta");
+      const owner = await getDataOwnerId(user.id);
+      return leggiTutto<ScadenzaAperta>((da, a) => supabase
         .from("scadenziario_fatture")
         .select("id, numero_fattura, data_scadenza, importo, cliente_nome, cliente_id, azienda_nome")
-        .neq("stato", "pagata")
+        .eq("user_id", owner)
+        .eq("stato", "scaduta")
         .lt("data_scadenza", oggi)
-        .order("data_scadenza")
-        .limit(20);
-      if (error) throw error;
-      return (data ?? []) as ScadenzaAperta[];
+        .order("data_scadenza").order("id").range(da, a));
     },
   });
 }
