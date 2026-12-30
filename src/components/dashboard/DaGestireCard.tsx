@@ -41,7 +41,7 @@ export function DaGestireCard({ ordini, caricamento }: { ordini: Ordine[] | unde
   // quindi il numero si aggiorna quando una conferma viene sistemata lì.
   const mail = useAgenteEmailAbilitato();
   const conferme = useElencoMail({ vista: "da_verificare", q: "", mandante: "", cliente: "", categoria: "conferma", dal: "", al: "" }, mail.abilitato);
-  const nConferme = conferme.data?.mail.length ?? 0;
+  const nConferme = mail.abilitato ? conferme.data?.mail.filter(m => !m.prova).length ?? 0 : 0;
 
   const voci: Voce[] = [
     ...(nConferme ? [{ chiave: "confermeMail", icona: FileCheck2, etichetta: "Conferme da verificare", valore: nConferme, nota: "Mail arrivate dalle aziende", to: "/mail?vista=da_verificare&categoria=conferma", tono: "attenzione" as const }] : []),
@@ -55,8 +55,8 @@ export function DaGestireCard({ ordini, caricamento }: { ordini: Ordine[] | unde
       icona: CalendarClock,
       etichetta: "Fatture scadute",
       valore: nScadute,
-      nota: nScadute ? `${nScadute >= 20 ? "almeno " : ""}${formatCurrency(importoScadute)}` : undefined,
-      to: "/provvigioni",
+      nota: nScadute ? `${formatCurrency(importoScadute)}` : undefined,
+      to: "/provvigioni?tab=scadenziario",
       tono: nScadute ? "errore" : "neutro",
     },
   ];

@@ -2,6 +2,7 @@ import { useState } from "react";
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
+import { Dettatura } from "./Dettatura";
 import { Textarea } from "@/components/ui/textarea";
 import { Button } from "@/components/ui/button";
 import { Switch } from "@/components/ui/switch";
@@ -117,7 +118,7 @@ export function VisitReportDialog({ open, onOpenChange, clienteId, visitPreparat
             <div><Label>Prossima azione</Label><Input value={form.prossima_azione || ""} onChange={(e) => setForm({ ...form, prossima_azione: e.target.value })} /></div>
             <div><Label>Data follow-up</Label><Input type="date" value={form.data_follow_up || ""} onChange={(e) => setForm({ ...form, data_follow_up: e.target.value })} /></div>
           </div>
-          <div><Label>Note libere</Label><Textarea rows={3} value={form.note || ""} onChange={(e) => setForm({ ...form, note: e.target.value })} /></div>
+          <div><Label>Note libere</Label>{open && <Dettatura key={clienteId} aggiungi={t => setForm((f: typeof form) => ({...f, note:[f.note,t].filter(Boolean).join(" ")}))} />}<Textarea rows={3} value={form.note || ""} onChange={(e) => setForm({ ...form, note: e.target.value })} /></div>
 
           <div className="flex justify-end gap-2 pt-2">
             <Button variant="outline" onClick={() => onOpenChange(false)}>Annulla</Button>

@@ -1,5 +1,5 @@
 import { Fragment, useEffect, useMemo, useState, type CSSProperties } from "react";
-import { Link, useSearchParams } from "react-router-dom";
+import { Link, useLocation, useSearchParams } from "react-router-dom";
 import { toast } from "sonner";
 import { Bell, Check, Plus, RotateCcw, Trash2, User } from "lucide-react";
 import { MainLayout } from "@/components/layout/MainLayout";
@@ -80,16 +80,22 @@ export default function PromemoriaPage() {
   const [inChiusura, setInChiusura] = useState<{ id: string; altezza: number } | null>(null);
   const [dataPersonalizzata, setDataPersonalizzata] = useState("");
 
+  const { state } = useLocation();
   const [searchParams, setSearchParams] = useSearchParams();
   useEffect(() => {
     if (searchParams.get("nuovo") === "1") {
-      setForm(emptyForm(searchParams.get("cliente") ?? ""));
+      const nuovo = emptyForm(searchParams.get("cliente") ?? "");
+      if (typeof state?.verificaFattura === "string" && nuovo.cliente_id) {
+        nuovo.titolo = "Verifica incasso fattura " + state.verificaFattura;
+        nuovo.descrizione = "Verificare il pagamento con il cliente · " + (state.azienda || "");
+      }
+      setForm(nuovo);
       const next = new URLSearchParams(searchParams);
       next.delete("nuovo");
       next.delete("cliente");
       setSearchParams(next, { replace: true });
     }
-  }, [searchParams, setSearchParams]);
+  }, [searchParams, setSearchParams, state]);
 
   const clientiById = useMemo(() => new Map((clientiTutti ?? []).map((c) => [c.id, c.nome])), [clientiTutti]);
   const clientiOptions = useMemo(

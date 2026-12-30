@@ -1,5 +1,6 @@
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import { supabase } from "@/integrations/supabase/client";
+import { dataRoma } from "@/lib/oggi";
 import { toast } from "sonner";
 
 export type Evento = {
@@ -51,11 +52,11 @@ export function useEventi(selectedDate?: Date) {
 
 // Hook per recuperare tutti gli eventi futuri
 export function useUpcomingEventi() {
-  const today = new Date();
-  const todayStr = `${today.getFullYear()}-${String(today.getMonth() + 1).padStart(2, '0')}-${String(today.getDate()).padStart(2, '0')}`;
+  const todayStr = dataRoma(new Date());
   
   return useQuery({
-    queryKey: ["eventi", "upcoming"],
+    queryKey: ["eventi", "upcoming", todayStr],
+    refetchOnWindowFocus: true,
     queryFn: async () => {
       const { data, error } = await supabase
         .from("eventi")
@@ -75,8 +76,7 @@ export function useUpcomingEventi() {
 
 // Hook per recuperare tutti gli eventi passati
 export function usePastEventi() {
-  const today = new Date();
-  const todayStr = `${today.getFullYear()}-${String(today.getMonth() + 1).padStart(2, '0')}-${String(today.getDate()).padStart(2, '0')}`;
+  const todayStr = dataRoma(new Date());
   
   return useQuery({
     queryKey: ["eventi", "past"],
@@ -141,8 +141,7 @@ export function useDeleteEvento() {
 
 /** Prossimi appuntamenti di un cliente (da oggi in poi). */
 export function useEventiCliente(clienteId?: string) {
-  const today = new Date();
-  const todayStr = `${today.getFullYear()}-${String(today.getMonth() + 1).padStart(2, '0')}-${String(today.getDate()).padStart(2, '0')}`;
+  const todayStr = dataRoma(new Date());
   return useQuery({
     queryKey: ["eventi", "cliente", clienteId, todayStr],
     enabled: !!clienteId,

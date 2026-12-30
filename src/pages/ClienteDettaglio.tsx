@@ -54,6 +54,7 @@ import {
 import { format } from "date-fns";
 import { it } from "date-fns/locale";
 import { useMemo, useState } from "react";
+import { StatoCommerciale } from "@/components/clienti/StatoCommerciale";
 import { formatEuro } from "@/lib/format";
 import { PageSkeleton, ListSkeleton } from "@/components/ui/page-skeleton";
 import { ClienteQuickActions } from "@/components/clienti/ClienteQuickActions";
@@ -86,7 +87,7 @@ const ClienteDettaglio = () => {
   const { data: promozioniAttive } = useCanvassAttive();
   const { data: promozioniScadute } = useCanvassScadute();
   const { data: clientReports = [] } = useClientReports(id);
-  const { data: reorderData = [] } = useClienteReorderTracking(id);
+  const { data: reorderData = [], isError: erroreRitmo, isLoading: caricoRitmo } = useClienteReorderTracking(id);
   const { data: aziendeTutte } = useAziende();
   const scadutePerCliente = useScadutePerCliente();
   const [expandedPromo, setExpandedPromo] = useState<string | null>(null);
@@ -192,7 +193,7 @@ const ClienteDettaglio = () => {
     (orderDate(b) ?? b.created_at ?? "").localeCompare(orderDate(a) ?? a.created_at ?? "")
   );
   const ultimoOrdineRec = ordiniOrdinati.find((o) => isCounted(o)) ?? null;
-  const inRitardo = reorderData.filter((r) => r.giorni_ritardo > 0);
+  const inRitardo = reorderData.filter((r) => r.da_ricontattare);
   const fatturatoDelta = clienteYoY && clienteYoY.prev.fatturato > 0
     ? ((clienteYoY.curr.fatturato - clienteYoY.prev.fatturato) / clienteYoY.prev.fatturato) * 100
     : null;
@@ -394,6 +395,9 @@ const ClienteDettaglio = () => {
           </div>
 
           <TabsContent value="panoramica" className="mt-0 space-y-6">
+            <StatoCommerciale cliente={cliente} fatturato={clienteYoY?.curr.fatturato} variazione={fatturatoDelta}
+              scadute={scadutePerCliente.isError || !scadutePerCliente.data ? undefined : scadutePerCliente.data.get(cliente.id)?.numero ?? 0}
+              ritmi={erroreRitmo || caricoRitmo ? undefined : reorderData} />
             <div className="grid gap-6 xl:grid-cols-3">
               <div className="rounded-xl border bg-card p-4 shadow-card sm:p-6 xl:col-span-2">
                 <div className="mb-4 flex flex-wrap items-baseline justify-between gap-2">
@@ -477,7 +481,7 @@ const ClienteDettaglio = () => {
                 <ul className="mt-2 divide-y">
                   {reorderData.map((rt) => {
                     const previsto = rt.prossimo_riordino_previsto ? new Date(rt.prossimo_riordino_previsto) : null;
-                    const ritardo = rt.giorni_ritardo > 0;
+                    const ritardo = rt.da_ricontattare;
                     return (
                       <li key={rt.id ?? rt.azienda_id} className="flex items-center gap-3 px-4 py-3 sm:px-6">
                         <div className="min-w-0 flex-1">

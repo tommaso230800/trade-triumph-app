@@ -6,6 +6,7 @@ import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/u
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
+import { Dettatura } from "./Dettatura";
 import { Textarea } from "@/components/ui/textarea";
 import { Calendar } from "@/components/ui/calendar";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
@@ -195,7 +196,7 @@ export function VisitFormDialog({ open, onOpenChange, visit, preselectedClientId
 
           {/* Note Visita */}
           <div className="space-y-2">
-            <Label>Note Visita</Label>
+            <Label>Note Visita</Label>{open && <Dettatura key={formData.client_id} aggiungi={t => setFormData(f => ({...f, note_visita: [f.note_visita,t].filter(Boolean).join(" ")}))} />}
             <Textarea
               value={formData.note_visita}
               onChange={(e) => setFormData({ ...formData, note_visita: e.target.value })}

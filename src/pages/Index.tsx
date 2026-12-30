@@ -1,3 +1,4 @@
+import { Oggi } from "@/components/dashboard/Oggi";
 // Dashboard principale — redesign "professional light"
 import { useMemo, useState, lazy, Suspense } from "react";
 import { isCounted } from "@/lib/metricsEngine";
@@ -178,10 +179,10 @@ const Index = () => {
   const { data: stats, isLoading: statsLoading, isPlaceholderData: statsPrecedenti } = useAdvancedKPIStats(kpiFilters, { mantieniPrecedenti: true });
 
   const { data: aziendeList, isLoading: aziendeLoading } = useAziende();
-  const { data: ordini, isLoading: ordiniLoading } = useOrdini();
+  const { data: ordini, isLoading: ordiniLoading, isError: ordiniErrore } = useOrdini();
   const { data: clienti } = useClienti();
   const { data: brands } = useBrands();
-  const { data: reorderAlerts, isLoading: reorderLoading } = useReorderAlerts();
+  const { data: reorderAlerts, isLoading: reorderLoading, isError: erroreRiordino } = useReorderAlerts();
 
   const [selectedOrderId, setSelectedOrderId] = useState<string | null>(null);
   const { data: selectedOrderRighe } = useOrdiniRighe(selectedOrderId ?? undefined);
@@ -413,6 +414,11 @@ const Index = () => {
               </h1>
             </div>
 
+          </header>
+          <Oggi ordini={ordini} clienti={clienti} ritardi={reorderAlerts} inCorso={ordiniLoading || reorderLoading} errore={ordiniErrore || erroreRiordino} />
+          <AzioniRapide className="xl:hidden" />
+          <div className="flex flex-wrap items-center justify-between gap-3">
+            <h2 className="text-xl font-semibold">Andamento</h2>
             <div className="flex items-center gap-2">
               <div ref={periodSeg.listRef} role="group" aria-label="Periodo" className="chip-group relative flex-1 md:flex-initial">
                 <SlidingThumb ref={periodSeg.thumbRef} />
@@ -433,11 +439,7 @@ const Index = () => {
                 <span className="hidden xl:inline">Esporta</span>
               </button>
             </div>
-          </header>
-
-          {/* Su computer barra laterale e "Nuovo" in alto coprono già queste azioni. */}
-          <AzioniRapide className="xl:hidden" />
-
+          </div>
           <div
             className={`grid grid-cols-1 gap-6 transition-opacity duration-200 xl:grid-cols-12 xl:items-start ${aggiornando ? "opacity-60" : ""}`}
             aria-busy={aggiornando || undefined}
