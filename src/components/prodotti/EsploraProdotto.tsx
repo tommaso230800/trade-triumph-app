@@ -2,9 +2,7 @@ import { useEffect, useState } from "react";
 import { AlertTriangle } from "lucide-react";
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { SearchableSelect } from "@/components/ui/searchable-select";
-import { Visualizzatore3D } from "@/components/tre-d/Visualizzatore3D";
 import { disposizioneCartone, prezzoCartone } from "@/lib/confezione";
-import { configurazioneAttendibile } from "@/lib/pallet";
 import { usePreferenza3D } from "@/lib/preferenze3d";
 import { formatEuro } from "@/lib/format";
 import { AnteprimaAR } from "./AnteprimaAR";
@@ -23,11 +21,10 @@ export type ProdottoEsplora = {
   prezzo_listino?: number | null;
 };
 
-type Vista = "pezzo" | "cartone" | "pallet" | "confronto";
+type Vista = "pezzo" | "cartone" | "confronto";
 const VISTE: { id: Vista; nome: string }[] = [
   { id: "pezzo", nome: "Pezzo" },
   { id: "cartone", nome: "Cartone" },
-  { id: "pallet", nome: "Pallet" },
   { id: "confronto", nome: "Confronta" },
 ];
 
@@ -46,14 +43,10 @@ function Dato({ nome, valore, testid }: { nome: string; valore: string; testid?:
 
 function Scheda({ p, mostraPrezzi }: { p: ProdottoEsplora; mostraPrezzi: boolean }) {
   const pz = pezziCartone(p);
-  const pallet = configurazioneAttendibile({ cartoniPerStrato: p.cartoni_per_strato, strati: p.strati });
-  const perPallet = pallet ? Number(p.cartoni_per_strato) * Number(p.strati) : null;
   return (
     <dl className="space-y-2">
       <Dato nome="Formato" valore={p.formato?.trim() || "N/D"} />
       <Dato nome="Pezzi per cartone" valore={pz ? nf(pz) : "N/D"} testid="esplora-pezzi-cartone" />
-      <Dato nome="Cartoni per pallet" valore={perPallet ? `${nf(perPallet)} (${p.cartoni_per_strato} × ${p.strati} strati)` : "N/D"} testid="esplora-cartoni-pallet" />
-      <Dato nome="Pezzi per pallet" valore={perPallet && pz ? nf(perPallet * pz) : "N/D"} />
       {mostraPrezzi && <Dato nome="Prezzo a pezzo" valore={euro(p.prezzo_listino)} testid="esplora-prezzo-pezzo" />}
       {mostraPrezzi && <Dato nome="Prezzo a cartone" valore={euro(prezzoCartone(p.prezzo_listino, p.pezzi_per_cartone))} testid="esplora-prezzo-cartone" />}
     </dl>
@@ -61,8 +54,6 @@ function Scheda({ p, mostraPrezzi }: { p: ProdottoEsplora; mostraPrezzi: boolean
 }
 
 /**
- * "Esplora" di un prodotto: pezzo, cartone aperto, pallet completo e confronto con
- * un'altra referenza. Usa solo foto caricate; il pallet resta uno schema logistico.
  */
 export function EsploraProdotto({ prodotto, altri = [], onClose, mostraPrezzi = true }: {
   prodotto: ProdottoEsplora | null;
@@ -74,47 +65,23 @@ export function EsploraProdotto({ prodotto, altri = [], onClose, mostraPrezzi = 
   const preferenza = usePreferenza3D();
   const [vista, setVista] = useState<Vista>("pezzo");
   const [altroId, setAltroId] = useState("");
-  const [richiesto3D, setRichiesto3D] = useState(false);
-  const [fallito, setFallito] = useState(false);
 
   useEffect(() => {
     setVista("pezzo");
     setAltroId("");
-    setFallito(false);
-    setRichiesto3D(false);
   }, [prodotto?.id]);
 
   if (!prodotto) return null;
   const pz = pezziCartone(prodotto);
-  const palletOk = configurazioneAttendibile({ cartoniPerStrato: prodotto.cartoni_per_strato, strati: prodotto.strati });
   const altro = altri.find((a) => a.id === altroId && a.id !== prodotto.id) ?? null;
-  const mostra3D = !fallito && preferenza !== "off" && (preferenza === "auto" || richiesto3D);
 
   const mancante = vista === "cartone" && !pz ? "Dato da completare: pezzi per cartone nella scheda del prodotto."
-    : vista === "pallet" && !palletOk ? "Dato da completare: cartoni per strato e strati nella scheda del prodotto."
     : vista === "confronto" && !altro ? "Scegli la seconda referenza da affiancare."
     : null;
 
-  const crea = async () => {
-    if (vista === "pallet") {
-      const cps = Number(prodotto.cartoni_per_strato);
-      const strati = Number(prodotto.strati);
-      return (await import("@/components/tre-d/scenaPallet")).creaPallet({
-        cartoniPerStrato: cps, strati, selezionato: null,
-        riempimento: Array.from({ length: strati }, () => ({ venduti: cps, omaggio: 0, vuoti: 0 })),
-      });
-    }
-    throw new Error("Solo il pallet usa uno schema geometrico");
-  };
-
-  const nota = vista === "pallet" ? "Pallet completo. Schema logistico indicativo, non in scala: non è la foto del prodotto."
-    : vista === "cartone" ? "Foto del singolo prodotto. I pezzi per cartone sono quelli registrati: non ricostruiamo una confezione inventata."
+  const nota = vista === "cartone" ? "Foto del singolo prodotto. I pezzi per cartone sono quelli registrati: non ricostruiamo una confezione inventata."
     : "Solo foto originali caricate sui singoli prodotti, senza confezioni generiche.";
 
-  const etichetta = vista === "pallet" ? `Pallet completo di ${prodotto.nome}`
-    : vista === "cartone" ? `Cartone aperto di ${prodotto.nome} con ${pz} pezzi`
-    : vista === "confronto" ? `${prodotto.nome} affiancato a ${altro?.nome ?? ""}`
-    : `Foto di ${prodotto.nome}`;
 
   return (
     <Dialog open onOpenChange={(v) => !v && onClose()}>
@@ -124,7 +91,7 @@ export function EsploraProdotto({ prodotto, altri = [], onClose, mostraPrezzi = 
           <DialogDescription>{[prodotto.codice, prodotto.formato?.trim() || "Formato N/D"].filter(Boolean).join(" · ")}</DialogDescription>
         </DialogHeader>
 
-        <div className="grid grid-cols-4 gap-1 rounded-lg bg-muted p-1" role="group" aria-label="Cosa vedere">
+        <div className="grid grid-cols-3 gap-1 rounded-lg bg-muted p-1" role="group" aria-label="Cosa vedere">
           {VISTE.map((v) => (
             <button key={v.id} type="button" aria-pressed={vista === v.id} onClick={() => setVista(v.id)}
               className={cn("min-h-11 rounded-lg px-1 text-sm font-semibold transition-colors", vista === v.id ? "bg-card text-foreground shadow-sm" : "text-muted-foreground hover:text-foreground")}>
@@ -150,13 +117,6 @@ export function EsploraProdotto({ prodotto, altri = [], onClose, mostraPrezzi = 
               <p className="flex items-start gap-2 rounded-lg border border-border bg-muted/40 p-3 text-sm" data-testid="esplora-mancante">
                 {vista !== "confronto" && <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0 text-warning" />}<span>{mancante}</span>
               </p>
-            ) : vista === "pallet" ? (
-              mostra3D ? <Visualizzatore3D chiave={`${prodotto.id}-pallet`} crea={crea} etichetta={etichetta}
-                onErrore={() => setFallito(true)} onSostituito={() => setFallito(true)} />
-                : <div className="space-y-2 rounded-lg border border-border p-4">
-                  <p className="text-sm tabular-nums">{prodotto.cartoni_per_strato} cartoni × {prodotto.strati} strati</p>
-                  {preferenza === "richiesta" && !fallito && <button type="button" className="min-h-11 rounded-lg border border-border px-3 text-sm" onClick={() => setRichiesto3D(true)}>Apri in 3D</button>}
-                </div>
             ) : vista === "confronto" && altro ? (
               <div className="space-y-4">{[prodotto, altro].map((p) => <div key={p.id} className="space-y-2">
                 <p className="text-sm font-semibold">{p.nome}</p>

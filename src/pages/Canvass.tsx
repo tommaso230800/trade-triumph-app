@@ -1,3 +1,4 @@
+import {Link as Strumento} from "react-router-dom";
 import { useState, useRef, useMemo } from "react";
 import { fatturatiContratti, type OrdinePremio } from "@/lib/premiContratti";
 import { useQuery } from "@tanstack/react-query";
@@ -177,6 +178,7 @@ export default function CanvassPage() {
           <div className="space-y-1">
             <p className="text-xs font-medium text-muted-foreground">Canvass</p>
             <h1 className="font-display text-2xl font-bold tracking-tight text-foreground"><TitoloAccento testo="Promozioni & PFA" /></h1>
+<div className="flex flex-wrap gap-4 text-sm font-medium"><Strumento className="inline-flex min-h-11 items-center" to="/lavoro/campagne">Analisi promo ↗</Strumento><Strumento className="inline-flex min-h-11 items-center" to="/lavoro/pfa">Obiettivi PFA ↗</Strumento></div>
             <p className="text-sm text-muted-foreground">Gestisci promozioni, sconti e premi fine anno</p>
           </div>
           <div className="flex flex-wrap gap-2">

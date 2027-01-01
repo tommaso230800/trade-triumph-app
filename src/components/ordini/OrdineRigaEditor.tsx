@@ -1,12 +1,11 @@
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
-import { Gift, Trash2, Boxes, Info, AlertTriangle } from "lucide-react";
+import { Gift, Trash2, Info, AlertTriangle } from "lucide-react";
 import { format } from "date-fns";
 import { formatCurrency } from "./ordiniShared";
 import type { LastOrderPriceInfo } from "@/lib/priceResolver";
 import { parseLocalDate } from "@/lib/periodRange";
-import { PalletRiga } from "./PalletRiga";
 
 interface OrdineRigaEditorProps {
   prodottoNome: string;
@@ -15,8 +14,6 @@ interface OrdineRigaEditorProps {
   problems?: string[];
   formato?: string | null;
   pezziPerCartone: number;
-  strati?: number;
-  cartoniPerStrato?: number;
   isOmaggio?: boolean;
   prezzoUnitario: string;
   quantitaPezzi: number;
@@ -36,8 +33,6 @@ interface OrdineRigaEditorProps {
   onChangeSc3: (value: string) => void;
   onRemove?: () => void;
   onAddOmaggio?: () => void;
-  /** Presente = la riga mostra "Vedi pallet" (cartoni dello stesso prodotto in tutto l'ordine). */
-  pallet?: { venduti: number; omaggio: number; daCatalogo?: boolean; variazioneTotale?: (cartoni: number) => number };
 }
 
 export function OrdineRigaEditor({
@@ -46,8 +41,6 @@ export function OrdineRigaEditor({
   problems = [],
   formato,
   pezziPerCartone,
-  strati,
-  cartoniPerStrato,
   isOmaggio,
   prezzoUnitario,
   quantitaPezzi,
@@ -67,7 +60,6 @@ export function OrdineRigaEditor({
   onChangeSc3,
   onRemove,
   onAddOmaggio,
-  pallet,
 }: OrdineRigaEditorProps) {
   const numCls = "h-11 rounded-lg border-order-line bg-order-paper px-3 text-right text-base tabular-nums sm:text-sm";
   const confezioneMancante = !(pezziPerCartone > 0);
@@ -114,9 +106,6 @@ export function OrdineRigaEditor({
               <span className="inline-flex items-center gap-1 font-medium text-warning"><AlertTriangle className="h-3 w-3" /> Pezzi per cartone da completare</span>
             ) : (
               <span className="font-medium text-order-ink">{pezziPerCartone} pz per cartone</span>
-            )}
-            {strati !== undefined && cartoniPerStrato !== undefined && strati * cartoniPerStrato > 1 && (
-              <span className="inline-flex items-center gap-1"> · <Boxes className="h-3 w-3" /> {strati * cartoniPerStrato} cart/pallet</span>
             )}
           </p>
         </div>
@@ -224,16 +213,6 @@ export function OrdineRigaEditor({
         </ul>
       )}
 
-      {pallet && (
-        <div className="mt-3">
-          <PalletRiga
-            prodottoNome={prodottoNome} cartoniPerStrato={cartoniPerStrato} strati={strati}
-            venduti={pallet.venduti} omaggio={pallet.omaggio} pezziSfusi={quantitaPezzi} cartoniRiga={quantitaCartoni}
-            onImpostaCartoni={isOmaggio ? undefined : onChangeQuantitaCartoni}
-            variazioneTotale={pallet.variazioneTotale} configurazioneDaCatalogo={pallet.daCatalogo}
-          />
-        </div>
-      )}
 
       {/* Lettura della riga: quantità in chiaro, pezzi totali, importo */}
       <div className="mt-4 space-y-3 border-t border-order-line pt-3" aria-live="polite">

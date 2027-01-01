@@ -4,8 +4,6 @@ import { supabase } from "@/integrations/supabase/client";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
-import { cartoniProdotto } from "@/lib/pallet";
-import { PalletRiga } from "./PalletRiga";
 
 type Riga = {
   id: string;
@@ -20,7 +18,6 @@ type Riga = {
 
 const nf = (n: number) => Number(n ?? 0).toLocaleString("it-IT");
 
-/** Righe dell'ordine in sola lettura, con il pallet di ogni prodotto. Nessuna quantità si modifica da qui. */
 export function RigheOrdineDettaglio({ ordineId }: { ordineId: string }) {
   const q = useQuery({
     queryKey: ["ordini_righe", ordineId, "dettaglio"],
@@ -41,14 +38,9 @@ export function RigheOrdineDettaglio({ ordineId }: { ordineId: string }) {
   const righe = q.data ?? [];
   if (!righe.length) return <p className="flex items-center gap-2 text-sm text-muted-foreground"><PackageOpen className="h-4 w-4" />Nessuna riga registrata per questo ordine.</p>;
 
-  const visti = new Set<string>();
   return (
     <ul className="space-y-2" data-testid="righe-dettaglio">
       {righe.map((r) => {
-        const primo = !visti.has(r.prodotto_id);
-        visti.add(r.prodotto_id);
-        const tot = cartoniProdotto(righe, r.prodotto_id);
-        const sfusi = righe.filter((x) => x.prodotto_id === r.prodotto_id).reduce((s, x) => s + Number(x.pezzi_sfusi ?? 0), 0);
         return (
           <li key={r.id} className="min-w-0 space-y-2 rounded-xl border p-3">
             <div className="flex items-start justify-between gap-3">
@@ -65,18 +57,6 @@ export function RigheOrdineDettaglio({ ordineId }: { ordineId: string }) {
                 <p className="text-xs text-muted-foreground">{nf(r.quantita_pezzi)} pezzi{Number(r.pezzi_sfusi) > 0 ? ` · ${nf(r.pezzi_sfusi)} sfusi` : ""}</p>
               </div>
             </div>
-            {primo && (
-              <PalletRiga
-                prodottoNome={r.prodotti?.nome ?? "prodotto"}
-                cartoniPerStrato={r.prodotti?.cartoni_per_strato}
-                strati={r.prodotti?.strati}
-                venduti={tot.venduti}
-                omaggio={tot.omaggio}
-                pezziSfusi={sfusi}
-                cartoniRiga={Number(r.quantita_cartoni)}
-                configurazioneDaCatalogo
-              />
-            )}
           </li>
         );
       })}

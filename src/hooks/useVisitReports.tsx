@@ -1,3 +1,4 @@
+import { leggiTutto } from "@/lib/ordiniContabili";
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import { supabase } from "@/integrations/supabase/client";
 import { useAuth } from "./useAuth";
@@ -37,9 +38,7 @@ export function useVisitReports(clienteId?: string) {
     queryFn: async () => {
       let q = supabase.from("visit_reports" as any).select("*").order("data_visita", { ascending: false });
       if (clienteId) q = q.eq("cliente_id", clienteId);
-      const { data, error } = await q;
-      if (error) throw error;
-      return (data || []) as unknown as VisitReport[];
+      return leggiTutto<VisitReport>((da,a) => q.order("id").range(da,a).returns<VisitReport[]>());
     },
   });
 }

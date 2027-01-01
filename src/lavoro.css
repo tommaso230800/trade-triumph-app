@@ -1,0 +1,373 @@
+.crm-page {
+  width: 100%;
+  margin-inline: auto;
+  max-width: 1536px;
+}
+.crm-page #contenuto {
+  min-width: 0;
+  scroll-margin-top: 1rem;
+}
+.crm-page #contenuto :where(h1, h2, h3) {
+  text-wrap: balance;
+  overflow-wrap: anywhere;
+}
+.crm-page #contenuto :where(button, a, input, select) {
+  scroll-margin-block: 6rem;
+}
+.crm-page #contenuto [role="tablist"] {
+  scroll-snap-type: x proximity;
+  scroll-padding-inline: 8px;
+  max-width: 100%;
+}
+.crm-page #contenuto [role="tab"] {
+  min-height: 44px;
+  scroll-snap-align: start;
+}
+.crm-page #contenuto table {
+  font-variant-numeric: tabular-nums;
+}
+.crm-page #contenuto th {
+  font-size: 0.75rem;
+  font-weight: 600;
+  letter-spacing: 0;
+  text-transform: none;
+}
+.crm-page #contenuto td {
+  vertical-align: middle;
+}
+.nav-heading {
+  padding: 1.125rem 0.875rem 0.375rem;
+  font-size: 0.75rem;
+  font-weight: 500;
+  color: hsl(var(--sidebar-foreground) / 0.7);
+}
+nav > div:first-child > .nav-heading {
+  padding-top: 0.25rem;
+}
+.design-amg {
+  --background: 218 24% 97%;
+  --foreground: 218 32% 14%;
+  --muted: 217 23% 94%;
+  --muted-foreground: 216 15% 39%;
+  --border: 218 20% 89%;
+  --sidebar-background: 218 31% 13%;
+  --sidebar-accent: 218 24% 25%;
+  --amg-graphite: 218 31% 15%;
+  --scatto-line: var(--border);
+  --scatto-muted: var(--muted-foreground);
+  --scatto-ink: var(--foreground);
+  --shadow-card: 0 2px 6px #152b4606;
+}
+.design-amg .crm-page :is(.ui-card, .shadow-card):not(.amg-order) {
+  border-radius: 16px;
+  box-shadow: var(--shadow-card);
+}
+.design-amg .crm-page .crm-tools {
+  padding-bottom: 0.875rem;
+  border-bottom: 1px solid hsl(var(--border));
+  margin-bottom: 1.375rem;
+}
+.design-amg .crm-page #contenuto h1 {
+  font-weight: 650;
+  line-height: 1.2;
+  letter-spacing: -0.04em;
+}
+.design-amg .crm-page #contenuto :is(h2, h3) {
+  letter-spacing: -0.02em;
+}
+.design-amg .crm-page #contenuto .ui-card :is(h2, h3) {
+  font-size: 1rem;
+  line-height: 1.35;
+}
+.design-amg
+  :is(.crm-page, [role="dialog"])
+  :is(input:not([type="checkbox"], [type="radio"]), textarea, [role="combobox"]) {
+  border-radius: 10px;
+  box-shadow: none;
+}
+.design-amg [role="dialog"]:not([data-vaul-drawer]) {
+  border-color: hsl(var(--border));
+}
+.design-amg .crm-page #contenuto [role="tablist"] {
+  background: hsl(var(--muted));
+  border-radius: 12px;
+  padding: 4px;
+}
+.design-amg .crm-page #contenuto [role="tab"][data-state="active"] {
+  background: hsl(var(--card));
+  border-radius: 9px;
+  color: hsl(var(--foreground));
+  box-shadow: 0 1px 3px #1c304116;
+}
+.design-amg .crm-page #contenuto th {
+  background: hsl(var(--muted) / 0.65);
+  height: 44px;
+}
+.design-amg .amg-dock {
+  border-radius: 20px;
+  box-shadow: 0 4px 16px #0f172a24;
+}
+.amg-today {
+  display: grid;
+  gap: 16px;
+  min-width: 0;
+  grid-template-columns: minmax(0, 1fr);
+}
+.amg-today .brief-link,
+.month-strip {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 14px 18px;
+  font-size: 0.875rem;
+  font-weight: 500;
+  background: hsl(var(--card));
+  border: 1px solid hsl(var(--border));
+  border-radius: 16px;
+}
+.amg-today .brief-link {
+  color: hsl(var(--sidebar-foreground));
+  background: hsl(var(--sidebar-background));
+}
+.month-strip strong {
+  letter-spacing: -0.04em;
+}
+.amg-work {
+  display: grid;
+  gap: 18px;
+  grid-template-columns: minmax(0, 1fr);
+  max-width: 1160px;
+  margin: auto;
+  font-size: 0.875rem;
+}
+.amg-work :is(h2, h3, strong) {
+  font-weight: 600;
+}
+.amg-work h2 {
+  font-size: 1rem;
+}
+.amg-work :is(p, small, summary) {
+  overflow-wrap: anywhere;
+}
+.amg-work small,
+.amg-hint {
+  display: block;
+  color: hsl(var(--muted-foreground));
+  font-size: 0.8125rem;
+  line-height: 1.5;
+}
+.amg-work .box {
+  background: hsl(var(--card));
+  border: 1px solid hsl(var(--border));
+  border-radius: 16px;
+  padding: clamp(16px, 2vw, 24px);
+  min-width: 0;
+}
+.amg-work .box > * + * {
+  margin-top: 12px;
+}
+.amg-work :is(input:not([type="checkbox"]), select, textarea) {
+  width: 100%;
+  min-width: 0;
+  max-width: 100%;
+  min-height: 44px;
+  border: 1px solid hsl(var(--input));
+  padding: 8px 10px;
+  background: hsl(var(--card));
+  border-radius: 10px;
+  font-size: 1rem;
+  color: inherit;
+}
+.amg-work label {
+  display: grid;
+  gap: 5px;
+  font-size: 0.8125rem;
+  font-weight: 500;
+}
+.amg-work .controls {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 190px), 1fr));
+  align-items: end;
+  gap: 12px;
+}
+.amg-work .actions {
+  display: flex;
+  gap: 8px;
+  align-items: center;
+  flex-wrap: wrap;
+}
+.amg-work :is(.action, .go) {
+  min-height: 44px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  border-radius: 10px;
+  padding: 9px 14px;
+  font-weight: 500;
+  text-align: center;
+  border: 1px solid hsl(var(--border));
+  background: hsl(var(--card));
+}
+.amg-work .go {
+  background: hsl(var(--primary));
+  border-color: transparent;
+  color: hsl(var(--primary-foreground));
+}
+.amg-work .action:hover {
+  background: hsl(var(--muted));
+}
+.amg-work :disabled {
+  opacity: 0.55;
+  cursor: not-allowed;
+}
+.amg-work .line {
+  border-top: 1px solid hsl(var(--border));
+  padding-top: 12px;
+  overflow-wrap: anywhere;
+}
+.amg-work summary {
+  cursor: pointer;
+  min-height: 44px;
+  padding-block: 10px;
+  font-weight: 500;
+}
+.amg-work details[open] > summary {
+  margin-bottom: 8px;
+}
+.amg-work .tiles {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 130px), 1fr));
+  gap: 8px;
+}
+.amg-work .tiles > div {
+  padding: 12px;
+  background: hsl(var(--muted) / 0.65);
+  border-radius: 12px;
+  overflow-wrap: anywhere;
+}
+.amg-work .tiles strong {
+  display: block;
+  font-variant-numeric: tabular-nums;
+  letter-spacing: -0.03em;
+  font-size: 1.125rem;
+}
+.amg-work .matrix {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, 144px), 1fr));
+  gap: 8px;
+}
+.amg-work .matrix button {
+  padding: 12px;
+  text-align: left;
+  border-radius: 10px;
+  border: 1px solid hsl(var(--border));
+  overflow-wrap: anywhere;
+  background: hsl(var(--card));
+}
+.amg-work .matrix button[aria-pressed="true"] {
+  outline: 2px solid hsl(var(--primary));
+}
+.amg-work .matrix small::before {
+  content: "";
+  display: inline-block;
+  width: 8px;
+  height: 8px;
+  background: var(--dot, #828995);
+  border-radius: 50%;
+  margin-right: 6px;
+}
+@media (max-width: 640px) {
+  .crm-page #contenuto > div.space-y-6 > * + * {
+    margin-top: 16px;
+  }
+  .design-amg .crm-page .crm-tools {
+    padding-bottom: 10px;
+    margin-bottom: 16px;
+  }
+  .design-amg .crm-page .ui-card > div.p-6 {
+    padding: 16px;
+  }
+  .design-amg .crm-page #contenuto :is(input:not([type="checkbox"], [type="radio"]), select, textarea),
+  .design-amg [role="dialog"] :is(input:not([type="checkbox"], [type="radio"]), select, textarea) {
+    font-size: 16px;
+  }
+  .amg-today [aria-label="Filtra le priorità"] {
+    overflow-x: auto;
+    flex-wrap: nowrap;
+  }
+  .amg-today [aria-label="Filtra le priorità"] button {
+    min-width: max-content;
+    padding-inline: 5px;
+  }
+  .amg-today {
+    gap: 12px;
+  }
+  .amg-work {
+    gap: 12px;
+  }
+  .amg-work .matrix {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+.amg-today .brief-link {
+  padding: 10px 14px;
+  min-height: 44px;
+  gap: 7px;
+  border-radius: 12px;
+}
+.amg-work :is(details[open], .line) > .actions {
+  margin-block: 10px;
+}
+.amg-work details[open] > .controls {
+  margin-block: 12px;
+}
+.amg-work summary::marker {
+  color: hsl(var(--muted-foreground));
+}
+.amg-work progress {
+  accent-color: hsl(var(--primary));
+}
+.amg-work .box > .line:first-child {
+  border-top: 0;
+  padding-top: 0;
+}
+.amg-work :is(.tiles, .controls, .box, form) > * {
+  min-width: 0;
+}
+.amg-work .matrix button:focus-visible,
+.amg-work a:focus-visible,
+.amg-work summary:focus-visible {
+  outline: 2px solid hsl(var(--ring));
+  outline-offset: 2px;
+}
+.amg-work nav {
+  scrollbar-width: thin;
+}
+.amg-work button.line {
+  display: block;
+  width: 100%;
+  padding-bottom: 4px;
+}
+@media (max-width: 640px) {
+  .amg-today .brief-link {
+    padding: 8px 11px;
+  }
+  .amg-today :is(h1, .month-strip strong) {
+    font-size: 1.28rem;
+  }
+  .amg-today .month-strip {
+    padding: 10px 12px;
+  }
+  .amg-today section:has(h2 > svg) {
+    padding: 14px 16px;
+  }
+  .amg-work nav {
+    scrollbar-width: none;
+    mask-image: linear-gradient(to right, #000 95%, transparent);
+    padding-right: 16px;
+  }
+  .amg-work .actions :is(.action, .go) {
+    padding: 9px 11px;
+  }
+}

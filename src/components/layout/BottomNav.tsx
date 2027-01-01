@@ -21,7 +21,7 @@ const items: BottomNavItem[] = [
 
 const amgItems = [
   { href: "/", name: "Oggi", icon: Home },
-  { href: "/prepara-visita", name: "Visite", icon: CalendarDays },
+  { href: "/lavoro/agenda", name: "Agenda", icon: CalendarDays },
   { href: "/ordini?nuovo=1", name: "Ordine", icon: Plus, create: true },
   { href: "/ordini", name: "Ordini", icon: FileText },
   { href: "/assistente", name: "DOT", icon: Sparkles },

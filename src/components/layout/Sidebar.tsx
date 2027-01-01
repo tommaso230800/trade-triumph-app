@@ -1,6 +1,6 @@
 import { Link, useLocation, useNavigate } from "react-router-dom";
 import {
-  LayoutDashboard,
+  LayoutDashboard, CalendarDays, Truck, Target, ChartNoAxesCombined,
   Building2,
   Users,
   ShoppingCart,
@@ -54,6 +54,7 @@ type NavItem = {
   name: string;
   /** Etichetta breve per la barra compatta (iPad orizzontale). */
   short?: string;
+  gruppo?: string;
   href: string;
   icon: React.ComponentType<{ className?: string }>;
   children?: NavChild[];
@@ -62,7 +63,7 @@ type NavItem = {
 };
 
 const baseNavigation: NavItem[] = [
-  { name: "Home", href: "/", icon: LayoutDashboard },
+  { name: "Oggi", href: "/", icon: LayoutDashboard },
   { name: NOME_PREDEFINITO, href: "/assistente", icon: Sparkles },
   { name: "Ordini", href: "/ordini", icon: ShoppingCart },
   { name: "Analytics", href: "/analytics", icon: BarChart3 },
@@ -120,13 +121,24 @@ export function Sidebar({ mobileOpen, onMobileOpenChange }: SidebarProps) {
     );
     // Mail: solo per il profilo che usa l'agente email, subito dopo Ordini.
     if (mailAbilitata) items.splice(items.findIndex(item => item.href === "/ordini") + 1, 0, { name: "Mail", href: "/mail", icon: Mail, badge: daSistemare || undefined });
-    if (amg) {
-      const clienti = items.findIndex(item => item.href === "/clienti");
-      if (clienti >= 0) items.splice(1, 0, ...items.splice(clienti, 1));
-      items.push({ name: "Mappa", href: "/mappa", icon: MapPin });
-      return items.map(item => item.href === "/analytics" ? { ...item, name: "KPI" } : item);
-    }
-    return items;
+    items.push(
+      {name:"Agenda",href:"/lavoro/agenda",icon:CalendarDays},
+      {name:"Consegne",href:"/lavoro/consegne",icon:Truck},
+      {name:"Opportunità",href:"/lavoro/occasioni",icon:Target},
+      {name:"Rendimento",href:"/lavoro/visite",icon:ChartNoAxesCombined},
+      {name:"Mappa",href:"/mappa",icon:MapPin},
+      {name:"Andamento",href:"/andamento",icon:Activity},
+    );
+    const sezioni = [
+      ["Giornata","/","/lavoro/agenda","/promemoria","/assistente","/mail"],
+      ["Commerciale","/clienti","/ordini","/lavoro/consegne","/lavoro/occasioni","/riordino","/aziende","/canvass"],
+      ["Sul territorio","/prepara-visita","/mappa","/conversazioni","/ai-commerciale"],
+      ["Risultati","/andamento","/analytics","/lavoro/visite","/statistiche","/provvigioni","/intelligenza-commerciale"]
+    ];
+    return sezioni.flatMap(([gruppo,...links])=>links.flatMap((link,index)=>{
+      const item=items.find(n=>n.href===link);
+      return item?[{...item, gruppo:index===0?gruppo:undefined}]:[];
+    }));
   }, [aziende, mailAbilitata, daSistemare, amg]);
 
   const nuovoOrdine = amg && (
@@ -363,7 +375,10 @@ export function Sidebar({ mobileOpen, onMobileOpenChange }: SidebarProps) {
         {nuovoOrdine}
         <nav className="min-h-0 flex-1 space-y-1 overflow-y-auto px-3 py-4">
           {navigation.map((item) => (
-            <NavItemComponent key={item.name} item={item} />
+            <div key={item.href}>
+              {item.gruppo && <p className="nav-heading">{item.gruppo}</p>}
+              <NavItemComponent item={item} />
+            </div>
           ))}
         </nav>
         <BottomActionsSection />
@@ -405,7 +420,10 @@ export function Sidebar({ mobileOpen, onMobileOpenChange }: SidebarProps) {
             </>
           )}
           {navigation.map((item) => (
-            <NavItemComponent key={item.name} item={item} />
+            <div key={item.href}>
+              {item.gruppo && <p className="nav-heading">{item.gruppo}</p>}
+              <NavItemComponent item={item} />
+            </div>
           ))}
         </nav>
 

@@ -1,3 +1,4 @@
+import {Confronto} from "@/components/lavoro/Prezzi";
 import { creaOmaggio, totaleNetto } from "@/lib/simulazione";
 import { Simulatore } from "./Simulatore";
 import { useEffect, useMemo, useRef, useState } from "react";
@@ -77,7 +78,6 @@ import { ProductPicker } from "./ProductPicker";
 import { NuovoProdottoRapidoDialog } from "./NuovoProdottoRapidoDialog";
 import { formatCurrency, parseDecimalInput, TIPI_PAGAMENTO } from "./ordiniShared";
 import { orderTotals, rowProblems } from "@/lib/orderTotals";
-import { cartoniProdotto } from "@/lib/pallet";
 import { accisaTotale, accisaValida } from "@/lib/accisa";
 import { supabase } from "@/integrations/supabase/client";
 import { saveOrderDraft, deleteOrderDraft, invalidateOrderDrafts, type OrderDraftRow } from "@/hooks/useOrderDrafts";
@@ -735,13 +735,6 @@ export function NuovoOrdineDialog({ open, onOpenChange, onOrderCreated, prefill,
     return totaleNetto(subtotale, sconto, scontoMerce);
   };
 
-  // Anteprima di "Completa strato/pallet": stesso calcolo del totale, con i cartoni proposti.
-  const variazioneTotalePallet = (index: number, cartoni: number): number => {
-    const subtotale = righeOrdine.reduce((sum, riga, i) => sum + rigaSubtotale(i === index ? { ...riga, quantita_cartoni: cartoni } : riga), 0);
-    const nuovo = totaleNetto(subtotale, parseDecimalInput(formData.sconto), parseDecimalInput(formData.sconto_merce));
-    return nuovo - calcolaTotale();
-  };
-
   const calcolaProdottiTotali = () =>
     righeOrdine.reduce((sum, riga) => sum + riga.quantita_pezzi + riga.quantita_cartoni * riga.pezzi_per_cartone, 0);
 
@@ -1302,7 +1295,7 @@ export function NuovoOrdineDialog({ open, onOpenChange, onOrderCreated, prefill,
                       key={`${riga.prodotto_id}-${index}`}
                       prodottoNome={riga.prodotto_nome} prodottoCodice={riga.prodotto_codice} formato={riga.formato} pezziPerCartone={riga.pezzi_per_cartone}
                       problems={showProblems ? problemsOf(riga) : problemsOf(riga).filter((p) => p === "Pezzi per cartone da completare")}
-                      strati={riga.strati} cartoniPerStrato={riga.cartoni_per_strato} isOmaggio={riga.is_omaggio}
+                      isOmaggio={riga.is_omaggio}
                       prezzoUnitario={riga.prezzo_unitario} quantitaPezzi={riga.quantita_pezzi} quantitaCartoni={riga.quantita_cartoni}
                       sc1={riga.sc1} sc2={riga.sc2} sc3={riga.sc3} subtotale={rigaSubtotale(riga)}
                       prezzoSourceLabel={riga.is_omaggio ? undefined : PRICE_SOURCE_LABELS[riga.prezzo_source]} prezzoSourceInfo={riga.prezzo_source_info}
@@ -1310,9 +1303,9 @@ export function NuovoOrdineDialog({ open, onOpenChange, onOrderCreated, prefill,
                       onChangeQuantitaPezzi={(v) => updateRiga(index, "quantita_pezzi", v)} onChangeQuantitaCartoni={(v) => updateRiga(index, "quantita_cartoni", v)}
                       onChangeSc1={(v) => updateRiga(index, "sc1", v)} onChangeSc2={(v) => updateRiga(index, "sc2", v)} onChangeSc3={(v) => updateRiga(index, "sc3", v)}
                       onRemove={() => setRemoveIndex(index)} onAddOmaggio={riga.is_omaggio ? undefined : () => addOmaggioFromRiga(index)}
-                      pallet={{ ...cartoniProdotto(righeOrdine, riga.prodotto_id), variazioneTotale: (c) => variazioneTotalePallet(index, c) }}
                     />
                   ))}
+                  <Confronto c={formData.cliente_id} eur={calcolaTotale()} rows={righeOrdine.map(r=>({...r,ordine_id:"draft",prezzo_unitario:parseDecimalInput(r.prezzo_unitario),sc1:parseDecimalInput(r.sc1),sc2:parseDecimalInput(r.sc2),sc3:parseDecimalInput(r.sc3)}))}/>
                   <Button type="button" variant="outline" className="h-12 w-full gap-2 rounded-xl border-dashed border-order-line bg-transparent text-order-ink hover:bg-order-surface" onClick={() => setPickerOpen(true)}>
                     <Plus className="h-4 w-4" /> Aggiungi altro prodotto
                   </Button>

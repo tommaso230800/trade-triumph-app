@@ -86,7 +86,7 @@ export function OrdineDettaglioNotifica({ ordineId, esitoEmail, onClose, onShowP
               </ul>
             )}
             <section className="space-y-2">
-              <h3 className="flex items-center gap-2 text-sm font-semibold"><Boxes className="h-4 w-4" />Righe e pallet</h3>
+              <h3 className="flex items-center gap-2 text-sm font-semibold"><Boxes className="h-4 w-4" />Righe ordine</h3>
               <RigheOrdineDettaglio ordineId={o.id} />
             </section>
             <section className="space-y-2">

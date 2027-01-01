@@ -7,5 +7,6 @@ const soloInMemoria = new Set([
 ]);
 
 export function consentiCacheLocale(chiave: readonly unknown[]) {
+  if (chiave[0] === "ordini" && ["lavoro-righe","registro"].includes(String(chiave[1]))) return false;
   return typeof chiave[0] === "string" && !soloInMemoria.has(chiave[0]);
 }

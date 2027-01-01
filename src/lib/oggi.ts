@@ -1,3 +1,4 @@
+import { reale } from "./lavoro";
 import type { Ordine } from "@/hooks/useOrdini";
 import type { Evento } from "@/hooks/useEventi";
 import type { ScadenzaAperta } from "@/hooks/useAssistente";
@@ -9,7 +10,7 @@ import { mancataConsegna, statoEmail, type RiepilogoEmail } from "./statiEmail";
 
 export type Azione = {
   id: string;
-  gruppo: "Ordini" | "Incassi" | "Vendite";
+  gruppo: "Agenda" | "Ordini" | "Incassi" | "Vendite";
   titolo: string;
   motivo: string;
   dettaglio: string;
@@ -46,6 +47,12 @@ export function azioniOggi(oggi: string, attivi: Ordine[], stati: Record<string,
       dettaglio: m.azione?.motivo || m.oggetto, link: "/mail?id="+encodeURIComponent(m.id) });
   }
   for (const o of attivi) {
+    if (!reale(o)) continue;
+    const problema = o.stato_consegna === "problema" || o.stato_consegna === "parziale";
+    const scaduta = o.data_consegna_prevista && o.data_consegna_prevista < oggi && !o.data_consegna_effettiva && o.stato_consegna !== "consegnata";
+    if (problema || scaduta) azioni.push({ id:"c"+o.id, titolo:o.clienti?.nome || o.codice, gruppo:"Ordini", livello:1,
+      motivo:problema ? "Consegna "+(o.stato_consegna==="parziale"?"parziale":"con problema") : "Verifica consegna",
+      giorni:giorni(o.data_consegna_prevista||oggi), dettaglio:[o.aziende?.nome,o.codice].filter(Boolean).join(" · "), link:"/lavoro/consegne?ordine="+o.id });
     const stato = statoEmail(stati[o.id]);
     const errore = mancataConsegna(stati[o.id]);
     const incerto = stato === "incerta";

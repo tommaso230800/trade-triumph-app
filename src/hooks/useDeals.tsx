@@ -1,3 +1,4 @@
+import { leggiTutto } from "@/lib/ordiniContabili";
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import { supabase } from "@/integrations/supabase/client";
 import { useAuth } from "./useAuth";
@@ -59,9 +60,7 @@ export function useDeals(statusFilter?: Deal["status"] | "tutti") {
         query = query.eq("status", statusFilter);
       }
 
-      const { data, error } = await query;
-      if (error) throw error;
-      return data as Deal[];
+      return leggiTutto<Deal>((da,a) => query.order("id").range(da,a).returns<Deal[]>());
     },
     enabled: !!user,
   });

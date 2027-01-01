@@ -6,7 +6,7 @@ import { it } from "date-fns/locale";
 
 /** Nome della sezione dal primo tratto dell'indirizzo (stessi nomi del menu). */
 const SEZIONI: Record<string, string> = {
-  "": "Home",
+  "": "Oggi", andamento:"Andamento", lavoro:"Lavoro",
   ordini: "Ordini",
   mail: "Mail",
   analytics: "Analytics",
