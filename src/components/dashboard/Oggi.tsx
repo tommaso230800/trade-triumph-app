@@ -11,6 +11,7 @@ import {
   Receipt,
   RotateCw,
 } from "lucide-react";
+import { useNomiAgenzia } from "@/hooks/useAgency";
 import { useUpcomingEventi } from "@/hooks/useEventi";
 import type { Cliente } from "@/hooks/useClienti";
 import type { Ordine } from "@/hooks/useOrdini";
@@ -24,6 +25,7 @@ import { isCounted } from "@/lib/metricsEngine";
 import { azioniOggi, dataRoma, prossimi, percorso, type Azione } from "@/lib/oggi";
 
 import { giornoBreve } from "@/lib/chatCliente";
+import { personeImpegno, riguarda } from "@/lib/impegni";
 import type { ReorderAlert } from "@/hooks/useReorderTracking";
 import { cn } from "@/lib/utils";
 
@@ -49,7 +51,7 @@ function Riga({ a }: { a: Azione }) {
           <span className="flex items-center justify-between gap-2">
             <strong className="truncate font-semibold">{a.titolo}</strong>
             <span className="shrink-0 text-xs tabular-nums text-scatto-muted">
-              {a.giorni ? `${a.giorni} gg` : "Oggi"}
+              {a.quando ?? (a.giorni ? `${a.giorni} gg` : "Oggi")}
             </span>
           </span>
           <span className="block font-medium">{a.motivo}</span>
@@ -136,7 +138,8 @@ export function Oggi({ children, ordini, clienti, ritardi, inCorso, errore }: Pr
       gruppo: "Agenda",
       titolo: p.titolo,
       motivo: quandoLabel(p.data_promemoria),
-      dettaglio: p.descrizione || "Promemoria",
+      dettaglio:
+        [clienti?.find((c) => c.id === p.cliente_id)?.nome, p.descrizione].filter(Boolean).join(" · ") || "Promemoria",
       giorni: Math.max(0, (Date.parse(oggi) - Date.parse(dataRoma(new Date(p.data_promemoria)))) / 86400000),
       livello: p.priorita === "alta" ? 0 : 2,
       link: "/promemoria?id=" + p.id,
@@ -160,8 +163,11 @@ export function Oggi({ children, ordini, clienti, ritardi, inCorso, errore }: Pr
     scadute.isLoading ||
     agente.isLoading ||
     (agente.abilitato && (posta.isLoading || daAbbinare.isLoading));
-  const impegni = prossimi(eventi.data ?? [], ora);
+  // L'agenda è dell'agenzia: qui contano i miei impegni e quelli non assegnati.
+  const { mio, isLoading: caricoNomi } = useNomiAgenzia();
+  const impegni = caricoNomi ? [] : prossimi((eventi.data ?? []).filter((e) => riguarda(e.descrizione, mio)), ora);
   const prossimo = impegni[0];
+  const altri = personeImpegno(prossimo?.descrizione).filter((p) => p !== mio);
   const giro = impegni
     .filter((e) => e.data === oggi)
     .flatMap((e) => {
@@ -255,7 +261,9 @@ export function Oggi({ children, ordini, clienti, ritardi, inCorso, errore }: Pr
               </p>
               <h3 className="break-words text-xl font-semibold">{prossimo.clienti?.nome || prossimo.titolo}</h3>
               <p className="break-words text-sm text-scatto-muted">
-                {[prossimo.clienti?.nome && prossimo.titolo, prossimo.luogo].filter(Boolean).join(" · ")}
+                {[prossimo.clienti?.nome && prossimo.titolo, prossimo.luogo, altri.length && "con " + altri.join(", ")]
+                  .filter(Boolean)
+                  .join(" · ")}
               </p>
               {!!daProporre?.length && (
                 <p className="mt-2 text-sm">
@@ -267,7 +275,7 @@ export function Oggi({ children, ordini, clienti, ritardi, inCorso, errore }: Pr
             <p className="text-sm">
               {eventi.isError
                 ? "Agenda non disponibile"
-                : eventi.isLoading
+                : eventi.isLoading || caricoNomi
                   ? "Carico l’agenda…"
                   : "Nessun appuntamento in programma."}
             </p>

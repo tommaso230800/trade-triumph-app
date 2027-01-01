@@ -122,8 +122,17 @@ export default function CanvassPage() {
   };
 
   const handleSaveContratto = async (form: ContrattoFormData) => {
+    // Il database vuole sempre un cliente, anche per un contratto di consorzio: si indica il primo
+    // associato in ordine alfabetico. Fanno fede `is_consorzio` e `consorzio`, mai quel nome.
+    const clienteId = form.is_consorzio
+      ? clienti.filter((c) => c.consorzio === form.consorzio).sort((a, b) => a.nome.localeCompare(b.nome, "it") || a.id.localeCompare(b.id))[0]?.id
+      : form.cliente_id;
+    if (!clienteId) {
+      toast.error("Nessun cliente è associato a questo consorzio. Indica il consorzio nella scheda di almeno un cliente, poi riprova.");
+      return;
+    }
     const contrattoData = {
-      cliente_id: form.is_consorzio ? null : form.cliente_id,
+      cliente_id: clienteId,
       azienda_id: form.azienda_id,
       anno: form.anno,
       percentuale_premio: form.percentuale_premio,
@@ -139,12 +148,13 @@ export default function CanvassPage() {
       })),
     };
 
-    if (editingContratto) {
-      await updateContratto.mutateAsync({ id: editingContratto.id, ...contrattoData });
-    } else {
-      await createContratto.mutateAsync(contrattoData);
+    try {
+      if (editingContratto) await updateContratto.mutateAsync({ id: editingContratto.id, ...contrattoData });
+      else await createContratto.mutateAsync(contrattoData);
+    } catch {
+      return; // messaggio già mostrato: la scheda resta aperta per correggere e riprovare
     }
-    
+
     setEditingContratto(null);
     setIsContrattoDialogOpen(false);
   };

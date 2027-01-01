@@ -15,8 +15,10 @@ export type Evento = {
   cliente_id: string | null;
   tipo: "meeting" | "presentazione" | "visita" | "altro";
   created_at: string;
+  updated_at?: string | null;
   clienti?: { nome: string } | null;
 };
+export type NuovoEvento = Omit<Evento, "id" | "user_id" | "created_at" | "updated_at" | "clienti">;
 
 export function useEventi(selectedDate?: Date) {
   // Format date to YYYY-MM-DD for query key
@@ -101,7 +103,7 @@ export function useCreateEvento() {
   const queryClient = useQueryClient();
 
   return useMutation({
-    mutationFn: async (evento: Omit<Evento, "id" | "user_id" | "created_at" | "clienti">) => {
+    mutationFn: async (evento: NuovoEvento) => {
       const { data: { user } } = await supabase.auth.getUser();
       const { data, error } = await supabase
         .from("eventi")
@@ -113,29 +115,58 @@ export function useCreateEvento() {
     },
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ["eventi"] });
-      toast.success("Evento creato!");
+      toast.success("Appuntamento aggiunto");
     },
-    onError: (error) => {
-      toast.error("Errore: " + error.message);
-    },
+    onError: () => toast.error("Appuntamento non salvato. Controlla la connessione e riprova."),
   });
 }
 
-export function useDeleteEvento() {
+/** Modifica un appuntamento solo se nel frattempo nessun collega l'ha cambiato. */
+export function useUpdateEvento() {
   const queryClient = useQueryClient();
 
   return useMutation({
-    mutationFn: async (id: string) => {
-      const { error } = await supabase.from("eventi").delete().eq("id", id);
+    mutationFn: async ({ prima, dopo }: { prima: Evento; dopo: NuovoEvento }) => {
+      const q = supabase.from("eventi").update(dopo).eq("id", prima.id);
+      const { data, error } = await (prima.updated_at ? q.eq("updated_at", prima.updated_at) : q.is("updated_at", null)).select("id");
+      if (error) throw error;
+      if (!data?.length) throw new Error("cambiato");
+    },
+    onSuccess: () => toast.success("Appuntamento aggiornato"),
+    onError: (e) =>
+      toast.error(
+        e.message === "cambiato"
+          ? "Un collega ha appena cambiato questo appuntamento. Riaprilo per vedere com’è ora."
+          : "Appuntamento non salvato. Controlla la connessione e riprova.",
+      ),
+    onSettled: () => queryClient.invalidateQueries({ queryKey: ["eventi"] }),
+  });
+}
+
+/** Elimina un appuntamento; per qualche secondo si può ripristinare con "Annulla". */
+export function useDeleteEvento() {
+  const queryClient = useQueryClient();
+  const aggiorna = () => queryClient.invalidateQueries({ queryKey: ["eventi"] });
+  const ripristina = async ({ clienti: _cliente, ...riga }: Evento) => {
+    const { error } = await supabase.from("eventi").insert(riga);
+    if (error) toast.error("Appuntamento non ripristinato. Aggiungilo di nuovo dall’agenda.");
+    else toast.success("Appuntamento ripristinato");
+    void aggiorna();
+  };
+
+  return useMutation({
+    mutationFn: async (evento: Evento) => {
+      const { error } = await supabase.from("eventi").delete().eq("id", evento.id);
       if (error) throw error;
     },
-    onSuccess: () => {
-      queryClient.invalidateQueries({ queryKey: ["eventi"] });
-      toast.success("Evento eliminato!");
+    onSuccess: (_, evento) => {
+      void aggiorna();
+      toast.success("Appuntamento eliminato", {
+        duration: 8000,
+        action: { label: "Annulla", onClick: () => void ripristina(evento) },
+      });
     },
-    onError: (error) => {
-      toast.error("Errore: " + error.message);
-    },
+    onError: () => toast.error("Appuntamento non eliminato. Controlla la connessione e riprova."),
   });
 }
 

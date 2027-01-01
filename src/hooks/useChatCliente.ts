@@ -1,6 +1,8 @@
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { supabase } from "@/integrations/supabase/client";
 import { useAuth } from "@/hooks/useAuth";
+import { useNomiAgenzia } from "@/hooks/useAgency";
+import { descrizioneImpegno } from "@/lib/impegni";
 import type { Json } from "@/integrations/supabase/types";
 import {
   descriviAzione,
@@ -175,6 +177,7 @@ export class ErroreChat extends Error {}
 export function useChatAzioni(cliente: ClienteChat | null | undefined) {
   const qc = useQueryClient();
   const { user } = useAuth();
+  const { mio } = useNomiAgenzia();
 
   const aggiorna = async () => {
     await Promise.all([
@@ -248,9 +251,14 @@ export function useChatAzioni(cliente: ClienteChat | null | undefined) {
       }
       const dest = rigaDaSalvare(a.dati, cliente.id);
       if (!dest) continue;
+      // L'agenda è dell'agenzia: l'appuntamento preso in chat è di chi scrive.
+      const riga =
+        dest.tabella === "eventi" && mio
+          ? { ...dest.riga, descrizione: descrizioneImpegno([mio], dest.riga.descrizione ?? "") }
+          : dest.riga;
       const { data: creato, error: errSalva } = await supabase
         .from(dest.tabella)
-        .insert({ ...dest.riga, user_id: user.id } as never)
+        .insert({ ...riga, user_id: user.id } as never)
         .select("id")
         .single();
       if (errSalva || !creato) {

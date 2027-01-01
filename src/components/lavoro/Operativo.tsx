@@ -1,24 +1,29 @@
-import { gruppoDi } from "@/lib/promemoria";
 import { useAgenteEmailAbilitato } from "@/hooks/useAgenteEmail";
-import { useContrattiClienti } from "@/hooks/useCanvass";
-import { fascia } from "@/lib/lavoro";
 import { useState } from "react";
 import { Link, useSearchParams } from "react-router-dom";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { toast } from "sonner";
 import { supabase } from "@/integrations/supabase/client";
-import { useUpcomingEventi, useCreateEvento, type Evento } from "@/hooks/useEventi";
 import { useDettaglioMail } from "@/hooks/useMail";
-import type { Ordine } from "@/hooks/useOrdini";
+import { useChiudiConsegne, type Ordine } from "@/hooks/useOrdini";
 import { useNotes, useUpsertNote } from "@/hooks/useNotes";
+import { useRicontatto } from "@/hooks/useRicontatto";
 import { useVisitReports } from "@/hooks/useVisitReports";
-import { useDeals } from "@/hooks/useDeals";
-import { usePromemoria } from "@/hooks/usePromemoria";
-import { useReorderPairs } from "@/hooks/useReorderPairs";
 import { chiediAssistente } from "@/lib/assistente";
-import { add, group, sum, reale, attribuisci, logistica, propostaMail, consegnaAperta } from "@/lib/lavoro";
+import {
+  add,
+  group,
+  sum,
+  reale,
+  attribuisci,
+  logistica,
+  propostaMail,
+  consegnaAperta,
+  consegneDaChiudere,
+} from "@/lib/lavoro";
 import { PickOne, Lista, Tiles, Wait } from "./base";
 import { useBase, useScelta, date, euro, pct, urlOrdine, today } from "./dati";
+import { eMateriale, eResoOReclamo, TIPI_MATERIALE, TIPI_RESO } from "./registro";
 const stati = {
   da_consegnare: "Da consegnare",
   in_consegna: "In transito",
@@ -188,11 +193,77 @@ function Scheda({ o, close, mail }: { o: Ordine; close: () => void; mail: string
     </section>
   );
 }
+/** Consegne già avvenute da segnare tutte insieme, invece di aprirle una per una. */
+function ChiudiInsieme({ os, oggi }: { os: Ordine[]; oggi: string }) {
+  const chiudi = useChiudiConsegne(),
+    ieri = add(oggi, -1),
+    [entro, E] = useState(add(oggi, -30)),
+    [conferma, C] = useState(false);
+  const { pronte, daGuardare } = consegneDaChiudere(os, entro && entro < oggi ? entro : ieri),
+    tutte = consegneDaChiudere(os, ieri);
+  if (!tutte.pronte.length && !tutte.daGuardare.length && !chiudi.isPending) return null;
+  return (
+    <details>
+      <summary>Chiudi insieme le consegne vecchie · {tutte.pronte.length}</summary>
+      <label>
+        Con data prevista fino al
+        <input
+          type="date"
+          max={ieri}
+          value={entro}
+          disabled={chiudi.isPending}
+          onChange={(e) => {
+            E(e.target.value);
+            C(false);
+          }}
+        />
+      </label>
+      <p className="mt-3">
+        {pronte.length
+          ? [...group(pronte, (o) => o.aziende?.nome || "Senza azienda")]
+              .sort((a, b) => b[1].length - a[1].length)
+              .map(([nome, xs]) => nome + " " + xs.length)
+              .join(" · ")
+          : "Nessuna consegna da chiudere fino a questa data."}
+      </p>
+      {!!daGuardare.length && (
+        <small>
+          {daGuardare.length} {daGuardare.length === 1 ? "è segnata" : "sono segnate"} «Parzialmente spedito» e{" "}
+          {daGuardare.length === 1 ? "resta aperta: va guardata" : "restano aperte: vanno guardate"} una per una.
+        </small>
+      )}
+      <small>Diventano “Consegnata”. La data effettiva resta vuota, perché non è stata registrata.</small>
+      <div className="actions mt-3">
+        {conferma && pronte.length ? (
+          <>
+            <button
+              className="go"
+              disabled={chiudi.isPending}
+              onClick={() => chiudi.mutate(pronte, { onSettled: () => C(false) })}
+            >
+              {chiudi.isPending ? "Aggiorno…" : `Sì, segna ${pronte.length} come consegnate`}
+            </button>
+            <button className="action" disabled={chiudi.isPending} onClick={() => C(false)}>
+              No
+            </button>
+          </>
+        ) : (
+          <button className="go" disabled={!pronte.length} onClick={() => C(true)}>
+            Segna {pronte.length} come consegnate
+          </button>
+        )}
+      </div>
+    </details>
+  );
+}
 export function Consegne() {
   const { os, as, queries, oggi } = useBase(),
     [params, set] = useSearchParams(),
     [a, A] = useState(""),
-    [s, S] = useState(""),
+    [s, S] = useState(() => {
+      const voluto = params.get("stato") || "";
+      return voluto === "urgenti" || voluto in stati ? voluto : "";
+    }),
     [q, Q] = useState("");
   const rows = os.filter(
     (o) =>
@@ -239,6 +310,7 @@ export function Consegne() {
           value={q}
           onChange={(e) => Q(e.target.value)}
         />
+        <ChiudiInsieme key={a} os={a ? os.filter((o) => o.azienda_id === a) : os} oggi={oggi} />
         <details>
           <summary>Tempi per azienda</summary>
           <small>
@@ -285,195 +357,16 @@ export function Consegne() {
     </Wait>
   );
 }
-export function Agenda() {
-  const { cs, queries, oggi } = useBase(),
-    q = useUpcomingEventi(),
-    create = useCreateEvento(),
-    qc = useQueryClient();
-  const [c, C] = useScelta("cliente"),
-    [start, set] = useState(oggi),
-    [edit, E] = useState<Evento | null>(null),
-    [d, D] = useState(oggi);
-  const update = useMutation({
-    mutationFn: async (x: Evento) => {
-      const { error } = await supabase
-        .from("eventi")
-        .update({ data: d })
-        .eq("id", x.id)
-        .eq("data", x.data)
-        .select("id")
-        .single();
-      if (error) throw error;
-    },
-    onSuccess: () => {
-      qc.invalidateQueries({ queryKey: ["eventi"] });
-      E(null);
-      set(d);
-      toast.success("Appuntamento spostato");
-    },
-    onError: () => toast.error("Impossibile spostare. Verifica che la data sia aggiornata."),
-  });
-  return (
-    <Wait qs={[...queries, q]}>
-      <section className="box">
-        <div className="actions">
-          <button className="action" onClick={() => set(oggi)}>
-            Oggi
-          </button>
-          <button
-            className="action"
-            disabled={start === oggi}
-            onClick={() => set(add(start, -7) < oggi ? oggi : add(start, -7))}
-          >
-            −7 giorni
-          </button>
-          <button className="action" onClick={() => set(add(start, 7))}>
-            +7 giorni
-          </button>
-          <Link to="/mappa" className="go">
-            Giro visite · km e tempi
-          </Link>
-        </div>
-        <details open={!!c || undefined}>
-          <summary>Nuovo appuntamento</summary>
-          <form
-            className="grid gap-3"
-            onSubmit={(e) => {
-              e.preventDefault();
-              const form = e.currentTarget,
-                f = new FormData(form),
-                data = String(f.get("data"));
-              create.mutate(
-                {
-                  data,
-                  titolo: String(f.get("titolo")),
-                  descrizione: null,
-                  tipo: c ? "visita" : "meeting",
-                  cliente_id: c || null,
-                  orario_inizio: String(f.get("ora")) || null,
-                  orario_fine: null,
-                  luogo: String(f.get("luogo")) || null,
-                },
-                {
-                  onSuccess: () => {
-                    set(data);
-                    form.reset();
-                    C("");
-                  },
-                },
-              );
-            }}
-          >
-            <PickOne label="Cliente" v={c} set={C} list={cs} empty="Facoltativo" />
-            <label>
-              Titolo
-              <input name="titolo" required />
-            </label>
-            <div className="controls">
-              <label>
-                Quando
-                <input name="data" type="date" required min={oggi} defaultValue={start} />
-              </label>
-              <label>
-                Ora
-                <input name="ora" type="time" />
-              </label>
-              <label>
-                Luogo
-                <input name="luogo" />
-              </label>
-            </div>
-            <button className="go" disabled={create.isPending}>
-              Aggiungi in agenda
-            </button>
-          </form>
-        </details>
-        <small>Tocca un impegno per cambiare data oppure trascinalo sul nuovo giorno e conferma.</small>
-        {edit && (
-          <div className="box">
-            <b>
-              {edit.titolo} · {date(edit.data)}
-            </b>
-            <label>
-              Nuova data
-              <input type="date" value={d} min={oggi} onChange={(e) => D(e.target.value)} />
-            </label>
-            <div className="actions">
-              <button
-                className="go"
-                disabled={d < oggi || edit.data === d || update.isPending}
-                onClick={() => update.mutate(edit)}
-              >
-                Conferma spostamento
-              </button>
-              <button className="action" onClick={() => E(null)}>
-                Annulla
-              </button>
-            </div>
-          </div>
-        )}
-        {Array.from({ length: 7 }, (_, i) => add(start, i)).map((day) => {
-          const xs = q.data?.filter((e) => e.data === day) || [];
-          return (
-            <div
-              className="line min-h-16"
-              key={day}
-              onDragOver={(e) => e.preventDefault()}
-              onDrop={(e) => {
-                e.preventDefault();
-                const item = q.data?.find((x) => x.id === e.dataTransfer.getData("text/plain"));
-                if (item) {
-                  E(item);
-                  D(day);
-                  window.scrollTo(0, 0);
-                }
-              }}
-            >
-              <b>
-                {new Date(day + "T12:00").toLocaleDateString("it-IT", {
-                  weekday: "long",
-                  day: "numeric",
-                  month: "long",
-                })}
-              </b>
-              {xs.map((x) => (
-                <div key={x.id} className="actions">
-                  <button
-                    className="action"
-                    draggable
-                    onDragStart={(e) => e.dataTransfer.setData("text/plain", x.id)}
-                    onClick={() => {
-                      E(x);
-                      D(day);
-                      window.scrollTo(0, 0);
-                    }}
-                  >
-                    {x.orario_inizio?.slice(0, 5)} {x.titolo} · {x.clienti?.nome || x.luogo}
-                  </button>
-                  {x.cliente_id && (
-                    <Link className="action" to={"/prepara-visita?cliente=" + x.cliente_id}>
-                      Prepara visita
-                    </Link>
-                  )}
-                </div>
-              ))}
-            </div>
-          );
-        })}
-      </section>
-    </Wait>
-  );
-}
-const tags = ["Campione", "Espositore", "Materiale", "Reso", "Reclamo"];
 export function RegistroNote({ resi = false }: { resi?: boolean }) {
   const { cs, as, cm, am, oggi, sales, queries } = useBase(),
     q = useNotes(),
     save = useUpsertNote(),
+    ricontatto = useRicontatto(),
     visits = useVisitReports(),
     [c, C] = useScelta("cliente"),
     [a, A] = useState("");
-  const tipi = resi ? tags.slice(3) : tags.slice(0, 3);
-  const all = (q.data || []).filter((n) => tipi.some((t) => n.titolo.startsWith(t + " · ")));
+  const tipi = resi ? TIPI_RESO : TIPI_MATERIALE;
+  const all = (q.data || []).filter((n) => (resi ? eResoOReclamo : eMateriale)(n.titolo));
   const rows = all.filter((n) => (!c || c === n.cliente_id) && (!a || a === n.azienda_id));
   const links = attribuisci(
     all.map((n) => ({
@@ -502,19 +395,36 @@ export function RegistroNote({ resi = false }: { resi?: boolean }) {
             onSubmit={(e) => {
               e.preventDefault();
               const form = e.currentTarget,
-                f = new FormData(form);
+                f = new FormData(form),
+                giorno = String(f.get("ritorno")),
+                titolo = f.get("tipo") + " · " + f.get("nome");
               save.mutate(
                 {
-                  titolo: f.get("tipo") + " · " + f.get("nome"),
+                  titolo,
                   cliente_id: c,
                   azienda_id: a,
                   categoria: "todo",
                   priorita: resi ? "alta" : "media",
                   completata: false,
                   contenuto: `Data ${f.get("data")} · Costo € ${f.get("costo") || 0}\n${f.get("note")}`,
-                  data_promemoria: String(f.get("ritorno")) + "T09:00:00",
+                  data_promemoria: giorno + "T09:00:00",
                 },
-                { onSuccess: () => form.reset() },
+                {
+                  onSuccess: async (nota) => {
+                    form.reset();
+                    const fissato = await ricontatto.fissa({
+                      scheda: nota.id,
+                      titolo,
+                      descrizione: String(f.get("note") || "").trim() || null,
+                      giorno,
+                      priorita: resi ? "alta" : "media",
+                      cliente_id: c,
+                      azienda_id: a,
+                    });
+                    if (fissato) toast.success("Registrato. Ti ricordo di ricontattarlo il " + date(giorno));
+                    else toast.warning("Registrato, ma senza promemoria. Aggiungilo da Promemoria.");
+                  },
+                },
               );
             }}
           >
@@ -545,7 +455,7 @@ export function RegistroNote({ resi = false }: { resi?: boolean }) {
             </label>
             <label>
               Ricontatta il
-              <input name="ritorno" required type="date" defaultValue={add(oggi, resi ? 1 : 7)} />
+              <input name="ritorno" required type="date" min={oggi} defaultValue={add(oggi, resi ? 1 : 7)} />
             </label>
             {(!c || !a) && <small>Seleziona cliente e mandante in alto.</small>}
             <button disabled={!c || !a || save.isPending} className="go">
@@ -590,16 +500,24 @@ export function RegistroNote({ resi = false }: { resi?: boolean }) {
                 <form
                   onSubmit={(e) => {
                     e.preventDefault();
-                    save.mutate({
-                      id: n.id,
-                      completata: true,
-                      contenuto:
-                        (n.contenuto || "") +
-                        "\nEsito " +
-                        oggi +
-                        " · " +
-                        new FormData(e.currentTarget).get("esito"),
-                    });
+                    save.mutate(
+                      {
+                        id: n.id,
+                        completata: true,
+                        contenuto:
+                          (n.contenuto || "") +
+                          "\nEsito " +
+                          oggi +
+                          " · " +
+                          new FormData(e.currentTarget).get("esito"),
+                      },
+                      {
+                        onSuccess: () => {
+                          void ricontatto.chiudi(n.id);
+                          toast.success("Esito registrato, scheda chiusa");
+                        },
+                      },
+                    );
                   }}
                 >
                   <label>
@@ -635,125 +553,5 @@ export function RegistroNote({ resi = false }: { resi?: boolean }) {
         </section>
       )}
     </Wait>
-  );
-}
-export function Briefing() {
-  const { os, oggi, cm, queries } = useBase(),
-    notes = useNotes(),
-    events = useUpcomingEventi(),
-    visits = useVisitReports(),
-    deals = useDeals("open"),
-    rem = usePromemoria(),
-    pairs = useReorderPairs();
-  const mailOk = useAgenteEmailAbilitato().abilitato,
-    contratti = useContrattiClienti();
-  const rows: { n: string; d: string; url: string }[] = [];
-  const fine = oggi.slice(0, 4) + "-12-31",
-    soglia = fascia(fine, oggi);
-  const num = contratti.data?.filter((x) => String(x.anno) === oggi.slice(0, 4)).length;
-  if (soglia && num)
-    rows.push({
-      n: "Controlla i premi entro " + soglia + " giorni",
-      d: num + " contratti a fine anno",
-      url: "/lavoro/pfa",
-    });
-  for (const o of os.filter(reale)) {
-    if (consegnaAperta(o, oggi))
-      rows.push({ n: "Consegna · " + o.codice, d: o.clienti?.nome, url: "/lavoro/consegne?ordine=" + o.id });
-    if (
-      !o.verificato_conferma &&
-      !o.data_conferma &&
-      o.status !== "completato" &&
-      Date.now() - Date.parse(o.created_at) >= 172800000
-    )
-      rows.push({ n: "Senza conferma da almeno 48 ore · " + o.codice, d: o.clienti?.nome, url: urlOrdine(o.id) });
-  }
-  for (const x of events.data || [])
-    if (x.data === oggi) rows.push({ n: x.titolo, d: x.orario_inizio?.slice(0, 5), url: "/lavoro/agenda" });
-  for (const x of rem.data || [])
-    if (["oggi", "scaduti"].includes(gruppoDi(x)))
-      rows.push({ n: x.titolo, d: date(x.data_promemoria), url: "/promemoria" });
-  for (const x of notes.data || [])
-    if (
-      !x.completata &&
-      x.data_promemoria &&
-      x.data_promemoria.slice(0, 10) <= oggi &&
-      tags.some((t) => x.titolo.startsWith(t + " · "))
-    )
-      rows.push({
-        n: x.titolo,
-        d: cm.get(x.cliente_id)?.nome,
-        url:
-          "/lavoro/" +
-          (tags.slice(3).includes(x.titolo.split(" · ")[0]) ? "assistenza" : "campioni") +
-          "?cliente=" +
-          x.cliente_id,
-      });
-  for (const x of deals.data || [])
-    if (x.next_action_date && x.next_action_date <= oggi)
-      rows.push({ n: x.title, d: x.cliente?.nome, url: "/lavoro/trattative" });
-  for (const [, xs] of group(visits.data || [], (x) => x.cliente_id)) {
-    const x = xs.slice().sort((a, b) => b.data_visita.localeCompare(a.data_visita))[0];
-    if (x.data_follow_up && x.data_follow_up <= oggi)
-      rows.push({
-        n: x.prossima_azione || "Ricontatta",
-        d: cm.get(x.cliente_id)?.nome,
-        url: "/prepara-visita?cliente=" + x.cliente_id,
-      });
-  }
-  for (const r of pairs.data || [])
-    if (r.da_ricontattare)
-      rows.push({
-        n: "Riordino · " + r.azienda_nome,
-        d: r.cliente_nome,
-        url: "/lavoro/occasioni?cliente=" + r.cliente_id,
-      });
-  return (
-    <section className="box">
-      <h2>DOT AMG · {date(oggi)}</h2>
-      <div className="actions">
-        <Link className="go" to="/assistente">
-          Apri DOT
-        </Link>
-        {mailOk && (
-          <Link className="action" to="/mail">
-            Mail
-          </Link>
-        )}
-        <Link className="action" to="/lavoro/pfa">
-          Premi in scadenza
-        </Link>
-      </div>
-      {[...queries, notes, events, visits, deals, rem, pairs, contratti].some((q) => q.isError || q.isLoading) && (
-        <small>Alcune fonti non sono ancora disponibili. Elenco parziale.</small>
-      )}
-      <Lista
-        rows={rows}
-        empty="Nessuna attività nelle fonti disponibili."
-        render={(x) => (
-          <div className="line" key={x.url + x.n + x.d}>
-            <Link className="font-semibold" to={x.url}>
-              {x.n} · {x.d} →
-            </Link>
-            <div>
-              <button
-                className="action"
-                onClick={() =>
-                  chiediAssistente(
-                    "Come procedo per questa attività? " +
-                      x.n +
-                      " · " +
-                      x.d +
-                      ". Usa i dati del CRM e proponi il prossimo passo, senza invii.",
-                  )
-                }
-              >
-                Chiedi a DOT
-              </button>
-            </div>
-          </div>
-        )}
-      />
-    </section>
   );
 }

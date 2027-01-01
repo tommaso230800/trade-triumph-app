@@ -27,14 +27,17 @@ export function useScelta(k: string) {
     },
   ] as const;
 }
+const perNome = <T extends { nome: string }>(xs: T[] = []) =>
+  [...xs].sort((a, b) => a.nome.localeCompare(b.nome, "it", { numeric: true }));
 export function useBase() {
   const orders = useOrdini(),
     clients = useClienti(),
     companies = useAziende();
   const oggi = today();
   const sales = useMemo(() => cronologia(orders.data || [], oggi), [orders.data, oggi]);
-  const cs = clients.data || [],
-    as = companies.data || [];
+  // In ordine alfabetico: nei menu a tendina dell'iPhone si scorre fino al nome.
+  const cs = useMemo(() => perNome(clients.data), [clients.data]),
+    as = useMemo(() => perNome(companies.data), [companies.data]);
   const cm = useMemo(() => new Map((clients.data || []).map((c) => [c.id, c])), [clients.data]),
     am = useMemo(() => new Map((companies.data || []).map((a) => [a.id, a])), [companies.data]);
   return { sales, oggi, cs, as, cm, am, os: orders.data || [], queries: [orders, clients, companies] };

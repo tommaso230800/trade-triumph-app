@@ -64,7 +64,7 @@ export function useUpsertNote() {
           .select()
           .single();
         if (error) throw error;
-        return data;
+        return data as unknown as Note;
       }
       const { data, error } = await supabase
         .from("notes" as any)
@@ -72,7 +72,7 @@ export function useUpsertNote() {
         .select()
         .single();
       if (error) throw error;
-      return data;
+      return data as unknown as Note;
     },
     onSuccess: () => {
       qc.invalidateQueries({ queryKey: ["notes"] });

@@ -1,5 +1,5 @@
 import { normCodiceProdotto } from "@/lib/codiceProdotto";
-import type { OrdineZuegg } from "@/data/ordiniZuegg2026";
+import type { OrdineZuegg } from "@/lib/datiImport";
 
 /**
  * Import degli ordini Zuegg 2026 dal file verificato dall'agente.
@@ -18,7 +18,7 @@ import type { OrdineZuegg } from "@/data/ordiniZuegg2026";
 /** Prefisso della nota: il database non manda notifiche push per questi ordini (migrazione 0037). */
 export const MARCATORE_IMPORT = "[Import storico]";
 
-/** Numero d'ordine Zuegg scritto nella nota da questo import ("[Import storico] Ordine Zuegg n. 597938 · …"). */
+/** Numero d'ordine Zuegg scritto nella nota da questo import ("[Import storico] Ordine Zuegg n. 900001 · …"). */
 export function numeroDaNota(note?: string | null): string | null {
   const m = /^\[Import storico\] Ordine Zuegg n\. ([^\s·]+)/.exec(note ?? "");
   return m ? m[1] : null;
@@ -31,7 +31,7 @@ export type OrdineCrm = { id: string; codice: string | null; cliente_id: string 
 
 const FORME = new Set(["srl", "srls", "snc", "sas", "spa", "sapa", "sc", "scarl", "scrl", "coop", "di", "e", "c", "ditta", "soc", "societa", "ss"]);
 
-/** Ragione sociale ridotta alle parole che contano ("M.N.G. SRL" → "mng", "CE.D.A.S. DI …" → "cedas …"). */
+/** Ragione sociale ridotta alle parole che contano ("A.B.C. SRL" → "abc", "AL.FA. DI …" → "alfa …"). */
 export function chiaveCliente(s?: string | null): string {
   return (s || "").toLowerCase().normalize("NFD").replace(/[̀-ͯ]/g, "")
     .replace(/\./g, "").replace(/[^a-z0-9]+/g, " ").trim()
@@ -39,7 +39,7 @@ export function chiaveCliente(s?: string | null): string {
 }
 const chiaveCitta = (s?: string | null) => chiaveCliente(s).replace(/ /g, "");
 
-/** Chiave della coppia cliente + località di consegna (Michelozzi e Milk Diffusion hanno due sedi). */
+/** Chiave della coppia cliente + località di consegna (lo stesso cliente può avere più sedi). */
 export const chiaveSede = (o: Pick<OrdineZuegg, "cliente" | "localita">) => `${o.cliente}|${o.localita}`;
 
 export type Abbinamento = {

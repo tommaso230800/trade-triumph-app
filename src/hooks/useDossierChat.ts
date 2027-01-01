@@ -14,7 +14,7 @@ export type DatiDossier = Omit<DossierInput, "oggi" | "promemoria" | "appuntamen
 // Tabelle non sempre presenti nei tipi generati: si leggono senza tipi stretti.
 type Risposta<T> = Promise<{ data: T[] | null; error: { message: string; code?: string } | null }>;
 type Selezione<T> = {
-  eq: (c: string, v: string) => Selezione<T>;
+  eq: (c: string, v: string | boolean) => Selezione<T>;
   is: (c: string, v: null) => Selezione<T>;
   in: (c: string, v: string[]) => Selezione<T>;
   order: (c: string, o: { ascending: boolean }) => Selezione<T>;
@@ -76,6 +76,7 @@ export function useDossierChat(clienteId?: string) {
           db.from<{ anno: number; percentuale_premio: number | null; soglia_fatturato: number | null; note: string | null; deleted_at: string | null; aziende: { nome: string } | null }>("contratti_clienti")
             .select("anno, percentuale_premio, soglia_fatturato, note, deleted_at, aziende(nome)")
             .eq("cliente_id", id)
+            .eq("is_consorzio", false) // il contratto del consorzio non è del singolo cliente
             .limit(100),
         ),
         facoltativa(

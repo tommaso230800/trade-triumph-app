@@ -2,7 +2,9 @@ import { useEffect, useRef } from "react";
 import { Link, Navigate, useNavigate, useParams, useSearchParams } from "react-router-dom";
 import { MainLayout } from "@/components/layout/MainLayout";
 import { Occasioni, Matrice, Trattative, Concorrenza } from "@/components/lavoro/Commerciale";
-import { Briefing, Agenda, Consegne, RegistroNote } from "@/components/lavoro/Operativo";
+import { Agenda } from "@/components/lavoro/Agenda";
+import { Briefing } from "@/components/lavoro/Briefing";
+import { Consegne, RegistroNote } from "@/components/lavoro/Operativo";
 import { Campagne, Pfa } from "@/components/lavoro/Premi";
 import { Prezzi } from "@/components/lavoro/Prezzi";
 import { Visite, Guadagni, Spese } from "@/components/lavoro/Rendimento";
@@ -27,7 +29,6 @@ const gruppi = {
   Gestione: {
     guadagni: "Simulatore mensile",
     spese: "Spese",
-    netto: "Fiscalità e netto",
     registro: "Registro e controlli",
   },
 };

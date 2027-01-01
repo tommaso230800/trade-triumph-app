@@ -123,6 +123,9 @@ const provCardCls =
 
 type SortKey = keyof ProvvigioneRow;
 
+/** Schede apribili da un collegamento: /provvigioni?tab=riconciliazione. */
+const SCHEDE = ["overview", "provvigioni", "aziende", "clienti", "bonus", "scadenziario", "riconciliazione", "matrice"];
+
 const Provvigioni = () => {
   const [params] = useSearchParams();
   const fiscal = useFiscal();
@@ -453,7 +456,7 @@ const Provvigioni = () => {
         </section>
 
         {/* MAIN TABS */}
-        <Tabs defaultValue={params.get("tab") === "scadenziario" ? "scadenziario" : params.get("voce")?"provvigioni":"overview"} className="space-y-6">
+        <Tabs defaultValue={SCHEDE.find((x) => x === params.get("tab")) ?? (params.get("voce") ? "provvigioni" : "overview")} className="space-y-6">
           <TabsList className="grid h-auto w-full grid-cols-2 gap-1 rounded-xl border border-scatto-line bg-scatto-surface p-1 sm:grid-cols-4 2xl:flex 2xl:flex-wrap [&>button]:px-1 [&>button]:text-xs [&>button]:sm:text-sm">
             <TabsTrigger value="overview" className={provTabCls}><LineChartIcon className="h-4 w-4" />Panoramica</TabsTrigger>
             <TabsTrigger value="provvigioni" className={provTabCls}><Euro className="h-4 w-4" />Provvigioni</TabsTrigger>

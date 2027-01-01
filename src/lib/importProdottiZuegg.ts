@@ -1,5 +1,5 @@
 import { normCodiceProdotto } from "@/lib/codiceProdotto";
-import type { RigaProdottoZuegg } from "@/data/prodottiZuegg2026";
+import type { RigaProdottoZuegg } from "@/lib/datiImport";
 
 /**
  * Import dei prodotti Zuegg dal file verificato, senza doppioni.

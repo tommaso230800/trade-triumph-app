@@ -2,6 +2,7 @@ import { Link } from "react-router-dom";
 import { CalendarClock, ChevronRight } from "lucide-react";
 import { useUpcomingEventi } from "@/hooks/useEventi";
 import { giornoBreve, oggiLocale } from "@/lib/chatCliente";
+import { personeImpegno } from "@/lib/impegni";
 
 /** Appuntamenti dei prossimi 14 giorni (anche quelli salvati dalla chat cliente). */
 export function ProssimiAppuntamenti() {
@@ -29,6 +30,7 @@ export function ProssimiAppuntamenti() {
                   {[
                     e.data === oggi ? "Oggi" : giornoBreve(e.data, oggi),
                     e.orario_inizio?.slice(0, 5),
+                    personeImpegno(e.descrizione).join(", "),
                     e.clienti?.nome,
                     e.luogo,
                   ]

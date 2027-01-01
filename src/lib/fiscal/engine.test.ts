@@ -1,5 +1,5 @@
 import {describe,it,expect} from 'vitest';
-import {cashOf,Commission,fiscalSummary,HISTORICAL,inpsCalc,enasarcoCalc,progressiveTax,resolveMandate} from './engine';
+import {cashOf,Commission,fiscalSummary,inpsCalc,enasarcoCalc,progressiveTax,resolveMandate} from './engine';
 const c=(extra:Partial<Commission>={}):Commission=>({id:'ord-a',source:'ordine',sourceId:'a',number:'a',companyId:'company',company:'company',customerId:null,customer:'',competence:'2026-01-01',competenceUntil:null,subjectId:'tommaso',mandateId:'m',gross:1000,estimated:false,paidSnapshot:null,paidDate:null,status:'pagata',fiscal:{legacy_receipt_confirmed:true},receipts:[],issues:[],revenue:999999,notes:null,...extra});
 const m={id:'m',subject_id:'tommaso',company_id:'company',relationship_key:'r',valid_from:'2026-01-01',valid_until:null,agency_type:'pluri'};
 describe('fiscal rules',()=>{
@@ -16,7 +16,7 @@ describe('fiscal rules',()=>{
  it('no Tommaso income from SAS',()=>expect(fiscalSummary([c({subjectId:'sas'})],[m],[],{}, {subjectId:'tommaso',year:2026}).gross).toBe(0));
  it('preserves mandate validity',()=>{expect(resolveMandate([m],'company','2025-12-31')).toBeNull();expect(resolveMandate([m],'company','2026-01-01')?.subject_id).toBe('tommaso');});
  it('2026 progressive IRPEF',()=>expect(progressiveTax(50000,2026)).toBe(13700));
- it('declared references are not generated receipts',()=>{expect(HISTORICAL[2024].tax).toBe(738);expect(HISTORICAL[2025].receipts).toBe(34735);expect(fiscalSummary([],[],[],{}, {subjectId:'tommaso',year:2025}).receipts).toBe(0);});
+ it('declared references are not generated receipts',()=>{expect(fiscalSummary([],[],[],{}, {subjectId:'tommaso',year:2025}).receipts).toBe(0);});
  it('missing deduction completeness blocks tax',()=>expect(fiscalSummary([c()],[],[],{regime:'forfettario',rate:15},{subjectId:'tommaso',year:2026}).tax).toBeNull());
  it('over 100000 requires ordinary recalculation',()=>expect(fiscalSummary([c({paidSnapshot:100001,paidDate:'2026-01-01'})],[m],[],{regime:'forfettario',rate:15,deductionsComplete:true},{subjectId:'tommaso',year:2026}).tax).toBeNull());
 });

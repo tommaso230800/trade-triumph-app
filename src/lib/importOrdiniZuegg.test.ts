@@ -1,6 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { ORDINI_ZUEGG_2026 } from "@/data/ordiniZuegg2026";
-import { PRODOTTI_ZUEGG_2026 } from "@/data/prodottiZuegg2026";
+import type { OrdineZuegg } from "@/lib/datiImport";
 import {
   abbinaClienti,
   chiaveCliente,
@@ -14,165 +13,161 @@ import {
   numeroDaNota,
   type ProdottoCrm,
 } from "@/lib/importOrdiniZuegg";
-import { PEZZI_PER_FORMATO } from "@/lib/importProdottiZuegg";
+
+// Dati INVENTATI: clienti, numeri d'ordine e importi non esistono. I dati veri non stanno mai nel codice.
+const base = { riferimento: null, consegna: null, statoZuegg: "Chiuso", status: "completato" as const, note: null };
+const ORDINI: OrdineZuegg[] = [
+  { ...base, numero: "900001", data: "2026-01-07", cliente: "ALFA BEVANDE S.R.L.", localita: "PISA", riferimento: "ordine di prova", consegna: "2026-01-14", totale: 365.87, righe: [["P1", 22, 243.94, 0], ["P2", 11, 121.93, 0]] },
+  { ...base, numero: "900002", data: "2026-01-20", cliente: "ALFA BEVANDE S.R.L.", localita: "LIVORNO", totale: 50, righe: [["P2", 5, 50, 0], ["P2", 1, 0, 1]] },
+  { ...base, numero: "900003", data: "2026-06-03", cliente: "BETA SNC DI ROSSI M.", localita: "SIENA", totale: 100.01, righe: [["P1", 7, 100.01, 0]] },
+  { ...base, numero: "900004", data: "2026-06-18", cliente: "GAMMA MARIO S.R.L.", localita: "LUCCA", statoZuegg: "Aperto", status: "in_attesa", totale: 33.33, righe: [["P3", 3, 33.33, 0]] },
+  { ...base, numero: "900005", data: "2026-12-02", cliente: "DELTA SPA", localita: "PRATO", statoZuegg: "Bloccato", status: "stand_by", totale: 152.1, righe: [["P2", 9, 152.1, 0]] },
+];
+const catalogo: ProdottoCrm[] = [
+  { id: "p1", codice: "P1", nome: "Succo prova 200ml", pezzi_per_cartone: 24 },
+  { id: "p2", codice: "P2", nome: "Succo prova 1L", pezzi_per_cartone: 6 },
+  { id: "p3", codice: "P3", nome: "Confettura prova", pezzi_per_cartone: 12 },
+];
 
 const AZ = "zuegg";
-// Catalogo come dopo l'import: tutti i 115 prodotti, pezzi per cartone inseriti dall'agente (qui 12 per i formati non noti al file).
-const catalogo: ProdottoCrm[] = PRODOTTI_ZUEGG_2026.map((p, i) => ({
-  id: `p${i}`, codice: p.codice, nome: p.nome, pezzi_per_cartone: PEZZI_PER_FORMATO[p.formato] ?? 12,
-}));
-const sedi = [...new Set(ORDINI_ZUEGG_2026.map(chiaveSede))];
+const sedi = [...new Set(ORDINI.map(chiaveSede))];
 const tuttiScelti = Object.fromEntries(sedi.map((s, i) => [s, `c${i}`]));
 const somma = (xs: number[]) => Math.round(xs.reduce((s, x) => s + x * 100, 0)) / 100;
 
-describe("file ordini", () => {
-  it("185 ordini, 1.869 righe, 543.113,47 €, totale = somma righe", () => {
-    expect(ORDINI_ZUEGG_2026).toHaveLength(185);
-    expect(ORDINI_ZUEGG_2026.reduce((s, o) => s + o.righe.length, 0)).toBe(1869);
-    expect(somma(ORDINI_ZUEGG_2026.map((o) => o.totale))).toBe(543113.47);
-    for (const o of ORDINI_ZUEGG_2026) expect(somma(o.righe.map((r) => r[2]))).toBe(o.totale);
-    expect(new Set(ORDINI_ZUEGG_2026.map((o) => o.numero)).size).toBe(185);
-  });
-});
-
 describe("clienti", () => {
   it("ragione sociale normalizzata", () => {
-    expect(chiaveCliente("M.N.G. SRL")).toBe("mng");
-    expect(chiaveCliente("CE.D.A.S. DI SALVINI EMANUELA")).toBe("cedas salvini emanuela");
-    expect(chiaveCliente("OVD DI PISCITELLO EMANUELE & C.")).toBe("ovd piscitello emanuele");
-    expect(chiaveCliente("Prinz B. & F. S.r.l.")).toBe(chiaveCliente("PRINZ B. & F. S.R.L."));
+    expect(chiaveCliente("A.B.C. SRL")).toBe("abc");
+    expect(chiaveCliente("AL.F.A. DI ROSSI MARIA")).toBe("alfa rossi maria");
+    expect(chiaveCliente("ABC DI ROSSI MARIO & C.")).toBe("abc rossi mario");
+    expect(chiaveCliente("Prova B. & F. S.r.l.")).toBe(chiaveCliente("PROVA B. & F. S.R.L."));
   });
 
   it("abbina per nome, usa la città per gli omonimi, non inventa", () => {
     const clienti = [
-      { id: "prinz", nome: "Prinz B. & F. Srl", citta: "Campi Bisenzio" },
-      { id: "mic-pt", nome: "Michelozzi Srl", citta: "Pistoia" },
-      { id: "mic-pf", nome: "MICHELOZZI SRL", citta: "Portoferraio" },
-      { id: "labro", nome: "Labrodolci", citta: "Collesalvetti" },
-      { id: "stazione", nome: "Bar La Stazione", citta: "Sinalunga" },
+      { id: "alfa-pi", nome: "Alfa Bevande Srl", citta: "Pisa" },
+      { id: "alfa-li", nome: "ALFA BEVANDE SRL", citta: "Livorno" },
+      { id: "gamma", nome: "Gamma Mario", citta: "Capannori" },
+      { id: "bar", nome: "Bar Beta", citta: "Siena" },
     ];
-    const alias = [{ cliente_id: "stazione", denominazione_alternativa: "LA STAZIONE SNC DI FARNETANI M.", azienda_id: AZ }];
-    const a = abbinaClienti(ORDINI_ZUEGG_2026, clienti, alias, AZ);
+    const alias = [{ cliente_id: "bar", denominazione_alternativa: "BETA SNC DI ROSSI M.", azienda_id: AZ }];
+    const a = abbinaClienti(ORDINI, clienti, alias, AZ);
     const di = (cliente: string, localita?: string) => a.find((x) => x.cliente === cliente && (!localita || x.localita === localita))!;
-    expect(a).toHaveLength(27);
-    expect(di("PRINZ B. & F. S.R.L.")).toMatchObject({ esito: "auto", clienteId: "prinz" });
-    expect(di("MICHELOZZI SRL", "PISTOIA")).toMatchObject({ esito: "auto", clienteId: "mic-pt" });
-    expect(di("MICHELOZZI SRL", "PORTOFERRAIO")).toMatchObject({ esito: "auto", clienteId: "mic-pf" });
-    expect(di("LABRODOLCI SRL")).toMatchObject({ esito: "auto", clienteId: "labro" });
-    expect(di("LA STAZIONE SNC DI FARNETANI M.")).toMatchObject({ esito: "auto", clienteId: "stazione" });
-    expect(di("NESTI&BONSIGNORI SPA")).toMatchObject({ esito: "nessuno", clienteId: null });
+    expect(a).toHaveLength(5);
+    expect(di("ALFA BEVANDE S.R.L.", "PISA")).toMatchObject({ esito: "auto", clienteId: "alfa-pi" });
+    expect(di("ALFA BEVANDE S.R.L.", "LIVORNO")).toMatchObject({ esito: "auto", clienteId: "alfa-li" });
+    expect(di("GAMMA MARIO S.R.L.")).toMatchObject({ esito: "auto", clienteId: "gamma" });
+    expect(di("BETA SNC DI ROSSI M.")).toMatchObject({ esito: "auto", clienteId: "bar" });
+    expect(di("DELTA SPA")).toMatchObject({ esito: "nessuno", clienteId: null });
   });
 
   it("nome solo simile: proposta da confermare, mai automatica", () => {
-    const a = abbinaClienti(ORDINI_ZUEGG_2026, [{ id: "vanni", nome: "Vanni Ademaro", citta: null }, { id: "x", nome: "Vanni Bar", citta: null }], [], AZ);
-    expect(a.find((x) => x.cliente === "VANNI ADEMARO S.R.L.")).toMatchObject({ esito: "auto", clienteId: "vanni" });
-    const b = abbinaClienti(ORDINI_ZUEGG_2026, [{ id: "dc", nome: "Dolcecoen Grosseto", citta: null }], [], AZ);
-    expect(b.find((x) => x.cliente === "DOLCECOEN SNC")).toMatchObject({ esito: "proposta", clienteId: "dc" });
+    const a = abbinaClienti(ORDINI, [{ id: "g", nome: "Gamma Mario", citta: null }, { id: "x", nome: "Gamma Bar", citta: null }], [], AZ);
+    expect(a.find((x) => x.cliente === "GAMMA MARIO S.R.L.")).toMatchObject({ esito: "auto", clienteId: "g" });
+    const b = abbinaClienti(ORDINI, [{ id: "d", nome: "Delta Grosseto", citta: null }], [], AZ);
+    expect(b.find((x) => x.cliente === "DELTA SPA")).toMatchObject({ esito: "proposta", clienteId: "d" });
   });
 });
 
 describe("piano di import", () => {
-  it("con catalogo completo e clienti scelti: 185 pronti, totali identici al centesimo", () => {
-    const piano = pianificaOrdini(ORDINI_ZUEGG_2026, { prodotti: catalogo, clientiScelti: tuttiScelti, esistenti: [] });
+  it("con catalogo completo e clienti scelti: tutti pronti, totali identici al centesimo", () => {
+    const piano = pianificaOrdini(ORDINI, { prodotti: catalogo, clientiScelti: tuttiScelti, esistenti: [] });
     expect(piano.every((p) => p.esito === "pronto")).toBe(true);
     for (const p of piano) {
       expect(p.righe).toHaveLength(p.ordine.righe.length);
       expect(Math.abs(totaleRighe(p.righe) - p.ordine.totale)).toBeLessThanOrEqual(0.0100001);
     }
-    expect(piano.flatMap((p) => p.righe).filter((r) => r.is_omaggio)).toHaveLength(18);
-    expect(piano.flatMap((p) => p.righe).filter((r) => r.is_omaggio).every((r) => r.prezzo_unitario === 0)).toBe(true);
+    const omaggi = piano.flatMap((p) => p.righe).filter((r) => r.is_omaggio);
+    expect(omaggi).toHaveLength(1);
+    expect(omaggi[0].prezzo_unitario).toBe(0);
   });
 
   it("prezzo a pezzo dal netto della riga e pezzi del prodotto nel CRM", () => {
-    const piano = pianificaOrdini(ORDINI_ZUEGG_2026.filter((o) => o.numero === "597938"), { prodotti: catalogo, clientiScelti: tuttiScelti, esistenti: [] });
-    // P0938071 SK BAR 200ml Pera: 22 cartoni, 243,94 € → 11,0882 €/cartone → 0,462008 €/pezzo (24 pz)
+    const piano = pianificaOrdini([ORDINI[0]], { prodotti: catalogo, clientiScelti: tuttiScelti, esistenti: [] });
+    // 22 cartoni, 243,94 € → 11,0882 €/cartone → 0,462008 €/pezzo (24 pz)
     expect(piano[0].righe[0]).toMatchObject({ quantita_cartoni: 22, pezzi_per_cartone: 24, prezzo_unitario: 0.462008, is_omaggio: false });
   });
 
   it("pezzi per cartone a 1 (non indicati) o prodotto assente: l'ordine resta fuori intero", () => {
-    const senza = catalogo.map((p) => (p.codice === "P0938071" ? { ...p, pezzi_per_cartone: 1 } : p));
-    const piano = pianificaOrdini(ORDINI_ZUEGG_2026, { prodotti: senza, clientiScelti: tuttiScelti, esistenti: [] });
-    const fuori = piano.filter((p) => p.esito === "pezzi_mancanti");
-    expect(fuori.length).toBeGreaterThan(0);
-    expect(fuori.every((p) => p.righe.length === 0 && p.ordine.righe.some((r) => r[0] === "P0938071"))).toBe(true);
-    const senzaProd = pianificaOrdini(ORDINI_ZUEGG_2026, { prodotti: catalogo.filter((p) => p.codice !== "P0938071"), clientiScelti: tuttiScelti, esistenti: [] });
-    expect(senzaProd.filter((p) => p.esito === "prodotto_mancante").length).toBe(fuori.length);
+    const senza = catalogo.map((p) => (p.codice === "P1" ? { ...p, pezzi_per_cartone: 1 } : p));
+    const fuori = pianificaOrdini(ORDINI, { prodotti: senza, clientiScelti: tuttiScelti, esistenti: [] }).filter((p) => p.esito === "pezzi_mancanti");
+    expect(fuori.map((p) => p.ordine.numero)).toEqual(["900001", "900003"]);
+    expect(fuori.every((p) => p.righe.length === 0)).toBe(true);
+    const senzaProd = pianificaOrdini(ORDINI, { prodotti: catalogo.filter((p) => p.codice !== "P1"), clientiScelti: tuttiScelti, esistenti: [] });
+    expect(senzaProd.filter((p) => p.esito === "prodotto_mancante")).toHaveLength(2);
   });
 
   it("si può rilanciare: gli ordini già nel CRM (stesso numero) si saltano", () => {
-    const esistenti = ORDINI_ZUEGG_2026.map((o, i) => ({ id: `o${i}`, codice: o.numero, cliente_id: "c", data_ordine: o.data, totale: o.totale, deleted_at: null }));
-    const piano = pianificaOrdini(ORDINI_ZUEGG_2026, { prodotti: catalogo, clientiScelti: tuttiScelti, esistenti });
-    expect(piano.filter((p) => p.esito === "pronto")).toHaveLength(0);
-    expect(piano.filter((p) => p.esito === "gia_presente")).toHaveLength(185);
+    const esistenti = ORDINI.map((o, i) => ({ id: `o${i}`, codice: o.numero, cliente_id: "c", data_ordine: o.data, totale: o.totale, deleted_at: null }));
+    const piano = pianificaOrdini(ORDINI, { prodotti: catalogo, clientiScelti: tuttiScelti, esistenti });
+    expect(piano.every((p) => p.esito === "gia_presente")).toBe(true);
   });
 
   it("nel cestino, cliente mancante, possibile doppione inserito a mano", () => {
-    const o = ORDINI_ZUEGG_2026[0];
+    const o = ORDINI[0];
     const cestino = pianificaOrdini([o], { prodotti: catalogo, clientiScelti: tuttiScelti, esistenti: [{ id: "x", codice: o.numero, cliente_id: null, data_ordine: o.data, totale: 1, deleted_at: "2026-12-01" }] });
     expect(cestino[0].esito).toBe("nel_cestino");
     expect(pianificaOrdini([o], { prodotti: catalogo, clientiScelti: {}, esistenti: [] })[0].esito).toBe("senza_cliente");
-    const manuale = [{ id: "m", codice: null, cliente_id: tuttiScelti[chiaveSede(o)], data_ordine: o.data, totale: 975.76, deleted_at: null }];
+    const manuale = [{ id: "m", codice: null, cliente_id: tuttiScelti[chiaveSede(o)], data_ordine: o.data, totale: o.totale, deleted_at: null }];
     expect(pianificaOrdini([o], { prodotti: catalogo, clientiScelti: tuttiScelti, esistenti: manuale })[0].esito).toBe("possibile_doppione");
     expect(pianificaOrdini([o], { prodotti: catalogo, clientiScelti: tuttiScelti, esistenti: manuale, importaComunque: new Set([o.numero]) })[0].esito).toBe("pronto");
   });
 
   it("testata: codice = numero Zuegg, nota con marcatore (niente notifiche), stand-by per il bloccato", () => {
-    const piano = pianificaOrdini(ORDINI_ZUEGG_2026, { prodotti: catalogo, clientiScelti: tuttiScelti, esistenti: [] });
+    const piano = pianificaOrdini(ORDINI, { prodotti: catalogo, clientiScelti: tuttiScelti, esistenti: [] });
     const t = testataOrdine(piano[0]);
-    expect(t).toMatchObject({ codice: "597938", data_ordine: "2026-01-07", status: "completato", totale: 975.76, prodotti: 88 });
+    expect(t).toMatchObject({ codice: "900001", data_ordine: "2026-01-07", status: "completato", totale: 365.87, prodotti: 33 });
     expect(t.note.startsWith(MARCATORE_IMPORT)).toBe(true);
-    const bloccato = testataOrdine(piano.find((p) => p.ordine.numero === "625224")!);
-    expect(bloccato).toMatchObject({ status: "stand_by", stand_by_motivo: "In attesa conferma azienda" });
+    expect(testataOrdine(piano[4])).toMatchObject({ status: "stand_by", stand_by_motivo: "In attesa conferma azienda" });
   });
 
-  it("fatturato per mese escluso lo stand-by: 542.961,38 €", () => {
-    const piano = pianificaOrdini(ORDINI_ZUEGG_2026, { prodotti: catalogo, clientiScelti: tuttiScelti, esistenti: [] });
-    const mesi = fatturatoPerMese(piano);
-    expect(somma(mesi.map((m) => m.totale))).toBe(542961.38);
-    expect(mesi.find((m) => m.mese === "giu")!.totale).toBe(88885.6);
+  it("fatturato per mese escluso lo stand-by", () => {
+    const mesi = fatturatoPerMese(pianificaOrdini(ORDINI, { prodotti: catalogo, clientiScelti: tuttiScelti, esistenti: [] }));
+    expect(somma(mesi.map((m) => m.totale))).toBe(549.21);
+    expect(mesi.find((m) => m.mese === "giu")!.totale).toBe(133.34);
+    expect(mesi.find((m) => m.mese === "dic")!.totale).toBe(0);
     expect(somma(mesi.map((m) => m.fuori))).toBe(0);
   });
 });
 
 describe("annulla import e rifai", () => {
   it("prende solo gli ordini creati da questo import, anche nel cestino; mai quelli a mano", () => {
-    const piano = pianificaOrdini(ORDINI_ZUEGG_2026.slice(0, 3), { prodotti: catalogo, clientiScelti: tuttiScelti, esistenti: [] });
+    const piano = pianificaOrdini(ORDINI.slice(0, 3), { prodotti: catalogo, clientiScelti: tuttiScelti, esistenti: [] });
     const importati = piano.map((p, i) => ({ id: `i${i}`, ...testataOrdine(p), cliente_id: p.clienteId, deleted_at: i === 2 ? "2026-12-03" : null }));
     const esistenti = [
       ...importati,
       { id: "a-mano", codice: null, cliente_id: "c0", data_ordine: "2026-01-07", totale: 10, deleted_at: null, note: "ordine telefonico" },
-      { id: "stesso-numero-a-mano", codice: ORDINI_ZUEGG_2026[5].numero, cliente_id: "c0", data_ordine: "2026-01-07", totale: 10, deleted_at: null, note: "inserito a mano" },
+      { id: "stesso-numero-a-mano", codice: ORDINI[3].numero, cliente_id: "c0", data_ordine: "2026-01-07", totale: 10, deleted_at: null, note: "inserito a mano" },
       { id: "altro-numero", codice: "999999", cliente_id: "c0", data_ordine: "2026-01-07", totale: 10, deleted_at: null, note: `${MARCATORE_IMPORT} Ordine Zuegg n. 999999` },
     ];
-    expect(ordiniDaQuestoImport(esistenti, ORDINI_ZUEGG_2026).map((o) => o.id)).toEqual(["i0", "i1", "i2"]);
+    expect(ordiniDaQuestoImport(esistenti, ORDINI).map((o) => o.id)).toEqual(["i0", "i1", "i2"]);
   });
 });
 
 describe("codice ordine riscritto dal database (ORD-anno-numero)", () => {
   // Il trigger set_order_code sostituisce sempre il codice: gli importati si riconoscono dalla nota.
-  const piano = pianificaOrdini(ORDINI_ZUEGG_2026, { prodotti: catalogo, clientiScelti: tuttiScelti, esistenti: [] });
+  const piano = pianificaOrdini(ORDINI, { prodotti: catalogo, clientiScelti: tuttiScelti, esistenti: [] });
   const importati = piano.map((p, i) => ({
     id: `i${i}`, ...testataOrdine(p), codice: `ORD-2026-${String(i + 1).padStart(4, "0")}`, cliente_id: p.clienteId, deleted_at: null,
   }));
 
   it("numero dalla nota", () => {
-    expect(numeroDaNota("[Import storico] Ordine Zuegg n. 597938 · Rif. cliente: x")).toBe("597938");
-    expect(numeroDaNota("[Import storico] Ordine Zuegg n. 625224")).toBe("625224");
-    expect(numeroDaNota("Ordine Zuegg n. 597938")).toBeNull();
+    expect(numeroDaNota("[Import storico] Ordine Zuegg n. 900001 · Rif. cliente: x")).toBe("900001");
+    expect(numeroDaNota("[Import storico] Ordine Zuegg n. 900005")).toBe("900005");
+    expect(numeroDaNota("Ordine Zuegg n. 900001")).toBeNull();
   });
 
-  it("dopo l'import: 185 già nel CRM, nessun falso doppione", () => {
-    const dopo = pianificaOrdini(ORDINI_ZUEGG_2026, { prodotti: catalogo, clientiScelti: tuttiScelti, esistenti: importati });
-    expect(dopo.filter((p) => p.esito === "gia_presente")).toHaveLength(185);
+  it("dopo l'import: tutti già nel CRM, nessun falso doppione", () => {
+    const dopo = pianificaOrdini(ORDINI, { prodotti: catalogo, clientiScelti: tuttiScelti, esistenti: importati });
+    expect(dopo.every((p) => p.esito === "gia_presente")).toBe(true);
   });
 
   it("annulla import li trova tutti, nessun ordine a mano", () => {
     const aMano = { id: "m", codice: "ORD-2026-9999", cliente_id: "c0", data_ordine: "2026-01-07", totale: 1, deleted_at: null, note: null };
-    expect(ordiniDaQuestoImport([...importati, aMano], ORDINI_ZUEGG_2026)).toHaveLength(185);
+    expect(ordiniDaQuestoImport([...importati, aMano], ORDINI)).toHaveLength(ORDINI.length);
   });
 
   it("un ordine a mano con stesso cliente e data resta segnalato come possibile doppione", () => {
-    const o = ORDINI_ZUEGG_2026[0];
+    const o = ORDINI[0];
     const aMano = { id: "m", codice: "ORD-2026-9999", cliente_id: tuttiScelti[chiaveSede(o)], data_ordine: o.data, totale: 1, deleted_at: null, note: "telefono" };
     expect(pianificaOrdini([o], { prodotti: catalogo, clientiScelti: tuttiScelti, esistenti: [aMano] })[0].esito).toBe("possibile_doppione");
   });

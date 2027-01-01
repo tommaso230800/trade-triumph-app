@@ -5,6 +5,7 @@ import { usePromemoria } from "@/hooks/usePromemoria";
 import { useEventiCliente } from "@/hooks/useEventi";
 import { useClientNotes } from "@/hooks/useClientNotes";
 import { gruppoDi, quandoLabel } from "@/lib/promemoria";
+import { personeImpegno } from "@/lib/impegni";
 import { ETICHETTA_CATEGORIA, giornoBreve, oggiLocale, type CategoriaNota } from "@/lib/chatCliente";
 import { cn } from "@/lib/utils";
 
@@ -51,6 +52,7 @@ export function ClienteAgendaNote({ clienteId, onApriChat }: { clienteId: string
                   {[
                     e.data === oggi ? "Oggi" : giornoBreve(e.data, oggi),
                     e.orario_inizio && `${e.orario_inizio.slice(0, 5)}${e.orario_fine ? `–${e.orario_fine.slice(0, 5)}` : ""}`,
+                    personeImpegno(e.descrizione).join(", "),
                     e.luogo,
                   ]
                     .filter(Boolean)

@@ -1,5 +1,6 @@
 import { useState } from "react";
 import { Link } from "react-router-dom";
+import { toast } from "sonner";
 import { useCanvass, useContrattiClienti } from "@/hooks/useCanvass";
 import { useNotes, useUpsertNote } from "@/hooks/useNotes";
 import { fatturatiContratti } from "@/lib/premiContratti";
@@ -146,13 +147,15 @@ export function Pfa() {
             const premio = (v: number) =>
               sum(levels, (l) => (v >= (l.soglia_fatturato || 0) ? (v * l.percentuale_premio) / 100 : 0));
             const next = levels.find((l) => l.soglia_fatturato > val);
-            const title = `PFA ${anno} · ${x.clienti?.nome || x.consorzio} · ${x.aziende?.nome} · ${x.id}`;
+            // Un contratto di consorzio ha comunque un cliente di riferimento nel database: qui conta il consorzio.
+            const nome = x.is_consorzio ? x.consorzio : x.clienti?.nome;
+            const title = `PFA ${anno} · ${nome} · ${x.aziende?.nome} · ${x.id}`;
             const n = notes.data?.find((n) => n.titolo === title),
               actual = n?.contenuto?.match(/^Riconosciuto € ([\d.]+)/)?.[1];
             return (
               <details key={x.id} className="line">
                 <summary>
-                  {x.clienti?.nome || x.consorzio} · {x.aziende?.nome}
+                  {nome} · {x.aziende?.nome}
                   <small>
                     {euro(val)} · {next ? "mancano " + money(next.soglia_fatturato - val) : "Soglie raggiunte"}
                     {next && sim >= next.soglia_fatturato && " · raggiungibile col prossimo ordine"}
@@ -176,20 +179,23 @@ export function Pfa() {
                     {val >= (l.soglia_fatturato || 0) ? "Raggiunto" : "mancano " + money(l.soglia_fatturato - val)}
                   </div>
                 ))}
-                {x.cliente_id && <Azioni c={x.cliente_id} a={x.azienda_id} />}
+                {x.cliente_id && !x.is_consorzio && <Azioni c={x.cliente_id} a={x.azienda_id} />}
                 <form
                   className="controls"
                   onSubmit={(e) => {
                     e.preventDefault();
                     const f = new FormData(e.currentTarget);
-                    save.mutate({
-                      id: n?.id,
-                      titolo: title,
-                      cliente_id: x.cliente_id,
-                      azienda_id: x.azienda_id,
-                      categoria: "azienda",
-                      contenuto: `Riconosciuto € ${f.get("val")}\n${f.get("nota")}`,
-                    });
+                    save.mutate(
+                      {
+                        id: n?.id,
+                        titolo: title,
+                        cliente_id: x.is_consorzio ? null : x.cliente_id,
+                        azienda_id: x.azienda_id,
+                        categoria: "azienda",
+                        contenuto: `Riconosciuto € ${f.get("val")}\n${f.get("nota")}`,
+                      },
+                      { onSuccess: () => toast.success("Premio riconosciuto registrato") },
+                    );
                   }}
                 >
                   <label>

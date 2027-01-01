@@ -18,7 +18,7 @@ import {
 } from "@/components/ui/alert-dialog";
 import { formatEuro } from "@/lib/format";
 import { isCodiceDuplicato, messaggioCodiceDuplicato, normCodiceProdotto } from "@/lib/codiceProdotto";
-import { PRODOTTI_ZUEGG_2026 } from "@/data/prodottiZuegg2026";
+import { useDatiImport, type RigaProdottoZuegg } from "@/lib/datiImport";
 import {
   classificaRighe,
   gruppoPezzi,
@@ -30,8 +30,8 @@ import {
 } from "@/lib/importProdottiZuegg";
 
 /**
- * Import una tantum dei 115 prodotti Zuegg/Skipper verificati dall'agente
- * (03/12/2026), senza doppioni. Prima mostra il report in sola lettura
+ * Import una tantum dei prodotti Zuegg/Skipper verificati dall'agente
+ * (03/12/2026), letti dal file che sceglie lui, senza doppioni. Prima mostra il report in sola lettura
  * (righe A già presenti, B da abbinare, C nuove, doppioni già nel catalogo);
  * importa solo dopo la conferma esplicita. Si può rilanciare: le righe già
  * importate diventano A e non si inseriscono di nuovo. Da rimuovere a lavoro
@@ -116,14 +116,19 @@ function Elenco({ titolo, children, aperto = false }: { titolo: string; children
   );
 }
 
-export function ImportProdottiZuegg({
-  azienda,
-  onUnifica,
-}: {
+type Props = {
   azienda: { id: string; nome: string };
   /** Apre "Unifica prodotti" con i prodotti già selezionati. */
   onUnifica: (ids: string[]) => void;
-}) {
+};
+
+/** Senza file non mostra nulla: la scelta del file è nel riquadro degli ordini Zuegg. */
+export function ImportProdottiZuegg(props: Props) {
+  const dati = useDatiImport("zuegg");
+  return dati ? <PannelloProdottiZuegg {...props} prodottiFile={dati.prodotti} /> : null;
+}
+
+function PannelloProdottiZuegg({ azienda, onUnifica, prodottiFile }: Props & { prodottiFile: RigaProdottoZuegg[] }) {
   const qc = useQueryClient();
   const [pezziExtra, setPezziExtra] = useState<Record<string, string>>({});
   const [conferma, setConferma] = useState(false);
@@ -144,8 +149,8 @@ export function ImportProdottiZuegg({
   }, [pezziExtra]);
 
   const report: ReportImport | null = useMemo(
-    () => (stato ? classificaRighe(PRODOTTI_ZUEGG_2026, stato.prodotti, stato.alias, { aziendaId: azienda.id, brands: stato.brands, pezziExtra: pezziValidi }) : null),
-    [stato, azienda.id, pezziValidi],
+    () => (stato ? classificaRighe(prodottiFile, stato.prodotti, stato.alias, { aziendaId: azienda.id, brands: stato.brands, pezziExtra: pezziValidi }) : null),
+    [stato, azienda.id, pezziValidi, prodottiFile],
   );
 
   const gruppiSenzaPezzi = useMemo(() => {
@@ -175,7 +180,7 @@ export function ImportProdottiZuegg({
   }
 
   const doppiZuegg = report.doppioniCodice.length + report.doppioniNome.length;
-  const tuttoFatto = report.A.length === PRODOTTI_ZUEGG_2026.length && doppiZuegg === 0 && stato.blocco === true;
+  const tuttoFatto = report.A.length === prodottiFile.length && doppiZuegg === 0 && stato.blocco === true;
   if (tuttoFatto) return null;
 
   const piuZuegg = stato.zuegg.length !== 1;
@@ -190,7 +195,7 @@ export function ImportProdottiZuegg({
       // Si ricontrolla tutto sul catalogo di adesso: niente doppioni anche se nel frattempo è cambiato qualcosa.
       const fresco = await caricaStato(azienda.id);
       if (fresco.zuegg.length !== 1) throw new Error(`Trovate ${fresco.zuegg.length} aziende Zuegg: import fermato.`);
-      const r = classificaRighe(PRODOTTI_ZUEGG_2026, fresco.prodotti, fresco.alias, { aziendaId: azienda.id, brands: fresco.brands, pezziExtra: pezziValidi });
+      const r = classificaRighe(prodottiFile, fresco.prodotti, fresco.alias, { aziendaId: azienda.id, brands: fresco.brands, pezziExtra: pezziValidi });
       const nuovi = nuoviProdotti(r, fresco.brands, azienda.id);
       let inseriti = 0;
       for (let i = 0; i < nuovi.length; i += 50) {
@@ -234,7 +239,7 @@ export function ImportProdottiZuegg({
     <section className="space-y-6 rounded-xl border bg-card p-4 shadow-card sm:p-6">
       <div className="space-y-2">
         <h2 className="text-base font-semibold">Import prodotti Zuegg</h2>
-        <p className="text-xs text-muted-foreground">File "Prodotti Zuegg verificati", foglio Prodotti da importare: {PRODOTTI_ZUEGG_2026.length} righe. Nessun ordine viene creato.</p>
+        <p className="text-xs text-muted-foreground">File scelto: {prodottiFile.length} righe. Nessun ordine viene creato.</p>
       </div>
 
       {piuZuegg ? (

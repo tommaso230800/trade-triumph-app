@@ -5,14 +5,16 @@
  * dispositivo, che per questo progetto e' Europe/Rome): i mesi arrivano fino
  * al mese in corso, gli anni coprono tutto lo storico presente.
  * La selezione esplicita dell'utente e' conservata in localStorage e
- * sopravvive alla navigazione; il predefinito e' l'anno corrente.
+ * sopravvive alla navigazione; il predefinito e' l'anno corrente e non si
+ * memorizza, altrimenti a gennaio la lista resterebbe ferma all'anno prima.
  */
 
 export type PeriodoFiltro =
   | { kind: "year"; year: number }
   | { kind: "month"; year: number; month: number }; // month: 1-12
 
-const STORAGE_KEY = "amg_periodo_filtro_v1";
+// v1 memorizzava anche il predefinito ("y:2026"): non si legge piu'.
+const STORAGE_KEY = "amg_periodo_filtro_v2";
 
 export function defaultPeriodo(now: Date = new Date()): PeriodoFiltro {
   return { kind: "year", year: now.getFullYear() };
@@ -50,7 +52,8 @@ export function loadPeriodo(): PeriodoFiltro {
 
 export function savePeriodo(p: PeriodoFiltro): void {
   try {
-    window.localStorage.setItem(STORAGE_KEY, encodePeriodo(p));
+    if (isDefaultPeriodo(p)) window.localStorage.removeItem(STORAGE_KEY);
+    else window.localStorage.setItem(STORAGE_KEY, encodePeriodo(p));
   } catch {
     /* localStorage non disponibile */
   }
