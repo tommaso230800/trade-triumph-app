@@ -522,7 +522,7 @@ const Ordini = () => {
   };
 
   // Intestazione di contesto: rende evidente a quali ordini si riferiscono
-  // elenco e riepiloghi ("Fatturato · Calonaci · Casoni Liquori").
+  // elenco e riepiloghi ("Fatturato · Bar Rossi · Casoni Liquori").
   const clienteNome = clienteFilter.length === 1 ? clienti?.find((c) => c.id === clienteFilter[0])?.nome : clienteFilter.length > 1 ? `${clienteFilter.length} clienti` : null;
   const aziendaNome = aziendaFilter.length === 1 ? aziende?.find((a) => a.id === aziendaFilter[0])?.nome : aziendaFilter.length > 1 ? `${aziendaFilter.length} fornitori` : null;
   const contestoLabel = hasActiveFilters
