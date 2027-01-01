@@ -141,6 +141,7 @@ export function MailDettaglioVista({ id, onIndietro }: { id: string; onIndietro:
       case "verifica":
         return (
           <div className="flex flex-col gap-2 sm:flex-row">
+            {ordineCollegato && !m.prova && <Button asChild variant="outline"><Link to={"/lavoro/consegne?ordine="+ordineCollegato.id+"&mail="+encodeURIComponent(m.id)}>Verifica consegna</Link></Button>}
             {ordineCollegato && <Button asChild variant="outline" className="h-11 gap-2"><Link to={ordineCollegato.link}>Apri ordine<ArrowUpRight className="h-4 w-4" /></Link></Button>}
             <Button className="h-11" disabled={occupato} onClick={() => visto.mutate({ id: m.id })}>Ho controllato</Button>
           </div>

@@ -1,4 +1,4 @@
-import { Oggi } from "@/components/dashboard/Oggi";
+
 // Dashboard principale — redesign "professional light"
 import { useMemo, useState, lazy, Suspense } from "react";
 import { isCounted } from "@/lib/metricsEngine";
@@ -179,10 +179,10 @@ const Index = () => {
   const { data: stats, isLoading: statsLoading, isPlaceholderData: statsPrecedenti } = useAdvancedKPIStats(kpiFilters, { mantieniPrecedenti: true });
 
   const { data: aziendeList, isLoading: aziendeLoading } = useAziende();
-  const { data: ordini, isLoading: ordiniLoading, isError: ordiniErrore } = useOrdini();
+  const { data: ordini, isLoading: ordiniLoading } = useOrdini();
   const { data: clienti } = useClienti();
   const { data: brands } = useBrands();
-  const { data: reorderAlerts, isLoading: reorderLoading, isError: erroreRiordino } = useReorderAlerts();
+  const { data: reorderAlerts, isLoading: reorderLoading } = useReorderAlerts();
 
   const [selectedOrderId, setSelectedOrderId] = useState<string | null>(null);
   const { data: selectedOrderRighe } = useOrdiniRighe(selectedOrderId ?? undefined);
@@ -197,13 +197,6 @@ const Index = () => {
 
   const isLoading = yoyLoading || statsLoading || aziendeLoading || ordiniLoading;
   const aggiornando = !isLoading && (yoyPrecedenti || statsPrecedenti);
-
-  const firstName =
-    (user?.user_metadata?.full_name as string | undefined)?.split(" ")[0] ||
-    user?.email?.split("@")[0] ||
-    "";
-  const hour = now.getHours();
-  const greeting = hour < 13 ? "Buongiorno" : hour < 18 ? "Buon pomeriggio" : "Buonasera";
 
   // KPI del periodo selezionato: stessa fonte della pagina KPI
   // (useAdvancedKPIStats con gli stessi filtri) — i numeri devono coincidere.
@@ -410,15 +403,15 @@ const Index = () => {
             <div className="min-w-0">
               <p className="text-xs font-medium text-scatto-muted">{oggiLabel}</p>
               <h1 className="font-display text-2xl font-bold tracking-tight text-scatto-ink">
-                {greeting}{firstName ? <>, <span className="titolo-accento">{firstName}</span></> : ""}
+                Andamento
               </h1>
             </div>
 
           </header>
-          <Oggi ordini={ordini} clienti={clienti} ritardi={reorderAlerts} inCorso={ordiniLoading || reorderLoading} errore={ordiniErrore || erroreRiordino} />
+
           <AzioniRapide className="xl:hidden" />
           <div className="flex flex-wrap items-center justify-between gap-3">
-            <h2 className="text-xl font-semibold">Andamento</h2>
+            <Link to="/" className="text-sm font-medium">← Oggi</Link>
             <div className="flex items-center gap-2">
               <div ref={periodSeg.listRef} role="group" aria-label="Periodo" className="chip-group relative flex-1 md:flex-initial">
                 <SlidingThumb ref={periodSeg.thumbRef} />

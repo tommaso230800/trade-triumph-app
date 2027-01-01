@@ -1,3 +1,4 @@
+import { leggiTutto } from "@/lib/ordiniContabili";
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import { supabase } from "@/integrations/supabase/client";
 import { useAuth } from "@/hooks/useAuth";
@@ -39,13 +40,11 @@ export function useNotes() {
     queryKey: ["notes", user?.id],
     enabled: !!user?.id,
     queryFn: async () => {
-      const { data, error } = await supabase
-        .from("notes" as any)
-        .select("*")
+      return leggiTutto<Note>((da,a) => supabase
+        .from("notes")
+        .select("*").is("deleted_at",null)
         .order("pinned", { ascending: false })
-        .order("updated_at", { ascending: false });
-      if (error) throw error;
-      return (data || []) as unknown as Note[];
+        .order("updated_at", { ascending: false }).order("id").range(da,a).returns<Note[]>());
     },
   });
 }

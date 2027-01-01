@@ -158,16 +158,6 @@ export function NuovoProdottoRapidoDialog({ open, onOpenChange, aziendaId, azien
             <Label htmlFor="np-pzc">Pezzi per cartone *</Label>
             <Input id="np-pzc" type="number" min={1} inputMode="numeric" value={form.pezzi_per_cartone} onChange={(e) => setForm({ ...form, pezzi_per_cartone: Math.max(1, parseInt(e.target.value) || 1) })} className={fieldCls} />
           </div>
-          <div className="grid grid-cols-2 gap-3">
-            <div className="space-y-2">
-              <Label htmlFor="np-strati">Strati pallet</Label>
-              <Input id="np-strati" type="number" min={1} inputMode="numeric" value={form.strati} onChange={(e) => setForm({ ...form, strati: Math.max(1, parseInt(e.target.value) || 1) })} className={fieldCls} />
-            </div>
-            <div className="space-y-2">
-              <Label htmlFor="np-cps">Cartoni per strato</Label>
-              <Input id="np-cps" type="number" min={1} inputMode="numeric" value={form.cartoni_per_strato} onChange={(e) => setForm({ ...form, cartoni_per_strato: Math.max(1, parseInt(e.target.value) || 1) })} className={fieldCls} />
-            </div>
-          </div>
           <div className="space-y-2">
             <Label className="text-xs text-order-muted">Sconti default %</Label>
             <div className="grid grid-cols-3 gap-3">

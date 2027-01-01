@@ -511,7 +511,6 @@ const AziendaDettaglio = () => {
     if (p) eliminaProdotto.richiedi({ id: p.id, nome: p.nome });
   };
 
-  const calcTotaleCartoni = (strati: number, cartoniPerStrato: number) => strati * cartoniPerStrato;
 
   if (isLoadingAzienda) {
     return (
@@ -790,9 +789,6 @@ const AziendaDettaglio = () => {
                     <TableHead className="text-right">Prezzo</TableHead>
                     <TableHead className="text-right">Accisa/bt</TableHead>
                     <TableHead className="text-right">Pz/Cart</TableHead>
-                    <TableHead className="text-right">Strati</TableHead>
-                    <TableHead className="text-right">Cart/Strato</TableHead>
-                    <TableHead className="text-right">Tot Cartoni</TableHead>
                     <TableHead></TableHead>
                   </TableRow>
                 </TableHeader>
@@ -816,9 +812,6 @@ const AziendaDettaglio = () => {
                       <TableCell className="text-right tabular-nums">{formatCurrency(prodotto.prezzo_listino)}</TableCell>
                       <TableCell className="text-right tabular-nums text-muted-foreground">{prodotto.ha_accisa && prodotto.accisa_pezzo ? formatCurrency(prodotto.accisa_pezzo) : "—"}</TableCell>
                       <TableCell className="text-right tabular-nums">{prodotto.pezzi_per_cartone}</TableCell>
-                      <TableCell className="text-right tabular-nums">{prodotto.strati}</TableCell>
-                      <TableCell className="text-right tabular-nums">{prodotto.cartoni_per_strato}</TableCell>
-                      <TableCell className="text-right font-medium tabular-nums">{calcTotaleCartoni(prodotto.strati, prodotto.cartoni_per_strato)}</TableCell>
                       <TableCell>
                         <div className="flex gap-1 justify-end">
                           <Button variant="ghost" size="icon" aria-label={`Esplora ${prodotto.nome}`} title="Esplora" onClick={() => setEsplora(prodotto)}>
@@ -1190,7 +1183,7 @@ const AziendaDettaglio = () => {
               </div>
             </div>
             <div className="border-t pt-4">
-              <Label className="text-sm font-semibold text-muted-foreground">Pallettizzazione</Label>
+              <Label className="text-sm font-semibold text-muted-foreground">Confezione</Label>
               <div className="grid grid-cols-2 gap-4 mt-3">
                 <div className="space-y-2">
                   <Label>Pz/Cartone</Label>
@@ -1199,33 +1192,6 @@ const AziendaDettaglio = () => {
                     min="1"
                     value={productForm.pezzi_per_cartone}
                     onChange={(e) => setProductForm({ ...productForm, pezzi_per_cartone: parseInt(e.target.value) || 1 })}
-                  />
-                </div>
-                <div className="space-y-2">
-                  <Label>Strati</Label>
-                  <Input
-                    type="number"
-                    min="1"
-                    value={productForm.strati}
-                    onChange={(e) => setProductForm({ ...productForm, strati: parseInt(e.target.value) || 1 })}
-                  />
-                </div>
-                <div className="space-y-2">
-                  <Label>Cart/Strato</Label>
-                  <Input
-                    type="number"
-                    min="1"
-                    value={productForm.cartoni_per_strato}
-                    onChange={(e) => setProductForm({ ...productForm, cartoni_per_strato: parseInt(e.target.value) || 1 })}
-                  />
-                </div>
-                <div className="space-y-2">
-                  <Label>Tot Cartoni</Label>
-                  <Input
-                    type="number"
-                    value={calcTotaleCartoni(productForm.strati, productForm.cartoni_per_strato)}
-                    disabled
-                    className="bg-muted"
                   />
                 </div>
               </div>

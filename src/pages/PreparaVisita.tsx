@@ -1,5 +1,5 @@
 import { useMemo, useState } from "react";
-import { useSearchParams } from "react-router-dom";
+import { Link, useSearchParams } from "react-router-dom";
 import { MainLayout } from "@/components/layout/MainLayout";
 import { Card, CardContent, CardHeader, CardTitle, CardDescription } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
@@ -174,6 +174,7 @@ const PreparaVisita = () => {
         </Card>
 
         {/* Empty state */}
+        {clienteId && <div className="flex flex-wrap gap-2 text-sm">{["occasioni","matrice","campioni","agenda"].map((k,i)=><Link className="inline-flex items-center min-h-11 rounded-xl border bg-card px-3" key={k} to={"/lavoro/"+k+"?cliente="+clienteId}>{["Opportunità","Acquisti","Campioni","Appuntamento"][i]}</Link>)}</div>}
         {!clienteId && (
           <Card className="border-dashed">
             <CardContent className="p-8 text-center space-y-2">

@@ -233,7 +233,6 @@ export function AziendaCard({ azienda, onEdit, onDelete, indicatori }: AziendaCa
   };
 
 
-  const calcTotaleCartoni = (strati: number, cartoniPerStrato: number) => strati * cartoniPerStrato;
 
   return (
     <Collapsible open={isExpanded} onOpenChange={setIsExpanded}>
@@ -475,7 +474,7 @@ export function AziendaCard({ azienda, onEdit, onDelete, indicatori }: AziendaCa
                           </div>
                         </div>
                         <div className="border-t pt-3">
-                          <Label className="text-xs font-semibold text-muted-foreground">Pallettizzazione</Label>
+                          <Label className="text-xs font-semibold text-muted-foreground">Confezione</Label>
                           <div className="grid grid-cols-2 gap-2 mt-2">
                             <div className="space-y-1">
                               <Label className="text-xs">Pz/Cartone</Label>
@@ -485,35 +484,6 @@ export function AziendaCard({ azienda, onEdit, onDelete, indicatori }: AziendaCa
                                 value={editForm.pezzi_per_cartone}
                                 onChange={(e) => setEditForm({ ...editForm, pezzi_per_cartone: parseInt(e.target.value) || 1 })}
                                 className="h-8 text-sm"
-                              />
-                            </div>
-                            <div className="space-y-1">
-                              <Label className="text-xs">Strati</Label>
-                              <Input
-                                type="number"
-                                min="1"
-                                value={editForm.strati}
-                                onChange={(e) => setEditForm({ ...editForm, strati: parseInt(e.target.value) || 1 })}
-                                className="h-8 text-sm"
-                              />
-                            </div>
-                            <div className="space-y-1">
-                              <Label className="text-xs">Cart/Strato</Label>
-                              <Input
-                                type="number"
-                                min="1"
-                                value={editForm.cartoni_per_strato}
-                                onChange={(e) => setEditForm({ ...editForm, cartoni_per_strato: parseInt(e.target.value) || 1 })}
-                                className="h-8 text-sm"
-                              />
-                            </div>
-                            <div className="space-y-1">
-                              <Label className="text-xs">Tot Cartoni</Label>
-                              <Input
-                                type="number"
-                                value={calcTotaleCartoni(editForm.strati, editForm.cartoni_per_strato)}
-                                disabled
-                                className="h-8 text-sm bg-muted"
                               />
                             </div>
                           </div>
@@ -547,7 +517,7 @@ export function AziendaCard({ azienda, onEdit, onDelete, indicatori }: AziendaCa
                           <p className="font-medium text-sm">{prodotto.nome}</p>
                           <p className="text-xs text-muted-foreground">
                             {prodotto.codice && <span className="font-mono mr-2">{prodotto.codice}</span>}
-                            {formatCurrency(prodotto.prezzo_listino)} · {prodotto.pezzi_per_cartone} pz/cart · {prodotto.strati}×{prodotto.cartoni_per_strato} = {calcTotaleCartoni(prodotto.strati, prodotto.cartoni_per_strato)} cart/pallet
+                            {formatCurrency(prodotto.prezzo_listino)} · {prodotto.pezzi_per_cartone} pz/cart
                           </p>
                         </div>
                         <Button
@@ -677,7 +647,7 @@ export function AziendaCard({ azienda, onEdit, onDelete, indicatori }: AziendaCa
                       </div>
                     </div>
                     <div className="border-t pt-3">
-                      <Label className="text-xs font-semibold text-muted-foreground">Pallettizzazione</Label>
+                      <Label className="text-xs font-semibold text-muted-foreground">Confezione</Label>
                       <div className="grid grid-cols-2 gap-2 mt-2">
                         <div className="space-y-1">
                           <Label className="text-xs">Pz/Cartone</Label>
@@ -687,35 +657,6 @@ export function AziendaCard({ azienda, onEdit, onDelete, indicatori }: AziendaCa
                             value={newProduct.pezzi_per_cartone}
                             onChange={(e) => setNewProduct({ ...newProduct, pezzi_per_cartone: parseInt(e.target.value) || 1 })}
                             className="h-8 text-sm"
-                          />
-                        </div>
-                        <div className="space-y-1">
-                          <Label className="text-xs">Strati</Label>
-                          <Input
-                            type="number"
-                            min="1"
-                            value={newProduct.strati}
-                            onChange={(e) => setNewProduct({ ...newProduct, strati: parseInt(e.target.value) || 1 })}
-                            className="h-8 text-sm"
-                          />
-                        </div>
-                        <div className="space-y-1">
-                          <Label className="text-xs">Cart/Strato</Label>
-                          <Input
-                            type="number"
-                            min="1"
-                            value={newProduct.cartoni_per_strato}
-                            onChange={(e) => setNewProduct({ ...newProduct, cartoni_per_strato: parseInt(e.target.value) || 1 })}
-                            className="h-8 text-sm"
-                          />
-                        </div>
-                        <div className="space-y-1">
-                          <Label className="text-xs">Tot Cartoni</Label>
-                          <Input
-                            type="number"
-                            value={calcTotaleCartoni(newProduct.strati, newProduct.cartoni_per_strato)}
-                            disabled
-                            className="h-8 text-sm bg-muted"
                           />
                         </div>
                       </div>

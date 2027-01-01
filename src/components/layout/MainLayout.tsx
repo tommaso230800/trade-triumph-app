@@ -105,7 +105,7 @@ export function MainLayout({ children }: MainLayoutProps) {
         style={{ WebkitOverflowScrolling: 'touch' }}
       >
         <div className="crm-page min-w-0 p-4 pt-6 pb-24 arioso:pb-28 lg:p-8 lg:pt-4 lg:pb-8 arioso:lg:pb-8 arioso:mx-auto arioso:max-w-screen-2xl panel:mx-auto panel:max-w-screen-2xl panel:md:p-6 panel:md:pb-28 panel:lg:p-8 panel:lg:pt-4">
-          <div className="crm-tools mb-6 flex items-center gap-2 print:hidden">
+          <div className="crm-tools mb-4 flex items-center gap-2 print:hidden">
             {design === "amg" && (
               <Link to="/" aria-label="Home AMG" className="flex h-11 min-w-0 flex-1 items-center lg:hidden">
                 <AgencyLogo variant="marchio" title="" className="w-full max-w-28" />
@@ -123,7 +123,7 @@ export function MainLayout({ children }: MainLayoutProps) {
               </button>
             )}
           </div>
-          <div id="contenuto" tabIndex={-1} className="outline-none">{children}</div>
+          <div id="contenuto" tabIndex={-1} className="outline-none" data-sezione={location.pathname.split("/")[1] || "oggi"}>{children}</div>
         </div>
       </main>
       <BottomNav

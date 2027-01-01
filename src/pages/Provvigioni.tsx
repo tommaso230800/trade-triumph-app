@@ -1,3 +1,4 @@
+import {Link as Strumento} from "react-router-dom";
 import { useState, useMemo } from "react";
 import { toast } from "sonner";
 import { Link, useSearchParams } from "react-router-dom";
@@ -357,6 +358,7 @@ const Provvigioni = () => {
         <div className="flex flex-wrap items-center justify-between gap-4">
           <div className="space-y-1">
             <h1 className="font-display text-2xl font-bold tracking-tight text-scatto-ink">Provvigioni</h1>
+<div className="flex flex-wrap gap-4 text-sm font-medium"><Strumento className="inline-flex min-h-11 items-center" to="/lavoro/guadagni">Simula il mese ↗</Strumento><Strumento className="inline-flex min-h-11 items-center" to="/lavoro/spese">Spese ↗</Strumento></div>
             <p className="text-sm text-scatto-muted">Guadagni, pagamenti e riconciliazione</p>
           </div>
         </div>

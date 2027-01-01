@@ -1,6 +1,7 @@
 import { createRoot } from "react-dom/client";
 import App from "./App.tsx";
 import "./index.css";
+import "./lavoro.css";
 import { ErrorBoundary } from "@/components/ErrorBoundary";
 import { registraErrore } from "@/lib/registroErrori";
 import { applicaRiduciAnimazioni } from "@/lib/movimento";

@@ -1,3 +1,4 @@
+import {Link as Strumento} from "react-router-dom";
 import { isAwaitingVerification } from "@/lib/orderVerification";
 import { useEffect, useMemo, useState } from "react";
 import { useLocation, useSearchParams } from "react-router-dom";
@@ -568,6 +569,7 @@ const Ordini = () => {
           <div className="flex flex-wrap items-end justify-between gap-4">
             <div className="min-w-0 space-y-1">
               <h1 className="font-display text-2xl font-bold tracking-tight text-scatto-ink">Ordini</h1>
+<div className="flex flex-wrap gap-4 text-sm font-medium"><Strumento className="inline-flex min-h-11 items-center" to="/lavoro/consegne">Consegne ↗</Strumento><Strumento className="inline-flex min-h-11 items-center" to="/lavoro/registro">Modifiche ↗</Strumento></div>
               <p className="text-sm text-scatto-muted">
                 {isLoading ? "Caricamento…" : (
                   <>
