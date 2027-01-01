@@ -13,7 +13,7 @@ const orders = (intervals: number[], start = '2026-01-01'): IntelligenceOrder[] 
 };
 const opts = {today:'2030-11-04'};
 describe('Correzione frequenze — A–F', () => {
-  it.each(['cliente-a', 'cliente-b', 'ghilli'])('ripartizioni mensili non contaminano nessuna mandante di %s', (cliente_id) => {
+  it.each(['cliente-a', 'cliente-b', 'cliente-c'])('ripartizioni mensili non contaminano nessuna mandante di %s', (cliente_id) => {
     const real = orders([144], '2026-02-26').map(o=>({...o,cliente_id,azienda_id:'mandante-a',status:'completato'}));
     const reconstructed = Array.from({length:11},(_,i)=>({
       id:`reconstructed-${i}`,cliente_id,azienda_id:'mandante-a',status:'completato',
@@ -40,10 +40,10 @@ describe('Correzione frequenze — A–F', () => {
     expect(p.giorni_ritardo).toBe(0);
     expect(p.stato).toBe('storico_insufficiente');
   });
-  it('A: GHILLI due acquisti reali distano 144 giorni, non sono una frequenza consolidata', () => {
+  it('A: due acquisti distanti 144 giorni non sono una frequenza consolidata', () => {
     const real = orders([144], '2026-02-26');
     expect(real[1].data_ordine).toBe('2026-07-20');
-    const p = analyzePair('ghilli','quattro-valli',real,[],opts);
+    const p = analyzePair('cliente-a','azienda-a',real,[],opts);
     expect(p.intervalli.map(x=>x.giorni)).toEqual([144]);
     expect(p.affidabilita).toBe('insufficiente');
     expect(p.prossimo_riordino_previsto).toBeNull();

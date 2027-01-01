@@ -71,7 +71,7 @@
 
 ## Agenzia condivisa, accesso username, ordini ed email (12 novembre)
 - [ ] Backup: non creato in automatico; consigliata esportazione manuale prima di altre modifiche strutturali (serve azione del titolare)
-- [x] Struttura agenzia: membri, proprietario dati, regole di accesso condivise; colleghi vedono gli stessi ordini (Gabriele 466 ordini 2026, Tommaso 468 incl. 2 di account esterni visibili solo all’amministratore)
+- [x] Struttura agenzia: membri, proprietario dati, regole di accesso condivise; colleghi vedono gli stessi ordini (differenza di 2 ordini di account esterni, visibili solo all’amministratore)
 - [x] Login username/password (maiuscole indifferenti nello username), blocco tentativi, logout, cambio password, recupero; provato accesso Gabriele su iPhone
 - [x] Account Gabriele, Andrea, Tommaso (collegato all’esistente)
 - [x] Funzioni di invio email, OneDrive, archivio e import prodotti puntano ai dati condivisi
@@ -81,22 +81,22 @@
 - [x] Modulo ordine in 4 sezioni, CARTONI/PEZZI TOTALI in evidenza, sfusi, omaggi, bozze automatiche, uscita protetta, conferma eliminazione, controlli righe; verificato 390px e computer
 - [x] Rubrica email per azienda + suggerimenti A/CC con chip e anti-duplicati; verificata composizione senza invio
 - [x] Analytics: rimosso “Sconto merce/ordine”
-- [x] Statistiche prodotti con filtri, totali dal database e confronto dinamico; 2026 riconciliato (937.742,68 € su righe + 480,85 € senza dettaglio)
+- [x] Statistiche prodotti con filtri, totali dal database e confronto dinamico; 2026 riconciliato al centesimo, parte senza dettaglio indicata a parte
 - [x] Controllo dati: nuova segnalazione righe con pezzi sfusi pari al totale cartoni (14 ordini storici da verificare)
 - [ ] Invio email reale di prova: richiede casella agenzia collegata e destinatario autorizzato
 
 ## Riordino dal 1° gennaio 2026
 - [x] Limite condiviso applicato a coppie, prodotti, grafici e avvisi; cache distinta per periodo. 47 test superati, compresi 1° gennaio incluso, esclusione 2025 e anni successivi; compilazione automatica OK. Nessun dato commerciale modificato. Verifica autenticata live non disponibile: accesso gestito non corrisponde all’utente richiedente.
 
-## Prevenzione errore GHILLI su tutto il portafoglio
+## Prevenzione falsi ritardi su tutto il portafoglio
 - [x] Dati aggiornati: 1193 ripartizioni coinvolgevano 101 coppie/65 clienti; ora escluse dalla cronologia. Ricalcolo 115 coppie: zero incoerenze. Analisi cliente–azienda allineata, scheda cliente rispetta ritardo oltre tolleranza e N/D.
-- [x] Test permanenti multi-cliente/multi-mandante su contaminazione e storico insufficiente; 134 test superati. Scheda GHILLI autenticata: 2 ordini, N/D, nessun falso ritardo; anteprima aggiornata dopo rilevazione moduli obsoleti, nessun errore runtime.
+- [x] Test permanenti multi-cliente/multi-mandante su contaminazione e storico insufficiente; 134 test superati. Scheda del cliente di prova autenticata: 2 ordini, N/D, nessun falso ritardo; anteprima aggiornata dopo rilevazione moduli obsoleti, nessun errore runtime.
 
 ## Correzione frequenze verificabili (4 novembre)
-- [x] Ricostruire GHILLI–Quattro Valli: 11 ripartizioni 2025 non documentate + 2 acquisti 2026, intervallo reale 144 gg; baseline 31 derivava dalle ripartizioni mensili
+- [x] Ricostruita la coppia cliente–azienda segnalata: 11 ripartizioni 2025 non documentate + 2 acquisti 2026, intervallo reale 144 gg; baseline 31 derivava dalle ripartizioni mensili
 - [x] Frequenza operativa adattiva, affidabilità, prodotti e avvisi condivisi; nessun ordine o intervento modificato
 - [x] Trasparenza cronologia/intervalli/esclusioni, grafico con riferimenti temporali e collegamenti per ID; report in Riordino
-- [x] Test A–F e ricalcolo read-only: 1653 ordini / 1384 righe / 115 coppie, 428 validi, 1193 ripartizioni escluse solo dalla cronologia, 30 annullati e 2 senza coppia; zero incoerenze, 127 test OK; verifica autenticata GHILLI e 320/375/430 px
+- [x] Test A–F e ricalcolo read-only: 1653 ordini / 1384 righe / 115 coppie, 428 validi, 1193 ripartizioni escluse solo dalla cronologia, 30 annullati e 2 senza coppia; zero incoerenze, 127 test OK; verifica autenticata della scheda e 320/375/430 px
 
 ## Memoria attiva documenti (2 novembre)
 - [x] Cartelle virtuali per azienda con le 9 categorie; collegamenti multi-azienda senza duplicare il file; vista generale filtrabile
@@ -124,10 +124,10 @@
 - [x] Locandine prezzo/omaggio/combinate esportate PDF e PNG 1654×2339; logo proporzionato; foto ufficiali Limonata Bio 27,5cl e Bitter Lemon 20cl, caricamento/sostituzione manuale
 - [x] Eliminazione persistente proposta/locandina verificata dopo ricarica; rimozione logica protegge storico accettato e conserva file condivisi; prove rimosse dagli elenchi
 - [x] Analisi autenticata contenuto PDF/immagini/testo/fogli, matching identità e candidati; PDF Polara riconosciuto, Elba assente segnalato; correzione manuale conservata dopo rianalisi
-- [x] Home/Riordino/avvisi usano ordini completi per coppia cliente–azienda: Calonaci–Casoni 29/09/2026, 29 giorni, 2.478,97 €, media 33 giorni; Ordini filtrati verificati
+- [x] Home/Riordino/avvisi usano ordini completi per coppia cliente–azienda: ultimo ordine, giorni trascorsi, importo e media verificati su una coppia reale; Ordini filtrati verificati
 - [x] 32 test superati; quattro pagine e modulo a 375/390/393/430px senza overflow/errori; tastiera Safari reale non verificata
 - [ ] Accettazione e modifiche/importazioni/annullamenti reali: richiedono condizioni e ordine autorizzati; verificati soltanto motore/regressioni senza alterare acquisti
-- [ ] Archivio: scansione, Casoni–Calonaci, catalogo e Word da verificare con documenti reali specifici; Word non supportato dall’analisi automatica attuale
+- [ ] Archivio: scansione, un ordine con la sua conferma, catalogo e Word da verificare con documenti reali specifici; Word non supportato dall’analisi automatica attuale
 - [ ] Foto degli altri prodotti: variante/formato affidabili da verificare; disponibili caricamento manuale e segnalazione foto mancante
 
 ## Locandine, proposte e archivio collegati
@@ -174,7 +174,7 @@
 - [x] 4. Audit coerenza dati + fix formato valuta (1 € perso per arrotondamento)
 - [x] 5. Pagina Impostazioni -> Problematiche con "Esegui controllo dati"
 - [x] 6. Ridisegno pagina di accesso (desktop split + mobile)
-- [x] 7. Verifica finale: Ordini e Analytics = 102.288,00 € marzo 2026 = database; accesso desktop/mobile OK
+- [x] 7. Verifica finale: Ordini e Analytics = database sul mese di prova; accesso desktop/mobile OK
 
 ## Aperti da doc ottimizzazione precedente
 - [x] Restyling pagina Provvigioni (stile scatto, card mobile senza scroll orizzontale)
