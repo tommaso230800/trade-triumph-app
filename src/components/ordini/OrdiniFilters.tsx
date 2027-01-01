@@ -16,6 +16,9 @@ interface OrdiniFiltersProps {
   onStatusFilterChange: (value: Ordine["status"][]) => void;
   periodo: PeriodoFiltro;
   onPeriodoChange: (value: PeriodoFiltro) => void;
+  /** Periodo aperto da un collegamento ("Ultimi 12 mesi", "Storico completo"): sostituisce la scelta del selettore. */
+  periodoSpeciale?: string | null;
+  onTogliPeriodoSpeciale?: () => void;
   minYear: number;
   /** Clienti scelti (vuoto = tutti). */
   clienteFilter: string[];
@@ -63,6 +66,8 @@ export function OrdiniFilters({
   onStatusFilterChange,
   periodo,
   onPeriodoChange,
+  periodoSpeciale,
+  onTogliPeriodoSpeciale,
   minYear,
   clienteFilter,
   onClienteFilterChange,
@@ -75,6 +80,7 @@ export function OrdiniFilters({
   const nome = (opts: SearchableSelectOption[], id: string, fallback: string) => opts.find((o) => o.value === id)?.label || fallback;
   // Un chip per ogni scelta: si toglie una voce alla volta.
   const chips = [
+    periodoSpeciale && { key: "p", label: periodoSpeciale, onRemove: () => onTogliPeriodoSpeciale?.() },
     searchTerm && { key: "q", label: `“${searchTerm}”`, onRemove: () => onSearchTermChange("") },
     ...clienteFilter.map((id) => ({ key: `c:${id}`, label: nome(clienteOptions, id, "Cliente"), onRemove: () => onClienteFilterChange(clienteFilter.filter((x) => x !== id)) })),
     ...aziendaFilter.map((id) => ({ key: `a:${id}`, label: nome(aziendaOptions, id, "Fornitore"), onRemove: () => onAziendaFilterChange(aziendaFilter.filter((x) => x !== id)) })),
@@ -83,7 +89,7 @@ export function OrdiniFilters({
   // Su iPhone i quattro selettori occupavano mezzo schermo prima del primo
   // ordine: restano dietro "Filtri" (con il numero di quelli attivi).
   const [mostraFiltri, setMostraFiltri] = useState(false);
-  const filtriAttivi = [clienteFilter.length, aziendaFilter.length, statusFilter.length].filter(Boolean).length + (isDefaultPeriodo(periodo) ? 0 : 1);
+  const filtriAttivi = [clienteFilter.length, aziendaFilter.length, statusFilter.length].filter(Boolean).length + (periodoSpeciale || !isDefaultPeriodo(periodo) ? 1 : 0);
 
   return (
     <div className="min-w-0 space-y-3 md:rounded-xl md:border md:border-scatto-line md:bg-scatto-surface md:p-4 md:shadow-card">
@@ -165,7 +171,7 @@ export function OrdiniFilters({
           placeholder="Tutti gli stati"
           className={fieldCls}
         />
-        <PeriodFilter value={periodo} onChange={onPeriodoChange} minYear={minYear} className={`w-full min-w-0 ${fieldCls}`} />
+        <PeriodFilter value={periodo} speciale={periodoSpeciale} onChange={onPeriodoChange} minYear={minYear} className={`w-full min-w-0 ${fieldCls}`} />
       </div>
 
       {chips.length > 0 && (

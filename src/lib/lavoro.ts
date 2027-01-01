@@ -91,6 +91,8 @@ export function attribuisci<T extends Pick<Sale, "id" | "c" | "d" | "a"> & { p?:
   }
   return out;
 }
+/** Ordini letti dal portale dell'azienda: lei li ha già, quindi niente email da inviare né conferma da aspettare. */
+export const daPortale = (o: Pick<Ordine, "note">) => !!o.note?.startsWith("[Import storico]");
 export function consegnaAperta(o: Ordine, today: string) {
   return (
     o.stato_consegna === "problema" ||
@@ -102,6 +104,22 @@ export function consegnaAperta(o: Ordine, today: string) {
       o.stato_consegna !== "consegnata"
     )
   );
+}
+/**
+ * Consegne passate che si possono chiudere insieme. Problemi, parziali e ordini
+ * segnati "Parzialmente spedito" restano fuori: vanno guardati uno alla volta.
+ */
+export function consegneDaChiudere(os: Ordine[], entro: string) {
+  const passate = os.filter(
+    (o) =>
+      reale(o) &&
+      o.data_consegna_prevista &&
+      o.data_consegna_prevista <= entro &&
+      !o.data_consegna_effettiva &&
+      ["da_consegnare", "in_consegna"].includes(o.stato_consegna || "da_consegnare"),
+  );
+  const parziale = (o: Ordine) => /parzialmente spedito/i.test(o.note || "");
+  return { pronte: passate.filter((o) => !parziale(o)), daGuardare: passate.filter(parziale) };
 }
 export function logistica(os: Ordine[]) {
   const tempi = (key: "data_conferma" | "data_consegna_effettiva") => {

@@ -412,6 +412,66 @@ export function useBulkUpdateOrdiniStatus() {
   });
 }
 
+/**
+ * Segna come consegnate più consegne passate. La data effettiva resta vuota:
+ * non è stata registrata e non si inventa. Chi nel frattempo è stato chiuso o
+ * segnalato con un problema non si tocca; "Annulla" rimette lo stato di prima.
+ */
+export function useChiudiConsegne() {
+  const queryClient = useQueryClient();
+  const aggiorna = () => {
+    for (const key of ["ordini", "consegne"]) void queryClient.invalidateQueries({ queryKey: [key] });
+  };
+  const annulla = async (chiusi: Pick<Ordine, "id" | "stato_consegna">[]) => {
+    let rimasti = 0;
+    for (const stato of new Set(chiusi.map((o) => o.stato_consegna))) {
+      const ids = chiusi.filter((o) => o.stato_consegna === stato).map((o) => o.id);
+      const esito = await aggiornaABlocchi(ids, (blocco) =>
+        supabase
+          .from("ordini")
+          .update({ stato_consegna: stato })
+          .in("id", blocco)
+          .eq("stato_consegna", "consegnata")
+          .is("data_consegna_effettiva", null)
+          .select("id"),
+      ).catch(() => ({ failedIds: ids }));
+      rimasti += esito.failedIds.length;
+    }
+    aggiorna();
+    if (rimasti) toast.error(`${rimasti} consegne non ripristinate. Controllale in Consegne.`);
+    else toast.success("Consegne riaperte");
+  };
+  return useMutation({
+    mutationFn: async (ordini: Pick<Ordine, "id" | "stato_consegna">[]) => {
+      const esito = await aggiornaABlocchi(
+        ordini.map((o) => o.id),
+        (blocco) =>
+          supabase
+            .from("ordini")
+            .update({ stato_consegna: "consegnata" })
+            .in("id", blocco)
+            .in("stato_consegna", ["da_consegnare", "in_consegna"])
+            .is("data_consegna_effettiva", null)
+            .is("deleted_at", null)
+            .select("id"),
+      );
+      const falliti = new Set(esito.failedIds);
+      return { ...esito, chiusi: ordini.filter((o) => !falliti.has(o.id)) };
+    },
+    onSuccess: ({ chiusi, failedIds, errore }) => {
+      const azione = { duration: 10000, action: { label: "Annulla", onClick: () => void annulla(chiusi) } };
+      if (failedIds.length)
+        toast.warning(
+          `${chiusi.length} consegne chiuse, ${failedIds.length} no${errore ? ": riprova" : " perché cambiate nel frattempo"}.`,
+          azione,
+        );
+      else toast.success(chiusi.length === 1 ? "1 consegna chiusa" : `${chiusi.length} consegne chiuse`, azione);
+    },
+    onError: () => toast.error("Consegne non aggiornate. Controlla la connessione e riprova."),
+    onSettled: aggiorna,
+  });
+}
+
 export function useUpdateProvvigionePagata() {
   const queryClient = useQueryClient();
 

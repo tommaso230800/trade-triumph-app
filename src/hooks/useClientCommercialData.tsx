@@ -196,6 +196,8 @@ export function useClienteAziendaStats(clienteId?: string, aziendaId?: string) {
         .eq("cliente_id", clienteId)
         .eq("azienda_id", aziendaId)
         .eq("anno", annoCorrente)
+        .eq("is_consorzio", false) // il contratto del consorzio non è del singolo cliente
+        .is("deleted_at", null)
         .maybeSingle();
 
       // Fetch promo fatte

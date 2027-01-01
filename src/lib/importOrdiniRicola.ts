@@ -1,6 +1,6 @@
 import { normCodiceProdotto } from "@/lib/codiceProdotto";
 import { MARCATORE_IMPORT, abbinaClienti, prezzoPezzoRiga, type AliasClienteCrm, type Abbinamento, type ClienteCrm, type RigaDaInserire } from "@/lib/importOrdiniZuegg";
-import type { ArticoloRicola, OrdineRicola } from "@/data/ordiniRicola2026";
+import type { ArticoloRicola, OrdineRicola } from "@/lib/datiImport";
 
 /**
  * Ordini Ricola 2026 dal portale agenti, al posto di quelli inseriti a mano.

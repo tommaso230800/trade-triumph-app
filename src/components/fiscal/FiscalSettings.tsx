@@ -1,5 +1,5 @@
 import {useState} from 'react';
-import {Settings,money,HISTORICAL} from '@/lib/fiscal/engine';
+import {Settings,money} from '@/lib/fiscal/engine';
 import {useFiscal} from '@/hooks/useFiscal';
 import {Button} from '@/components/ui/button';
 import {Input} from '@/components/ui/input';

@@ -84,6 +84,8 @@ import { formatCurrency } from "@/components/ordini/ordiniShared";
 import { exportOrdiniToCSV } from "@/lib/exportOrdiniCsv";
 import { usePeriodoFiltro, usePrimoAnnoOrdini } from "@/hooks/usePeriodoFiltro";
 import { isDefaultPeriodo, periodoLabel } from "@/lib/periodFilter";
+import { negliUltimi12Mesi } from "@/lib/ordiniDaGestire";
+import { dataRoma } from "@/lib/oggi";
 import { Bump } from "@/components/ui/moments";
 import { OrderAudit } from "@/components/metrics/OrderAudit";
 import { usePersistentState, oneOf } from "@/hooks/usePersistentState";
@@ -162,6 +164,17 @@ const Ordini = () => {
       const next = new URLSearchParams(searchParams);
       next.delete("ricerca");
       next.delete("anno");
+      setSearchParams(next, { replace: true });
+    }
+    // Da "Da gestire": ?ultimi=12&stato=… apre la lista pulita sullo stesso insieme del conteggio.
+    const stato = searchParams.get("stato");
+    if (stato) {
+      setStatusFilter(isStato(stato) ? [stato] : []);
+      setClienteFilter([]);
+      setAziendaFilter([]);
+      setSearchTerm("");
+      const next = new URLSearchParams(searchParams);
+      next.delete("stato");
       setSearchParams(next, { replace: true });
     }
     if (searchParams.get("nuovo") === "1") {
@@ -278,20 +291,58 @@ const Ordini = () => {
     next.delete("email");
     setSearchParams(next, { replace: true });
   }, [searchParams, setSearchParams]);
+  // I collegamenti possono aprire un periodo fuori elenco, scritto nell'indirizzo.
+  const storico = searchParams.get("storico") === "1";
+  const ultimi12 = !storico && searchParams.get("ultimi") === "12";
+  const periodoSpeciale = storico ? "Storico completo" : ultimi12 ? "Ultimi 12 mesi" : null;
+  const togliPeriodoSpeciale = () => {
+    const next = new URLSearchParams(searchParams);
+    next.delete("storico");
+    next.delete("ultimi");
+    setSearchParams(next, { replace: true });
+  };
+  const ordineScelto = searchParams.get("ordine");
+  const oggi = dataRoma(new Date());
+  const ordiniSceltiSenzaPeriodo = useMemo(
+    () =>
+      (ordini || []).filter(
+        (o) =>
+          (!clienteFilter.length || clienteFilter.includes(o.cliente_id)) &&
+          (!aziendaFilter.length || aziendaFilter.includes(o.azienda_id)) &&
+          (!statusFilter.length || (statusFilter.includes(o.status) && (o.status !== "in_attesa" || isAwaitingVerification(o)))) &&
+          (!ordineScelto || o.id === ordineScelto)
+      ),
+    [ordini, clienteFilter, aziendaFilter, statusFilter, ordineScelto]
+  );
   const ordiniPeriodo = useMemo(() => {
+    if (storico) return ordiniSceltiSenzaPeriodo;
+    if (ultimi12) return ordiniSceltiSenzaPeriodo.filter((o) => negliUltimi12Mesi(o, oggi));
     const prefix =
       periodo.kind === "year"
         ? `${periodo.year}-`
         : `${periodo.year}-${String(periodo.month).padStart(2, "0")}-`;
-    return (ordini || []).filter(
-      (o) =>
-        (!clienteFilter.length || clienteFilter.includes(o.cliente_id)) &&
-        (!aziendaFilter.length || aziendaFilter.includes(o.azienda_id)) &&
-        (!statusFilter.length || (statusFilter.includes(o.status) && (o.status !== "in_attesa" || isAwaitingVerification(o)))) &&
-        (!searchParams.get('ordine') || o.id === searchParams.get('ordine')) &&
-        (searchParams.get('storico')==='1' || (o.data_ordine || o.created_at || "").startsWith(prefix))
-    );
-  }, [ordini, clienteFilter, aziendaFilter, statusFilter, periodo, searchParams]);
+    return ordiniSceltiSenzaPeriodo.filter((o) => (o.data_ordine || o.created_at || "").startsWith(prefix));
+  }, [ordiniSceltiSenzaPeriodo, periodo, storico, ultimi12, oggi]);
+  // Cambio d'anno: la lista parte dall'anno in corso, ma gli ordini aperti dell'anno prima vanno ricordati.
+  const annoPrima = Number(oggi.slice(0, 4)) - 1;
+  const apertiAnnoPrima = useMemo(
+    () =>
+      periodoSpeciale || !isDefaultPeriodo(periodo)
+        ? 0
+        : ordiniSceltiSenzaPeriodo.filter(
+            (o) =>
+              (isAwaitingVerification(o) || o.status === "stand_by") &&
+              (o.data_ordine || o.created_at || "").startsWith(`${annoPrima}-`) &&
+              negliUltimi12Mesi(o, oggi)
+          ).length,
+    [ordiniSceltiSenzaPeriodo, periodo, periodoSpeciale, annoPrima, oggi]
+  );
+  const mostraApertiAnnoPrima = () => {
+    setStatusFilter(["in_attesa", "stand_by"]);
+    const next = new URLSearchParams(searchParams);
+    next.set("ultimi", "12");
+    setSearchParams(next, { replace: true });
+  };
 
   const idsEmail = useMemo(() => {
     const ids = new Set(ordiniPeriodo.map(o => o.id));
@@ -452,13 +503,14 @@ const Ordini = () => {
     filtroEmail !== "tutte" ||
     searchTerm.trim().length > 0 ||
     statusFilter.length > 0 ||
+    !!periodoSpeciale ||
     !isDefaultPeriodo(periodo) ||
     clienteFilter.length > 0 ||
     aziendaFilter.length > 0;
   const resetFilters = () => {
     setFiltroEmail("tutte");
     const next = new URLSearchParams(searchParams);
-    next.delete('storico'); next.delete('ordine'); next.delete('cliente'); next.delete('azienda');
+    next.delete('storico'); next.delete('ultimi'); next.delete('ordine'); next.delete('cliente'); next.delete('azienda');
     setSearchParams(next, { replace: true });
     setSearchTerm("");
     setStatusFilter([]);
@@ -474,7 +526,7 @@ const Ordini = () => {
   const clienteNome = clienteFilter.length === 1 ? clienti?.find((c) => c.id === clienteFilter[0])?.nome : clienteFilter.length > 1 ? `${clienteFilter.length} clienti` : null;
   const aziendaNome = aziendaFilter.length === 1 ? aziende?.find((a) => a.id === aziendaFilter[0])?.nome : aziendaFilter.length > 1 ? `${aziendaFilter.length} fornitori` : null;
   const contestoLabel = hasActiveFilters
-    ? ["Fatturato", clienteNome, aziendaNome, searchParams.get('storico') === '1' ? 'Storico completo' : periodoLabel(periodo)].filter(Boolean).join(" · ")
+    ? ["Fatturato", clienteNome, aziendaNome, periodoSpeciale ?? periodoLabel(periodo)].filter(Boolean).join(" · ")
     : null;
 
   // Selezione multipla: "visibili" = tutti gli ordini che passano i filtri
@@ -573,7 +625,7 @@ const Ordini = () => {
               <p className="text-sm text-scatto-muted">
                 {isLoading ? "Caricamento…" : (
                   <>
-                    <Bump value={ordiniFiltrati.length} className="font-semibold tabular-nums text-scatto-ink">{ordiniFiltrati.length}</Bump> ordini
+                    <Bump value={ordiniFiltrati.length} className="font-semibold tabular-nums text-scatto-ink">{ordiniFiltrati.length}</Bump> {ordiniFiltrati.length === 1 ? "ordine" : "ordini"}
                     {" · "}
                     {contestoLabel ?? periodoLabel(periodo)}
                   </>
@@ -620,7 +672,21 @@ const Ordini = () => {
 
           <FiltroInvii valore={filtroEmail} cambia={setFiltroEmail} mancate={mancate}
             caricamento={stati.isLoading} errore={stati.isError} riprova={() => void stati.refetch()} />
-          <OrdiniStatsRow stats={stats} isLoading={isLoading} periodo={searchParams.get("storico") === "1" ? "Storico completo" : periodoLabel(periodo)} />
+          <OrdiniStatsRow stats={stats} isLoading={isLoading} periodo={periodoSpeciale ?? periodoLabel(periodo)} />
+
+          {apertiAnnoPrima > 0 && (
+            <button
+              type="button"
+              onClick={mostraApertiAnnoPrima}
+              className="flex min-h-12 w-full items-center justify-between gap-3 rounded-xl border border-warning/30 bg-warning/10 px-4 py-2 text-left text-sm font-medium text-scatto-ink"
+            >
+              <span className="flex min-w-0 items-center gap-2">
+                <Clock className="h-4 w-4 shrink-0 text-warning" aria-hidden />
+                {apertiAnnoPrima === 1 ? `1 ordine del ${annoPrima} è ancora aperto` : `${apertiAnnoPrima} ordini del ${annoPrima} sono ancora aperti`}
+              </span>
+              <span className="shrink-0 font-semibold underline underline-offset-4">Mostra</span>
+            </button>
+          )}
 
           <OrdiniFilters
             searchTerm={searchTerm}
@@ -628,7 +694,12 @@ const Ordini = () => {
             statusFilter={statusFilter}
             onStatusFilterChange={setStatusFilter}
             periodo={periodo}
-            onPeriodoChange={setPeriodo}
+            onPeriodoChange={(p) => {
+              setPeriodo(p);
+              if (periodoSpeciale) togliPeriodoSpeciale();
+            }}
+            periodoSpeciale={periodoSpeciale}
+            onTogliPeriodoSpeciale={togliPeriodoSpeciale}
             minYear={primoAnno ?? new Date().getFullYear()}
             clienteFilter={clienteFilter}
             onClienteFilterChange={setClienteFilter}
@@ -670,8 +741,8 @@ const Ordini = () => {
                   }
                 : {
                     icon: ShoppingCart,
-                    title: "Nessun ordine questo mese",
-                    description: "Crea il tuo primo ordine per iniziare.",
+                    title: `Nessun ordine nel ${periodoLabel(periodo)}`,
+                    description: "Per quelli degli anni scorsi cambia il periodo nei filtri.",
                     actionLabel: "Crea ordine",
                     onAction: () => setIsDialogOpen(true),
                   }

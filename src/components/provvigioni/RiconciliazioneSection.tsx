@@ -797,7 +797,7 @@ export function RiconciliazioneSection() {
               Carica gli estratti conto PDF ricevuti dalle aziende mandanti. Il sistema li confronta con gli ordini del CRM e segnala differenze, ordini dimenticati e movimenti straordinari. Nessuna modifica automatica al CRM.
             </p>
           </div>
-          <Button onClick={() => setUploadOpen(true)} className="shrink-0">
+          <Button onClick={() => setUploadOpen(true)} className="h-auto min-h-11 w-full whitespace-normal sm:w-auto sm:shrink-0">
             <Upload className="h-4 w-4 mr-2" /> Carica estratto conto provvigionale
           </Button>
         </CardHeader>

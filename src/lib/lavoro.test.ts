@@ -4,6 +4,7 @@ import {
   articoli,
   attribuisci,
   confronto,
+  consegneDaChiudere,
   cronologia,
   fascia,
   logistica,
@@ -56,6 +57,36 @@ describe("Strumenti di lavoro", () => {
       [],
     );
     expect(items.map((x) => x.link)).toEqual(["/lavoro/consegne?ordine=o"]);
+  });
+  it("raccoglie molte consegne passate in una voce e non chiede conferme per gli ordini del portale", () => {
+    const passata = { ...o, status: "completato", data_consegna_prevista: "2026-12-20", aziende: { nome: "Prova" } } as Ordine;
+    const quattro = ["1", "2", "3", "4"].map((id) => ({ ...passata, id, note: "[Import storico] Ordine n. " + id }));
+    expect(azioniOggi(day, quattro, {}, [], [], [])).toMatchObject([
+      { titolo: "4 consegne da verificare", dettaglio: "Prova 4", link: "/lavoro/consegne?stato=urgenti" },
+    ]);
+    expect(azioniOggi(day, quattro.slice(1), {}, [], [], [])).toHaveLength(3);
+    const conProblema = [...quattro, { ...passata, id: "5", stato_consegna: "problema", note: "[Import storico]" }] as Ordine[];
+    expect(azioniOggi(day, conProblema, {}, [], [], []).map((x) => x.link)).toContain("/lavoro/consegne?ordine=5");
+  });
+  it("chiude insieme solo le consegne passate senza dubbi", () => {
+    const c = (id: string, x: Partial<Ordine> = {}) => ({ ...o, id, data_consegna_prevista: "2026-11-10", ...x }) as Ordine;
+    const r = consegneDaChiudere(
+      [
+        c("ok"),
+        c("transito", { stato_consegna: "in_consegna" }),
+        c("recente", { data_consegna_prevista: "2026-12-30" }),
+        c("fatta", { stato_consegna: "consegnata" }),
+        c("datata", { data_consegna_effettiva: "2026-11-11" }),
+        c("problema", { stato_consegna: "problema" }),
+        c("parziale", { stato_consegna: "parziale" }),
+        c("meta", { note: "[Import storico] Ordine n. 1 · Parzialmente spedito: alcune righe potrebbero mancare" }),
+        c("senza", { data_consegna_prevista: null }),
+        c("annullato", { status: "annullato" }),
+      ],
+      "2026-12-02",
+    );
+    expect(r.pronte.map((x) => x.id)).toEqual(["ok", "transito"]);
+    expect(r.daGuardare.map((x) => x.id)).toEqual(["meta"]);
   });
   it("mantiene solo la cronologia commerciale documentata", () => {
     expect(

@@ -1,4 +1,4 @@
-import { reale } from "./lavoro";
+import { daPortale, reale } from "./lavoro";
 import type { Ordine } from "@/hooks/useOrdini";
 import type { Evento } from "@/hooks/useEventi";
 import type { ScadenzaAperta } from "@/hooks/useAssistente";
@@ -17,6 +17,8 @@ export type Azione = {
   link: string;
   livello: number;
   giorni: number;
+  /** Al posto dei giorni, per le voci che ne raccolgono molte. */
+  quando?: string;
   fattura?: ScadenzaAperta;
 };
 
@@ -46,13 +48,18 @@ export function azioniOggi(oggi: string, attivi: Ordine[], stati: Record<string,
       titolo: m.cliente?.nome || m.mandante?.nome || m.oggetto, motivo: m.azione?.etichetta || "Controlla la conferma",
       dettaglio: m.azione?.motivo || m.oggetto, link: "/mail?id="+encodeURIComponent(m.id) });
   }
+  // Consegne con la data passata: oltre tre diventano una voce sola, così non coprono gli impegni del giorno.
+  const passate: Azione[] = [];
+  const perAzienda = new Map<string, number>();
   for (const o of attivi) {
     if (!reale(o)) continue;
     const problema = o.stato_consegna === "problema" || o.stato_consegna === "parziale";
     const scaduta = o.data_consegna_prevista && o.data_consegna_prevista < oggi && !o.data_consegna_effettiva && o.stato_consegna !== "consegnata";
-    if (problema || scaduta) azioni.push({ id:"c"+o.id, titolo:o.clienti?.nome || o.codice, gruppo:"Ordini", livello:1,
+    if (scaduta && !problema) perAzienda.set(o.aziende?.nome || "Senza azienda", (perAzienda.get(o.aziende?.nome || "Senza azienda") ?? 0) + 1);
+    if (problema || scaduta) (problema ? azioni : passate).push({ id:"c"+o.id, titolo:o.clienti?.nome || o.codice, gruppo:"Ordini", livello:1,
       motivo:problema ? "Consegna "+(o.stato_consegna==="parziale"?"parziale":"con problema") : "Verifica consegna",
       giorni:giorni(o.data_consegna_prevista||oggi), dettaglio:[o.aziende?.nome,o.codice].filter(Boolean).join(" · "), link:"/lavoro/consegne?ordine="+o.id });
+    if (daPortale(o)) continue;
     const stato = statoEmail(stati[o.id]);
     const errore = mancataConsegna(stati[o.id]);
     const incerto = stato === "incerta";
@@ -69,6 +76,10 @@ export function azioniOggi(oggi: string, attivi: Ordine[], stati: Record<string,
       dettaglio: [o.aziende?.nome, o.codice, formatEuro(o.totale)].filter(Boolean).join(" · "),
       link: "/ordini?storico=1&ordine="+encodeURIComponent(o.id) });
   }
+  if (passate.length > 3) azioni.push({ id:"consegne", gruppo:"Ordini", livello:1, giorni:Math.min(...passate.map(a => a.giorni)), quando:"",
+    titolo:`${passate.length} consegne da verificare`, motivo:"Data prevista passata", link:"/lavoro/consegne?stato=urgenti",
+    dettaglio:[...perAzienda].sort((a,b) => b[1]-a[1]).slice(0,3).map(([nome,n]) => `${nome} ${n}`).join(" · ") });
+  else azioni.push(...passate);
   for (const f of scadute) {
     azioni.push({ id: "f"+f.id, gruppo: "Incassi", livello: 2, giorni: giorni(f.data_scadenza),
       titolo: f.cliente_nome, motivo: "Fattura scaduta · "+formatEuro(f.importo),

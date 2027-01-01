@@ -3,11 +3,13 @@ import { Link } from "react-router-dom";
 import { useFiscalCommissions } from "@/hooks/useFiscalCommissions";
 import { useFiscal } from "@/hooks/useFiscal";
 import { useVisitReports } from "@/hooks/useVisitReports";
-import { useMutation } from "@tanstack/react-query";
+import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { supabase } from "@/integrations/supabase/client";
 import { toast } from "sonner";
 import { cashOf, resolveMandate } from "@/lib/fiscal/engine";
+import { useUploadDocumento } from "@/hooks/useDocumenti";
 import { attribuisci, add, group, sum, days } from "@/lib/lavoro";
+import { Scontrino } from "./Scontrino";
 import { PickOne, Lista, Tiles, Wait } from "./base";
 import { useBase, date, euro, money, pct, today, urlOrdine } from "./dati";
 export function Visite() {
@@ -234,9 +236,6 @@ export function Guadagni() {
           <Link className="action" to="/lavoro/spese">
             Aggiungi spesa
           </Link>
-          <Link className="action" to="/lavoro/netto">
-            Fiscalità e netto
-          </Link>
         </div>
       </section>
       <section className="box">
@@ -293,24 +292,57 @@ export function Guadagni() {
   );
 }
 type Detector = new () => { detect: (image: ImageBitmap) => Promise<{ rawValue: string }[]> };
+type Spesa = {
+  id: string;
+  subject_id: string;
+  kind: string;
+  amount: number;
+  paid_on: string | null;
+  verification: string;
+  document_id: string | null;
+  notes: string | null;
+};
+const formati = "image/*,application/pdf";
 export function Spese() {
   const f = useFiscal(),
-    [s, S] = useState(""),
+    carica = useUploadDocumento(),
+    qc = useQueryClient(),
+    [scelto, S] = useState(""),
     [d, D] = useState(today()),
     [amount, A] = useState(""),
     [notes, N] = useState(""),
     [busy, B] = useState(false),
-    [raw, T] = useState("");
+    [raw, T] = useState(""),
+    [foto, setFoto] = useState<File | null>(null),
+    [campo, nuovoCampo] = useState(0),
+    [elimina, setElimina] = useState("");
+  // Con un solo intestatario non c’è nulla da scegliere.
+  const s = scelto || (f.subjects.data?.length === 1 ? f.subjects.data[0].id : "");
+  /** Archivio privato dell’agenzia: lo stesso scontrino caricato due volte resta un solo documento. */
+  const archivia = async (file: File, giorno: string) =>
+    (
+      await carica.mutateAsync({
+        file,
+        entita: "generico",
+        tipo: "altro",
+        category: "Altri documenti",
+        reference_year: Number(giorno.slice(0, 4)),
+        autoClassify: false,
+      })
+    ).id;
+  // Il database accetta una spesa verificata solo con la data di pagamento e un documento.
   const verify = useMutation({
-    mutationFn: async (x: { id: string; amount: number; paid_on: string }) => {
+    mutationFn: async ({ x, file }: { x: Spesa; file?: File }) => {
+      const documento = x.document_id ?? (file && (await archivia(file, x.paid_on!)));
+      if (!documento) throw new Error("Scontrino mancante");
       const { error } = await supabase
         .from("fiscal_entries")
-        .update({ verification: "verificato" })
+        .update({ verification: "verificato", document_id: documento })
         .eq("id", x.id)
-        .eq("subject_id", s)
+        .eq("subject_id", x.subject_id)
         .eq("kind", "spesa")
         .eq("amount", x.amount)
-        .eq("paid_on", x.paid_on)
+        .eq("paid_on", x.paid_on!)
         .eq("verification", "da_verificare")
         .select("id")
         .single();
@@ -318,16 +350,32 @@ export function Spese() {
     },
     onSuccess: () => {
       f.refresh();
-      toast.success("Spesa verificata");
+      toast.success("Spesa verificata e contata nel Simulatore mensile");
     },
-    onError: () => toast.error("Verifica non salvata. Controlla la voce nel registro."),
+    onError: () => toast.error("Verifica non salvata. Controlla la connessione e riprova."),
+  });
+  const rimuovi = useMutation({
+    mutationFn: async (x: Spesa) => {
+      const { error } = await supabase
+        .from("fiscal_entries")
+        .delete()
+        .eq("id", x.id)
+        .eq("subject_id", x.subject_id)
+        .eq("kind", "spesa")
+        .select("id")
+        .single();
+      if (error) throw error;
+    },
+    onSuccess: () => {
+      setElimina("");
+      void qc.invalidateQueries({ queryKey: ["fiscal-entries"] });
+      toast.success("Spesa eliminata");
+    },
+    onError: () => toast.error("Spesa non eliminata. Riprova."),
   });
   const scan = async (file: File) => {
     const Reader = (window as Window & { TextDetector?: Detector }).TextDetector;
-    if (!Reader) {
-      toast.info("Usa Testo attivo sulla foto e incolla il testo qui sotto.");
-      return;
-    }
+    if (!Reader || !file.type.startsWith("image/")) return;
     B(true);
     try {
       const img = await createImageBitmap(file);
@@ -338,7 +386,7 @@ export function Spese() {
         img.close();
       }
     } catch {
-      toast.error("Lettura non riuscita. Incolla il testo dello scontrino.");
+      toast.error("Lettura non riuscita. Scrivi data e importo a mano.");
     } finally {
       B(false);
     }
@@ -357,6 +405,7 @@ export function Spese() {
         verification: "da_verificare",
         deductible: false,
         deduction_percent: 0,
+        document_id: foto ? await archivia(foto, d) : null,
         notes,
       });
       if (error) throw error;
@@ -366,45 +415,22 @@ export function Spese() {
       T("");
       A("");
       N("");
-      toast.success("Spesa salvata da verificare");
+      setFoto(null);
+      nuovoCampo((n) => n + 1);
+      toast.success("Spesa salvata, da verificare qui sotto");
     },
     onError: () => toast.error("Spesa non salvata. Verifica intestatario e importo."),
   });
+  const spese = ((f.entries.data || []) as Spesa[])
+    .filter((x) => x.subject_id === s && x.kind === "spesa")
+    .sort(
+      (a, b) =>
+        Number(a.verification === "verificato") - Number(b.verification === "verificato") ||
+        (b.paid_on || "").localeCompare(a.paid_on || ""),
+    );
+  const occupato = save.isPending || verify.isPending || carica.isPending;
   return (
     <Wait qs={[f.subjects]}>
-      <section className="box">
-        <h2>Leggi uno scontrino</h2>
-        <small>La foto rimane sul dispositivo. Su iPhone copia il testo dalla foto con Testo attivo.</small>
-        {"TextDetector" in window && (
-          <input
-            aria-label="Fotografa scontrino"
-            type="file"
-            accept="image/*"
-            capture="environment"
-            disabled={busy}
-            onChange={(e) => {
-              if (e.target.files?.[0]) scan(e.target.files[0]);
-            }}
-          />
-        )}
-        <label>
-          Testo dello scontrino
-          <textarea rows={3} value={raw} onChange={(e) => T(e.target.value)} />
-        </label>
-        <button
-          className="action"
-          disabled={!raw || busy}
-          onClick={() => {
-            const m = raw.match(/totale(?: complessivo| documento)?[^\d\n]{0,15}(\d+[.,]\d\d)\b/i),
-              t = raw.match(/\b(\d\d)[/.-](\d\d)[/.-](20\d\d)\b/);
-            if (m) A(m[1].replace(",", "."));
-            if (t) D(t[3] + "-" + t[2] + "-" + t[1]);
-            if (!m) toast.info("Totale non riconosciuto. Inseriscilo a mano.");
-          }}
-        >
-          Proponi data e totale
-        </button>
-      </section>
       <form
         className="box"
         onSubmit={(e) => {
@@ -412,7 +438,46 @@ export function Spese() {
           save.mutate();
         }}
       >
-        <h2>Verifica la spesa</h2>
+        <h2>Nuova spesa</h2>
+        <label>
+          Foto o PDF dello scontrino
+          <input
+            key={campo}
+            type="file"
+            accept={formati}
+            disabled={busy || occupato}
+            onChange={(e) => {
+              const file = e.target.files?.[0] ?? null;
+              setFoto(file);
+              if (file) void scan(file);
+            }}
+          />
+        </label>
+        <small>
+          Serve per confermare la spesa. Si salva nell’archivio privato dell’agenzia, puoi aggiungerlo anche dopo.
+        </small>
+        <details>
+          <summary>Compila dal testo dello scontrino</summary>
+          <small>Su iPhone tieni premuto sul testo nella foto, copialo e incollalo qui.</small>
+          <label>
+            Testo dello scontrino
+            <textarea rows={3} value={raw} onChange={(e) => T(e.target.value)} />
+          </label>
+          <button
+            type="button"
+            className="action"
+            disabled={!raw || busy}
+            onClick={() => {
+              const m = raw.match(/totale(?: complessivo| documento)?[^\d\n]{0,15}(\d+[.,]\d\d)\b/i),
+                t = raw.match(/\b(\d\d)[/.-](\d\d)[/.-](20\d\d)\b/);
+              if (m) A(m[1].replace(",", "."));
+              if (t) D(t[3] + "-" + t[2] + "-" + t[1]);
+              if (!m) toast.info("Totale non riconosciuto. Inseriscilo a mano.");
+            }}
+          >
+            Proponi data e totale
+          </button>
+        </details>
         <PickOne
           label="Intestatario"
           v={s}
@@ -440,37 +505,67 @@ export function Spese() {
           Descrizione
           <input required value={notes} onChange={(e) => N(e.target.value)} />
         </label>
-        <div className="actions">
-          <button className="go" disabled={!s || save.isPending || busy}>
-            Salva da verificare
-          </button>
-          <Link className="action" to="/lavoro/netto">
-            Apri registro fiscale
-          </Link>
-        </div>
+        {!s && <small>Scegli l’intestatario per salvare e vedere le spese registrate.</small>}
+        <button className="go" disabled={!s || occupato || busy}>
+          {save.isPending ? "Salvo…" : "Salva spesa"}
+        </button>
       </form>
       {s && (
         <Wait qs={[f.entries]}>
           <section className="box">
-            <h2>Spese da verificare</h2>
+            <h2>Spese registrate · {spese.length}</h2>
             <small>
-              Conferma solo dopo il controllo del pagamento e del documento. La deducibilità rimane invariata.
+              Conferma dopo aver controllato data, importo e scontrino. Solo le spese verificate entrano nel
+              Simulatore mensile. La deducibilità rimane invariata.
             </small>
             <Lista
-              rows={(f.entries.data || [])
-                .filter(
-                  (x) =>
-                    x.subject_id === s && x.kind === "spesa" && x.verification === "da_verificare" && x.paid_on,
-                )
-                .sort((a, b) => b.paid_on.localeCompare(a.paid_on))}
+              rows={spese}
+              empty="Nessuna spesa registrata per questo intestatario."
               render={(x) => (
                 <details key={x.id} className="line">
                   <summary>
-                    {date(x.paid_on)} · {money(x.amount)} · {x.notes}
+                    {x.paid_on ? date(x.paid_on) : "Senza data"} · {money(x.amount)} · {x.notes}
+                    <small>
+                      {x.verification === "verificato" ? "✓ Verificata" : "Da verificare"}
+                      {x.document_id ? " · con scontrino" : " · senza scontrino"}
+                    </small>
                   </summary>
-                  <button className="action" disabled={verify.isPending} onClick={() => verify.mutate(x)}>
-                    Confermo data e importo pagato
-                  </button>
+                  {x.verification === "da_verificare" && !x.document_id && x.paid_on && (
+                    <label>
+                      Allega lo scontrino e conferma data e importo
+                      <input
+                        type="file"
+                        accept={formati}
+                        disabled={occupato}
+                        onChange={(e) => {
+                          const file = e.target.files?.[0];
+                          if (file) verify.mutate({ x, file });
+                        }}
+                      />
+                    </label>
+                  )}
+                  <div className="actions">
+                    {x.verification === "da_verificare" && x.document_id && x.paid_on && (
+                      <button className="go" disabled={occupato} onClick={() => verify.mutate({ x })}>
+                        Confermo data e importo pagato
+                      </button>
+                    )}
+                    {x.document_id && <Scontrino id={x.document_id} />}
+                    {elimina === x.id ? (
+                      <>
+                        <button className="action" disabled={rimuovi.isPending} onClick={() => rimuovi.mutate(x)}>
+                          Sì, elimina la spesa
+                        </button>
+                        <button className="action" onClick={() => setElimina("")}>
+                          No
+                        </button>
+                      </>
+                    ) : (
+                      <button className="action" onClick={() => setElimina(x.id)}>
+                        Elimina
+                      </button>
+                    )}
+                  </div>
                 </details>
               )}
             />

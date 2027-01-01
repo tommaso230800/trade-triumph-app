@@ -1,9 +1,11 @@
 import { useState, type CSSProperties } from "react";
 import { Link } from "react-router-dom";
+import { toast } from "sonner";
 import { useReorderPairs } from "@/hooks/useReorderPairs";
 import { useCanvass } from "@/hooks/useCanvass";
 import { useBrands } from "@/hooks/useBrands";
-import { useDeals, useCreateDeal, useUpdateDeal } from "@/hooks/useDeals";
+import { useDeals, useCreateDeal, useUpdateDeal, type Deal } from "@/hooks/useDeals";
+import { useRicontatto } from "@/hooks/useRicontatto";
 import { useCompetitorProducts } from "@/hooks/useCompetitorProducts";
 import { CompetitorSection } from "@/components/visite/CompetitorSection";
 import { chiediAssistente } from "@/lib/assistente";
@@ -11,8 +13,25 @@ import { add, group, sum, days, median, periodi, destinatario } from "@/lib/lavo
 import { PickOne, Lista, Tiles, Azioni, Wait } from "./base";
 import { useArticoli, useScelta, date, euro, money, urlOrdine, today } from "./dati";
 type Occ = { a: string; p?: string; title: string; why: string; value: number | null };
-function Proposta({ x, c }: { x: Occ; c: string }) {
+/** Il ricontatto di una trattativa diventa un promemoria personale; se non riesce lo dice. */
+function useRicontattoTrattativa() {
+  const { fissa, chiudi } = useRicontatto();
+  const ricorda = async (x: Pick<Deal, "id" | "title" | "client_id" | "company_id">, giorno: string, nota: string | null) => {
+    const ok = await fissa({
+      scheda: x.id,
+      titolo: "Trattativa · " + x.title,
+      descrizione: nota?.trim() || null,
+      giorno,
+      cliente_id: x.client_id,
+      azienda_id: x.company_id,
+    });
+    if (!ok) toast.warning("Trattativa salvata, ma senza promemoria. Aggiungilo da Promemoria.");
+  };
+  return { ricorda, chiudi };
+}
+function Proposta({ x, c, nome }: { x: Occ; c: string; nome: string }) {
   const save = useCreateDeal(),
+    { ricorda } = useRicontattoTrattativa(),
     deals = useDeals("open");
   const existing = deals.data?.find((d) => d.client_id === c && d.company_id === x.a && d.title === x.title);
   const [val, set] = useState(String(Math.round(x.value || 0))),
@@ -40,18 +59,21 @@ function Proposta({ x, c }: { x: Occ; c: string }) {
             className="go"
             disabled={!deals.isSuccess || save.isPending || save.isSuccess || !val || +val < 0 || !when}
             onClick={() =>
-              save.mutate({
-                client_id: c,
-                company_id: x.a,
-                title: x.title,
-                status: "open",
-                goal: null,
-                estimated_value: +val,
-                probability: 50,
-                next_action_date: when,
-                next_action_note: x.why,
-                notes: null,
-              })
+              save.mutate(
+                {
+                  client_id: c,
+                  company_id: x.a,
+                  title: x.title,
+                  status: "open",
+                  goal: null,
+                  estimated_value: +val,
+                  probability: 50,
+                  next_action_date: when,
+                  next_action_note: x.why,
+                  notes: null,
+                },
+                { onSuccess: (d) => void ricorda(d, when, x.why) },
+              )
             }
           >
             Salva con probabilità iniziale 50%
@@ -63,7 +85,7 @@ function Proposta({ x, c }: { x: Occ; c: string }) {
         onClick={() =>
           chiediAssistente(
             "Prepara una bozza commerciale senza inviare nulla per il cliente " +
-              c +
+              nome +
               ". " +
               x.title +
               ". " +
@@ -189,7 +211,7 @@ export function Occasioni() {
                       {am.get(x.a)?.nome} · {x.why}
                     </small>
                   </summary>
-                  <Proposta x={x} c={c} />
+                  <Proposta x={x} c={c} nome={cliente.nome} />
                 </details>
               )}
             />
@@ -210,6 +232,7 @@ export function Occasioni() {
               </summary>
               <Proposta
                 c={r.cliente_id}
+                nome={r.cliente_nome}
                 x={{
                   a: r.azienda_id,
                   title: "Riordino " + r.azienda_nome,
@@ -378,6 +401,7 @@ export function Matrice() {
 export function Trattative() {
   const q = useDeals(),
     update = useUpdateDeal(),
+    { ricorda, chiudi } = useRicontattoTrattativa(),
     [filter, set] = useState("open");
   const rows = (q.data || []).filter((x) => x.status === filter);
   return (
@@ -419,12 +443,26 @@ export function Trattative() {
                 onSubmit={(e) => {
                   e.preventDefault();
                   const f = new FormData(e.currentTarget);
-                  update.mutate({
-                    id: x.id,
-                    probability: Number(f.get("peso")),
-                    next_action_date: String(f.get("data")) || null,
-                    next_action_note: String(f.get("azione")),
-                  });
+                  const giorno = String(f.get("data")) || null,
+                    azione = String(f.get("azione"));
+                  update.mutate(
+                    {
+                      id: x.id,
+                      probability: Number(f.get("peso")),
+                      next_action_date: giorno,
+                      next_action_note: azione,
+                    },
+                    {
+                      onSuccess: () => {
+                        if (filter !== "open") return;
+                        // Cambiare solo la probabilità non riapre un ricontatto già fatto.
+                        const spostato = giorno !== x.next_action_date;
+                        if (!giorno) void chiudi(x.id);
+                        else if (spostato || (azione !== (x.next_action_note || "") && giorno >= today()))
+                          void ricorda(x, giorno, azione);
+                      },
+                    },
+                  );
                 }}
               >
                 <label>
@@ -451,7 +489,18 @@ export function Trattative() {
                         key={s}
                         className="action"
                         disabled={update.isPending}
-                        onClick={() => update.mutate({ id: x.id, status: s })}
+                        onClick={() =>
+                          update.mutate(
+                            { id: x.id, status: s },
+                            {
+                              onSuccess: () => {
+                                if (s !== "open") void chiudi(x.id);
+                                else if (x.next_action_date && x.next_action_date >= today())
+                                  void ricorda(x, x.next_action_date, x.next_action_note);
+                              },
+                            },
+                          )
+                        }
                       >
                         {["Riapri", "Segna vinta", "Segna persa"][i]}
                       </button>

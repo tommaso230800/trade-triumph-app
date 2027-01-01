@@ -8,7 +8,8 @@ import { useAgenteEmailAbilitato } from "@/hooks/useAgenteEmail";
 import { useElencoMail } from "@/hooks/useMail";
 import { useStatiEmail } from "@/hooks/useOrderEmail";
 import type { Ordine } from "@/hooks/useOrdini";
-import { conteggiDaGestire, ordiniAttiviAnno } from "@/lib/ordiniDaGestire";
+import { conteggiDaGestire, ordiniAttiviUltimi12Mesi } from "@/lib/ordiniDaGestire";
+import { dataRoma } from "@/lib/oggi";
 import { cn } from "@/lib/utils";
 import { formatCurrency, formatNumberIT } from "@/components/ordini/ordiniShared";
 
@@ -23,13 +24,15 @@ const TONO: Record<Voce["tono"], string> = {
 };
 
 /**
- * "Da gestire": cosa serve fare sugli ordini dell'anno e sulle fatture scadute.
- * Stesse regole della pagina Ordini. Se gli stati email non sono disponibili
- * (migrazione non ancora applicata) quelle voci mostrano N/D, mai un numero inventato.
+ * "Da gestire": cosa serve fare sugli ordini degli ultimi 12 mesi e sulle fatture
+ * scadute. Stesse regole della pagina Ordini, che i collegamenti aprono sullo
+ * stesso periodo (?ultimi=12): a gennaio restano visibili gli ordini di dicembre.
+ * Se gli stati email non sono disponibili (migrazione non ancora applicata)
+ * quelle voci mostrano N/D, mai un numero inventato.
  */
 export function DaGestireCard({ ordini, caricamento }: { ordini: Ordine[] | undefined; caricamento: boolean }) {
-  const anno = new Date().getFullYear();
-  const attivi = useMemo(() => ordiniAttiviAnno(ordini ?? [], anno), [ordini, anno]);
+  const oggi = dataRoma(new Date());
+  const attivi = useMemo(() => ordiniAttiviUltimi12Mesi(ordini ?? [], oggi), [ordini, oggi]);
   const ids = useMemo(() => attivi.map((o) => o.id), [attivi]);
   const stati = useStatiEmail(ids);
   const scadute = useScaduteAssistente(true);
@@ -45,11 +48,11 @@ export function DaGestireCard({ ordini, caricamento }: { ordini: Ordine[] | unde
 
   const voci: Voce[] = [
     ...(nConferme ? [{ chiave: "confermeMail", icona: FileCheck2, etichetta: "Conferme da verificare", valore: nConferme, nota: "Mail arrivate dalle aziende", to: "/mail?vista=da_verificare&categoria=conferma", tono: "attenzione" as const }] : []),
-    { chiave: "daInviare", icona: Mail, etichetta: "Email da inviare", valore: c.daInviare, to: "/ordini?email=daInviare", tono: c.daInviare ? "attenzione" : "neutro" },
-    ...(c.nonConsegnate ? [{ chiave: "respinta", icona: MailWarning, etichetta: "Email non consegnate", valore: c.nonConsegnate, to: "/ordini?email=respinta", tono: "errore" as const }] : []),
-    { chiave: "inAttesa", icona: Clock3, etichetta: "In attesa di conferma", valore: c.inAttesa, to: "/ordini", tono: c.inAttesa ? "attenzione" : "neutro" },
-    { chiave: "daVerificare", icona: ClipboardCheck, etichetta: "Da verificare", valore: c.daVerificare, to: "/ordini", tono: c.daVerificare ? "attenzione" : "neutro" },
-    { chiave: "confermate", icona: BadgeCheck, etichetta: "Confermati dall'azienda", valore: c.confermate, to: "/ordini?email=confermata", tono: "ok" },
+    { chiave: "daInviare", icona: Mail, etichetta: "Email da inviare", valore: c.daInviare, to: "/ordini?ultimi=12&stato=tutti&email=daInviare", tono: c.daInviare ? "attenzione" : "neutro" },
+    ...(c.nonConsegnate ? [{ chiave: "respinta", icona: MailWarning, etichetta: "Email non consegnate", valore: c.nonConsegnate, to: "/ordini?ultimi=12&stato=tutti&email=respinta", tono: "errore" as const }] : []),
+    { chiave: "inAttesa", icona: Clock3, etichetta: "In attesa di conferma", valore: c.inAttesa, to: "/ordini?ultimi=12&stato=in_attesa", tono: c.inAttesa ? "attenzione" : "neutro" },
+    { chiave: "daVerificare", icona: ClipboardCheck, etichetta: "Da verificare", valore: c.daVerificare, to: "/ordini?ultimi=12&stato=completato", tono: c.daVerificare ? "attenzione" : "neutro" },
+    { chiave: "confermate", icona: BadgeCheck, etichetta: "Confermati dall'azienda", valore: c.confermate, to: "/ordini?ultimi=12&stato=tutti&email=confermata", tono: "ok" },
     {
       chiave: "scadute",
       icona: CalendarClock,
@@ -62,7 +65,7 @@ export function DaGestireCard({ ordini, caricamento }: { ordini: Ordine[] | unde
   ];
 
   return (
-    <DashCard title={`Da gestire · ${anno}`} icon={<ClipboardCheck className="h-4 w-4" />} bodyClassName="p-0 sm:p-0">
+    <DashCard title="Da gestire · ultimi 12 mesi" icon={<ClipboardCheck className="h-4 w-4" />} bodyClassName="p-0 sm:p-0">
       {caricamento ? (
         <div className="space-y-2 p-4">{Array.from({ length: 4 }).map((_, i) => <Skeleton key={i} className="h-11 w-full rounded-lg" />)}</div>
       ) : (

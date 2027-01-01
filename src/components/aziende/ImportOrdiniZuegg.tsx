@@ -19,7 +19,8 @@ import {
 } from "@/components/ui/alert-dialog";
 import { formatEuro } from "@/lib/format";
 import { invalidaVociStatistiche } from "@/lib/statisticheLoader";
-import type { OrdineZuegg } from "@/data/ordiniZuegg2026";
+import { useDatiImport, type OrdineZuegg } from "@/lib/datiImport";
+import { ScegliFileImport } from "./ScegliFileImport";
 import {
   abbinaClienti,
   chiaveSede,
@@ -36,8 +37,8 @@ import {
 } from "@/lib/importOrdiniZuegg";
 
 /**
- * Import una tantum dei 185 ordini Zuegg 2026 verificati dall'agente
- * (03/12/2026). Prima il report in sola lettura (clienti, prodotti, ordini già
+ * Import una tantum degli ordini Zuegg 2026 verificati dall'agente
+ * (03/12/2026), letti dal file che sceglie lui. Prima il report in sola lettura (clienti, prodotti, ordini già
  * presenti, fatturato per mese come apparirà nelle statistiche), poi l'import
  * solo dopo la conferma. Rilanciabile: gli ordini già importati si saltano.
  * Da rimuovere a lavoro finito.
@@ -67,9 +68,8 @@ type Stato = {
   senzaNotifiche: boolean | null;
 };
 
-async function caricaStato(aziendaId: string): Promise<Stato> {
-  const [{ ORDINI_ZUEGG_2026 }, zuegg, prodotti, clienti, alias, esistenti, senzaNotifiche] = await Promise.all([
-    import("@/data/ordiniZuegg2026"),
+async function caricaStato(aziendaId: string, ordiniFile: OrdineZuegg[]): Promise<Stato> {
+  const [zuegg, prodotti, clienti, alias, esistenti, senzaNotifiche] = await Promise.all([
     leggiTutti<{ id: string; nome: string }>((f, t) =>
       db.from("aziende").select("id, nome").ilike("nome", "%zuegg%").is("deleted_at", null).order("id").range(f, t)),
     leggiTutti<ProdottoCrm>((f, t) =>
@@ -81,7 +81,7 @@ async function caricaStato(aziendaId: string): Promise<Stato> {
       db.from("ordini").select("id, codice, cliente_id, data_ordine, totale, deleted_at, note").eq("azienda_id", aziendaId).order("id").range(f, t)),
     db.rpc("import_storico_ordini_pronto").then((r: { data: boolean | null; error: unknown }) => (r.error ? null : r.data === true)),
   ]);
-  return { ordiniFile: ORDINI_ZUEGG_2026, zuegg, prodotti, clienti, alias, esistenti, senzaNotifiche };
+  return { ordiniFile, zuegg, prodotti, clienti, alias, esistenti, senzaNotifiche };
 }
 
 const ETICHETTE: Record<Exclude<EsitoOrdine, "pronto" | "gia_presente">, string> = {
@@ -110,6 +110,13 @@ function Elenco({ titolo, children, aperto = false }: { titolo: string; children
 }
 
 export function ImportOrdiniZuegg({ azienda }: { azienda: { id: string; nome: string } }) {
+  const dati = useDatiImport("zuegg");
+  return dati
+    ? <PannelloOrdiniZuegg azienda={azienda} ordiniFile={dati.ordini} />
+    : <ScegliFileImport tipo="zuegg" titolo="Import prodotti e ordini Zuegg" nomeFile="Import Zuegg 2026" />;
+}
+
+function PannelloOrdiniZuegg({ azienda, ordiniFile }: { azienda: { id: string; nome: string }; ordiniFile: OrdineZuegg[] }) {
   const qc = useQueryClient();
   const chiaveScelte = `import-ordini-zuegg-clienti:${azienda.id}`;
   const [scelte, setScelte] = useState<Record<string, string>>(() => {
@@ -126,7 +133,8 @@ export function ImportOrdiniZuegg({ azienda }: { azienda: { id: string; nome: st
 
   const { data: stato, isLoading, error, refetch } = useQuery({
     queryKey: ["import-ordini-zuegg", azienda.id],
-    queryFn: () => caricaStato(azienda.id),
+    // I dati del file restano in memoria: mai nella copia locale dell'app.
+    queryFn: () => caricaStato(azienda.id, ordiniFile),
   });
 
   const abbinamenti = useMemo(
@@ -177,7 +185,7 @@ export function ImportOrdiniZuegg({ azienda }: { azienda: { id: string; nome: st
     setTestoRifai("");
     setAvanzamento("Annullamento…");
     try {
-      const fresco = await caricaStato(azienda.id);
+      const fresco = await caricaStato(azienda.id, ordiniFile);
       const ids = ordiniDaQuestoImport(fresco.esistenti, fresco.ordiniFile).map((o) => o.id);
       for (let i = 0; i < ids.length; i += 100) {
         const blocco = ids.slice(i, i + 100);
@@ -209,6 +217,7 @@ export function ImportOrdiniZuegg({ azienda }: { azienda: { id: string; nome: st
 
   const piuZuegg = stato.zuegg.length !== 1;
   const mesi = fatturatoPerMese(piano);
+  const sospesi = stato.ordiniFile.filter((o) => o.status === "stand_by");
   const opzioniClienti = stato.clienti
     .map((c) => ({ value: c.id, label: c.citta ? `${c.nome} · ${c.citta}` : c.nome }))
     .sort((a, b) => a.label.localeCompare(b.label, "it"));
@@ -227,7 +236,7 @@ export function ImportOrdiniZuegg({ azienda }: { azienda: { id: string; nome: st
       const { data: { user } } = await supabase.auth.getUser();
       if (!user) throw new Error("Accesso scaduto: rientra e riprova");
       // Ricontrollo sullo stato di adesso: niente doppioni anche se nel frattempo è cambiato qualcosa.
-      const fresco = await caricaStato(azienda.id);
+      const fresco = await caricaStato(azienda.id, ordiniFile);
       if (fresco.zuegg.length !== 1) throw new Error(`trovate ${fresco.zuegg.length} aziende Zuegg`);
       if (fresco.senzaNotifiche !== true) throw new Error("manca l'aggiornamento del database per le notifiche (migrazione 0037)");
       const daFare = pianificaOrdini(fresco.ordiniFile, { prodotti: fresco.prodotti, clientiScelti, esistenti: fresco.esistenti, importaComunque: comunque })
@@ -264,7 +273,7 @@ export function ImportOrdiniZuegg({ azienda }: { azienda: { id: string; nome: st
       <div className="space-y-2">
         <h2 className="text-base font-semibold">Import ordini Zuegg</h2>
         <p className="text-xs text-muted-foreground">
-          File "Ordini Zuegg 2026 da importare": {stato.ordiniFile.length} ordini, {formatEuro(somma(piano))}. Prezzi netti di ogni riga, pezzi per cartone presi dai prodotti nell'app.
+          File scelto: {stato.ordiniFile.length} ordini, {formatEuro(somma(piano))}. Prezzi netti di ogni riga, pezzi per cartone presi dai prodotti nell'app.
         </p>
       </div>
 
@@ -389,7 +398,9 @@ export function ImportOrdiniZuegg({ azienda }: { azienda: { id: string; nome: st
                 </tr>
               </tbody>
             </table>
-            <p className="text-xs text-muted-foreground">Contano tutti gli ordini tranne lo stand-by (625224 La Stazione, bloccato da Zuegg, 152,09 €).</p>
+            <p className="text-xs text-muted-foreground">
+              Contano tutti gli ordini tranne lo stand-by{sospesi.length ? ` (${sospesi.map((o) => `${o.numero} ${o.cliente}, ${formatEuro(o.totale)}`).join("; ")})` : ""}.
+            </p>
           </div>
 
           {stato.senzaNotifiche !== true && (

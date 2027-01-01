@@ -347,6 +347,7 @@ export function useContrattiClienti() {
           aziende(nome),
           contratti_obbiettivi(id, tipo, percentuale_premio, soglia_fatturato, descrizione, ordine)
         `)
+        .is("deleted_at", null)
         .order("anno", { ascending: false });
 
       if (error) throw error;
@@ -363,11 +364,27 @@ export function useCreateContrattoCliente() {
       obbiettivi?: { tipo: string; percentuale_premio: number; soglia_fatturato: number; descrizione: string }[];
     }) => {
       const { data: { user } } = await supabase.auth.getUser();
-      const { data, error } = await supabase
+      let { data, error } = await supabase
         .from("contratti_clienti")
         .insert({ ...contratto, user_id: user?.id })
         .select()
         .single();
+      // Un contratto eliminato resta nel database con la stessa chiave: rifacendolo si riapre quella riga.
+      if (error?.code === "23505") {
+        const stesso = supabase
+          .from("contratti_clienti")
+          .update({ ...contratto, deleted_at: null })
+          .eq("cliente_id", contratto.cliente_id!)
+          .eq("azienda_id", contratto.azienda_id)
+          .eq("anno", contratto.anno)
+          .not("deleted_at", "is", null);
+        const riaperto = await (contratto.consorzio ? stesso.eq("consorzio", contratto.consorzio) : stesso.is("consorzio", null)).select().maybeSingle();
+        if (riaperto.error) throw riaperto.error;
+        if (!riaperto.data) throw new Error("c’è già un contratto con questa azienda per lo stesso anno. Modificalo dall’elenco.");
+        ({ data, error } = riaperto);
+        const { error: vecchi } = await supabase.from("contratti_obbiettivi").delete().eq("contratto_id", riaperto.data.id);
+        if (vecchi) throw vecchi;
+      }
       if (error) throw error;
 
       // Save obbiettivi if provided

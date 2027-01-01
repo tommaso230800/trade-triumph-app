@@ -1,5 +1,6 @@
 import { useQuery } from "@tanstack/react-query";
 import { supabase } from "@/integrations/supabase/client";
+import { nomiMembri } from "@/lib/impegni";
 import { useAuth } from "./useAuth";
 
 export interface AgencyMember {
@@ -34,6 +35,13 @@ export function useCurrentMember() {
   const members = useAgencyMembers();
   const me = members.data?.find((m) => m.user_id === user?.id) ?? null;
   return { me, members: members.data ?? [], isLoading: members.isLoading };
+}
+
+/** Nomi brevi dei colleghi attivi e il proprio, per dire di chi è un impegno. */
+export function useNomiAgenzia() {
+  const { me, members, isLoading } = useCurrentMember();
+  const nomi = nomiMembri(members.filter((m) => m.active));
+  return { mio: (me && nomi.get(me.user_id)) ?? null, nomi: [...nomi.values()], isLoading };
 }
 
 /** Display name for an audit user id (created_by, updated_by, sent_by). */

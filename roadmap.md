@@ -1,5 +1,17 @@
 # Roadmap
 
+## Correzioni dopo il controllo degli strumenti di lavoro (1 gennaio 2027)
+- [x] Import Zuegg e Ricola: leggono un file scelto sul dispositivo, nessun dato dentro l'app
+- [x] Spese: foto o PDF allegati, conferma funzionante, elenco con scontrino ed eliminazione
+- [x] Agenda: per chi è ogni appuntamento, filtro per collega, modifica di tutti i campi, eliminazione con Annulla; Home e Briefing mostrano i propri e quelli non assegnati
+- [x] Ricontatti di campioni, resi, reclami e trattative: promemoria personale con notifica, spostato o chiuso insieme alla scheda
+- [x] Briefing in sezioni: impegni di oggi, da fare, ordini, vendite; Home con una voce sola per le consegne passate
+- [x] Consegne passate da chiudere insieme per mandante e data, con conferma e Annulla; problemi e parziali esclusi
+- [x] Cambio d'anno: "Da gestire" sugli ultimi 12 mesi, avviso in Ordini per quelli ancora aperti, periodo predefinito non più memorizzato
+- [x] Contratti di consorzio salvabili; un contratto eliminato esce dall'elenco e si può rifare
+- [x] "Riconcilia" apre la scheda giusta; Fiscalità e netto di nuovo fuori dai menu, dati conservati
+- [ ] Da provare con dati reali e su iPhone: Mail, mappa, risposte di DOT, notifiche dei ricontatti
+
 ## Foto reali e caratteri (23 dicembre)
 - [x] Esplora usa esclusivamente foto caricate, senza confezioni generiche (pallet logistico conservato; foto non spacciata per modello completo)
 - [x] Tipografia comune Archivo locale per testi e cifre tabulari, documenti con i caratteri precedenti

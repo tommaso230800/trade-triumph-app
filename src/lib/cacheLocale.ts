@@ -4,6 +4,8 @@ const soloInMemoria = new Set([
   "promemoria", "notifiche", "posta_lavoro", "chat_cliente", "assistente",
   "agente-email", "documenti-email-scheda", "fonti-email", "stati-email-ordini",
   "ordini_conferme", "notifiche_diagnostica", "error-log", "backend-health",
+  // Dati letti dal file degli import: clienti e importi solo in memoria.
+  "import-ordini-zuegg", "import-prodotti-zuegg", "import-ordini-ricola",
 ]);
 
 export function consentiCacheLocale(chiave: readonly unknown[]) {

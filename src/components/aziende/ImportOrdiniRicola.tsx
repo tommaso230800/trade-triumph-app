@@ -19,9 +19,9 @@ import {
 } from "@/components/ui/alert-dialog";
 import { formatEuro } from "@/lib/format";
 import { invalidaVociStatistiche } from "@/lib/statisticheLoader";
-import type { ArticoloRicola, OrdineRicola } from "@/data/ordiniRicola2026";
+import { useDatiImport, type ArticoloRicola, type ClienteRicolaDaCreare, type DatiImport, type OrdineRicola } from "@/lib/datiImport";
+import { ScegliFileImport } from "./ScegliFileImport";
 import type { AliasClienteCrm } from "@/lib/importOrdiniZuegg";
-import type { ClienteRicolaDaCreare } from "@/data/clientiRicolaDaCreare";
 import {
   PRODOTTO_DA_CREARE,
   abbinaArticoli,
@@ -48,7 +48,8 @@ import {
 } from "@/lib/importOrdiniRicola";
 
 /**
- * Import una tantum degli 87 ordini Ricola 2026 dal portale agenti (08/12/2026),
+ * Import una tantum degli ordini Ricola 2026 dal portale agenti (08/12/2026),
+ * letti dal file che sceglie l'agente,
  * al posto degli ordini Ricola 2026 inseriti a mano (che passano ad "annullato",
  * reversibile). Prima il report in sola lettura, poi tutto con una conferma.
  * Nessuna notifica e nessuna email. Da rimuovere a lavoro finito.
@@ -79,10 +80,8 @@ type Stato = {
   senzaNotifiche: boolean | null;
 };
 
-async function caricaStato(aziendaId: string): Promise<Stato> {
-  const [{ ORDINI_RICOLA_2026, ARTICOLI_RICOLA }, { CLIENTI_RICOLA_DA_CREARE }, prodotti, clienti, alias, esistenti, senzaNotifiche] = await Promise.all([
-    import("@/data/ordiniRicola2026"),
-    import("@/data/clientiRicolaDaCreare"),
+async function caricaStato(aziendaId: string, file: DatiImport["ricola"]): Promise<Stato> {
+  const [prodotti, clienti, alias, esistenti, senzaNotifiche] = await Promise.all([
     leggiTutti<ProdottoRicolaCrm>((f, t) =>
       db.from("prodotti").select("id, codice, nome, pezzi_per_cartone, prezzo_listino, prezzo_vendita").eq("azienda_id", aziendaId).is("deleted_at", null).order("id").range(f, t)),
     leggiTutti<ClienteConPiva>((f, t) => db.from("clienti").select("id, nome, citta, partita_iva").is("deleted_at", null).order("id").range(f, t)),
@@ -92,7 +91,7 @@ async function caricaStato(aziendaId: string): Promise<Stato> {
       db.from("ordini").select("id, codice, cliente_id, data_ordine, totale, deleted_at, note, status").eq("azienda_id", aziendaId).order("id").range(f, t)),
     db.rpc("import_storico_ordini_pronto").then((r: { data: boolean | null; error: unknown }) => (r.error ? null : r.data === true)),
   ]);
-  return { ordiniFile: ORDINI_RICOLA_2026, articoliFile: ARTICOLI_RICOLA, daCreare: CLIENTI_RICOLA_DA_CREARE, prodotti, clienti, alias, esistenti, senzaNotifiche };
+  return { ordiniFile: file.ordini, articoliFile: file.articoli, daCreare: file.clienti, prodotti, clienti, alias, esistenti, senzaNotifiche };
 }
 
 const ETICHETTE: Record<Exclude<EsitoOrdineRicola, "pronto" | "gia_presente">, string> = {
@@ -134,6 +133,13 @@ function TestaArticolo({ a }: { a: AbbinamentoArticolo }) {
 }
 
 export function ImportOrdiniRicola({ azienda }: { azienda: { id: string; nome: string } }) {
+  const dati = useDatiImport("ricola");
+  return dati
+    ? <PannelloOrdiniRicola azienda={azienda} file={dati} />
+    : <ScegliFileImport tipo="ricola" titolo="Import ordini Ricola" nomeFile="Import Ricola 2026" />;
+}
+
+function PannelloOrdiniRicola({ azienda, file }: { azienda: { id: string; nome: string }; file: DatiImport["ricola"] }) {
   const qc = useQueryClient();
   const chiaveClienti = `import-ordini-ricola-clienti:${azienda.id}`;
   const chiaveArticoli = `import-ordini-ricola-articoli:${azienda.id}`;
@@ -159,7 +165,7 @@ export function ImportOrdiniRicola({ azienda }: { azienda: { id: string; nome: s
 
   const { data: stato, isLoading, error, refetch } = useQuery({
     queryKey: ["import-ordini-ricola", azienda.id],
-    queryFn: () => caricaStato(azienda.id),
+    queryFn: () => caricaStato(azienda.id, file),
   });
 
   const articoli = useMemo(() => (stato ? abbinaArticoli(stato.articoliFile, stato.ordiniFile, stato.prodotti) : []), [stato]);
@@ -249,7 +255,7 @@ export function ImportOrdiniRicola({ azienda }: { azienda: { id: string; nome: s
     try {
       const { data: { user } } = await supabase.auth.getUser();
       if (!user) throw new Error("Accesso scaduto: rientra e riprova");
-      const fresco = await caricaStato(azienda.id);
+      const fresco = await caricaStato(azienda.id, file);
       const nuoveScelte: Record<string, string> = {};
       for (const x of clientiDaCreare(fresco.daCreare, fresco.clienti, clientiScelti).filter((y) => !nonCreare.has(y.dati.nome))) {
         if (x.esistente) { for (const k of x.sediAperte) nuoveScelte[k] = x.esistente.id; continue; }
@@ -284,7 +290,7 @@ export function ImportOrdiniRicola({ azienda }: { azienda: { id: string; nome: s
     try {
       const { data: { user } } = await supabase.auth.getUser();
       if (!user) throw new Error("Accesso scaduto: rientra e riprova");
-      let fresco = await caricaStato(azienda.id);
+      let fresco = await caricaStato(azienda.id, file);
       if (fresco.senzaNotifiche !== true) throw new Error("manca l'aggiornamento del database per le notifiche (migrazione 0037)");
 
       // 1. Prodotti: crea quelli nuovi, assegna il codice Ricola a quelli scelti che non l'hanno.
@@ -308,7 +314,7 @@ export function ImportOrdiniRicola({ azienda }: { azienda: { id: string; nome: s
       }
 
       // 2. Ordini Ricola 2026 inseriti a mano: annullati, con lo stato di prima nella nota.
-      fresco = await caricaStato(azienda.id);
+      fresco = await caricaStato(azienda.id, file);
       const vecchi = ordiniDaAnnullare(fresco.esistenti);
       for (const [i, o] of vecchi.entries()) {
         setAvanzamento(`Annullo ${i + 1} di ${vecchi.length}`);
@@ -352,7 +358,7 @@ export function ImportOrdiniRicola({ azienda }: { azienda: { id: string; nome: s
     setTestoRifai("");
     setAvanzamento("Annullamento…");
     try {
-      const fresco = await caricaStato(azienda.id);
+      const fresco = await caricaStato(azienda.id, file);
       const ids = ordiniImportatiRicola(fresco.esistenti).map((o) => o.id);
       for (let i = 0; i < ids.length; i += 100) {
         const blocco = ids.slice(i, i + 100);

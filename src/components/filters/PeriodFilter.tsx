@@ -21,6 +21,8 @@ interface PeriodFilterProps {
   /** Primo anno dello storico: le opzioni arrivano fino a quell'anno. */
   minYear: number;
   className?: string;
+  /** Periodo fuori elenco già applicato (es. "Ultimi 12 mesi"): si legge al posto della scelta. */
+  speciale?: string | null;
 }
 
 /**
@@ -28,13 +30,13 @@ interface PeriodFilterProps {
  * Anni e mesi sono due alternative dello stesso filtro; le opzioni si
  * aggiornano da sole con il calendario (fino al mese in corso).
  */
-export function PeriodFilter({ value, onChange, minYear, className }: PeriodFilterProps) {
+export function PeriodFilter({ value, onChange, minYear, className, speciale }: PeriodFilterProps) {
   const options = periodoOptions(minYear);
   const years = options.filter((o) => o.group === "year");
   const months = options.filter((o) => o.group === "month");
   return (
     <Select
-      value={encodePeriodo(value)}
+      value={speciale ? "" : encodePeriodo(value)}
       onValueChange={(v) => {
         const p = decodePeriodo(v);
         if (p) onChange(p);
@@ -42,7 +44,7 @@ export function PeriodFilter({ value, onChange, minYear, className }: PeriodFilt
     >
       <SelectTrigger className={className} aria-label="Filtra per periodo">
         <CalendarDays className="mr-2 h-4 w-4 shrink-0 opacity-60" />
-        <SelectValue placeholder="Periodo" />
+        <SelectValue placeholder={speciale || "Periodo"} />
       </SelectTrigger>
       <SelectContent className="max-h-80">
         <SelectGroup>
